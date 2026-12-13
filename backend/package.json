@@ -11,6 +11,7 @@
     "email:test": "node scripts/testEmail.js",
     "gemini:probe": "node scripts/probeGemini.js",
     "gemini:store": "node scripts/manageFileSearchStore.js",
+    "bootstrap:admin": "node scripts/bootstrapSystemAdmin.js",
     "seed": "node src/seed/run.js",
     "db:setup": "node ../scripts/setup.js"
   },

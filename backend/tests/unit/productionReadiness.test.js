@@ -17,6 +17,7 @@ import {
 } from '../../src/services/geminiService.js';
 import { indexKnowledgeVersion } from '../../src/jobs/aiIndexingJob.js';
 import { runAllJobsWithLock } from '../../src/jobs/scheduler.js';
+import { bootstrapFirstSystemAdmin } from '../../scripts/bootstrapSystemAdmin.js';
 
 const PROD_SECRET = 'a-very-strong-unique-production-session-secret-64-chars-minimum-12345';
 
@@ -350,6 +351,71 @@ describe('Production Readiness: Google GIS, Gemini File Search & Railway Option 
       const out = await runAllJobsWithLock({ db: fakeDb });
       expect(out).toEqual({ skipped: true, reason: 'DB_LOCK_HELD' });
       expect(fakeConn.release).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('One-Time Audited System Admin Bootstrap', () => {
+    it('rejects non-@aau.edu.et emails and refuses when an active System Admin already exists', async () => {
+      await expect(
+        bootstrapFirstSystemAdmin({ email: 'admin@gmail.com', fullName: 'Test Admin', dryRun: true })
+      ).rejects.toThrowError(/exact @aau\.edu\.et/i);
+
+      await expect(
+        bootstrapFirstSystemAdmin({ email: 'admin@sub.aau.edu.et', fullName: 'Test Admin', dryRun: true })
+      ).rejects.toThrowError(/exact @aau\.edu\.et/i);
+
+      const dbWithExistingAdmin = {
+        query: vi.fn().mockResolvedValueOnce([[{ user_id: 1, university_email: 'existing@aau.edu.et' }]]),
+      };
+      await expect(
+        bootstrapFirstSystemAdmin(
+          { email: 'new.admin@aau.edu.et', fullName: 'New Admin', dryRun: true },
+          { db: dbWithExistingAdmin }
+        )
+      ).rejects.toThrowError(/already exists/i);
+    });
+
+    it('supports --dry-run with zero DB writes and executes live bootstrap in one transaction with audit_log', async () => {
+      const dbDry = {
+        query: vi
+          .fn()
+          .mockResolvedValueOnce([[]]) // no existing System Admin
+          .mockResolvedValueOnce([[{ role_id: 14, default_title: 'System Administrator' }]])
+          .mockResolvedValueOnce([[]]), // no existing user
+      };
+      const dryRes = await bootstrapFirstSystemAdmin(
+        { email: 'First.Admin@AAU.EDU.ET', fullName: 'First Admin', dryRun: true },
+        { db: dbDry }
+      );
+      expect(dryRes.dryRun).toBe(true);
+      expect(dryRes.email).toBe('first.admin@aau.edu.et');
+      expect(dryRes.action).toBe('CREATE_INVITED_USER_AND_ASSIGN_ROLE');
+      expect(dbDry.query).toHaveBeenCalledTimes(3); // SELECTs only
+
+      const txConn = {
+        query: vi
+          .fn()
+          .mockResolvedValueOnce([[]]) // FOR UPDATE check
+          .mockResolvedValueOnce([{ insertId: 42 }]) // INSERT user_account
+          .mockResolvedValueOnce([{ insertId: 100 }]) // INSERT role_assignment
+          .mockResolvedValueOnce([[{ last_seq: 0 }]]) // audit_log MAX seq
+          .mockResolvedValueOnce([{ insertId: 1 }]), // INSERT audit_log
+      };
+      const dbLive = {
+        query: vi
+          .fn()
+          .mockResolvedValueOnce([[]])
+          .mockResolvedValueOnce([[{ role_id: 14, default_title: 'System Administrator' }]])
+          .mockResolvedValueOnce([[]]),
+      };
+      const liveRes = await bootstrapFirstSystemAdmin(
+        { email: 'first.admin@aau.edu.et', fullName: 'First Admin', dryRun: false },
+        { db: dbLive, runInTx: (fn) => fn(txConn) }
+      );
+      expect(liveRes.dryRun).toBe(false);
+      expect(liveRes.userId).toBe(42);
+      expect(liveRes.roleCode).toBe('ROLE_SYSTEM_ADMIN');
+      expect(liveRes.auditRef).toMatch(/^AUD-\d{4}-000001$/);
     });
   });
 });

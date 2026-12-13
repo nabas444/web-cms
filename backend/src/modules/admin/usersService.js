@@ -6,6 +6,7 @@ import {
   STUDY_LEVEL,
 } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
+import { getEnv } from '../../config/env.js';
 import { withTransaction } from '../../db/tx.js';
 import { writeAudit } from '../../services/auditService.js';
 import { sendEmail } from '../../services/emailAdapter.js';
@@ -68,7 +69,7 @@ export async function assertNotLastActiveSystemAdmin(conn, targetUserIds = []) {
 }
 
 async function sendWelcomeInviteEmail({ to, fullName, roleLabel }) {
-  const appUrl = process.env.APP_URL || 'http://localhost:5173';
+  const appUrl = getEnv().APP_BASE_URL;
   try {
     await sendEmail({
       to,

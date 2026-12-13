@@ -1,8 +1,10 @@
 import { ROLE_CODE } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
+import { getEnv } from '../../config/env.js';
 import { withTransaction } from '../../db/tx.js';
 import { writeAudit } from '../../services/auditService.js';
 import { configService } from '../../services/configService.js';
+import { isConfiguredGeminiKey, isConfiguredStoreName } from '../../services/geminiService.js';
 import {
   assertAauStaffEmail,
   assertNoAdminRegistrarConflict,
@@ -80,8 +82,10 @@ export async function getAdminDashboard() {
     },
     health: {
       database: 'OK',
-      emailAdapter: process.env.EMAIL_MODE || 'console',
-      aiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_FILE_SEARCH_STORE),
+      emailAdapter: getEnv().EMAIL_MODE,
+      aiConfigured:
+        isConfiguredGeminiKey(getEnv().GEMINI_API_KEY) &&
+        isConfiguredStoreName(getEnv().GEMINI_FILE_SEARCH_STORE),
     },
   };
 }
