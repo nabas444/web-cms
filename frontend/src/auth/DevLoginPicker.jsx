@@ -5,12 +5,16 @@ import { listDevUsers, devLogin } from '../api/endpoints/auth.js';
  * Renders ONLY when GET /api/v1/auth/dev-users succeeds (05_PROJECT_STRUCTURE.md §4.3).
  * Never gated by a Vite env flag alone.
  */
-export function DevLoginPicker({ onSignedIn }) {
-  const [users, setUsers] = useState(null);
+export function DevLoginPicker({ onSignedIn, initialUsers = null }) {
+  const [users, setUsers] = useState(initialUsers);
   const [busyEmail, setBusyEmail] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    if (Array.isArray(initialUsers) && initialUsers.length > 0) {
+      setUsers(initialUsers);
+      return undefined;
+    }
     let mounted = true;
     listDevUsers()
       .then((list) => {
@@ -22,7 +26,7 @@ export function DevLoginPicker({ onSignedIn }) {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [initialUsers]);
 
   if (!users || users.length === 0) return null;
 

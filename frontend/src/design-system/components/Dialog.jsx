@@ -58,7 +58,7 @@ export function Dialog({ open, title, onClose, dismissible = true, footer = null
     >
       <div
         ref={panelRef}
-        className="w-full max-w-lg rounded-lg border border-border bg-surface p-5 shadow-xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-xl"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id="aau-dialog-title" className="text-lg font-semibold text-navy">
