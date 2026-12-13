@@ -10,18 +10,19 @@ import {
   returnTask,
   verifyPaymentAndApprove,
 } from '../../api/endpoints/office.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Button,
   Card,
   Checkbox,
   Dialog,
+  EmptyState,
   ErrorState,
+  InfoBanner,
+  PageHeader,
   RouteDots,
   Select,
   Skeleton,
-  StatusPill,
+  StatusBadge,
   Textarea,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from '../shared/formatters.js';
@@ -61,7 +62,15 @@ export function TaskReviewPage() {
     enabled: returnOpen,
   });
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) {
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-14 w-80" />
+        <Skeleton className="h-44 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   const fieldEntries = Object.entries(task.visibleFields || {});
@@ -145,54 +154,64 @@ export function TaskReviewPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className="space-y-6">
+      <PageHeader
         title={`${task.referenceNo} — ${task.officeTitle}`}
+        breadcrumbs={[
+          { label: 'Home', to: '/office' },
+          { label: 'Task Queue', to: '/office/tasks' },
+          { label: 'Task review' },
+        ]}
         subtitle={`${task.formName} · ${task.formNoLabel} · Round ${task.roundNo}`}
+        statusPills={
+          <StatusBadge
+            tone={statusTone(task.displayState)}
+            label={t(`status.${task.displayState}`, task.displayState)}
+          />
+        }
         actions={
-          <>
-            <StatusPill
-              tone={statusTone(task.displayState)}
-              label={t(`status.${task.displayState}`, task.displayState)}
-            />
-            <Link
-              to="/office/tasks"
-              className="inline-flex min-h-[44px] items-center rounded-md border border-border px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Back to queue
-            </Link>
-          </>
+          <Link
+            to="/office/tasks"
+            className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
+          >
+            Back to queue
+          </Link>
         }
       />
 
       {task.ownershipNotice && (
-        <Banner tone="info" title="Cross-college review (KEN-03)">
-          {task.ownershipNotice}
-        </Banner>
+        <InfoBanner
+          compact
+          tone="info"
+          title="Cross-college review (KEN-03)"
+          details={task.ownershipNotice}
+        >
+          Cross-college request routed to your office.
+        </InfoBanner>
       )}
 
       {(task.officeTypeCode === 'FACULTY_ADVISOR' || task.officeTypeCode === 'ASSOCIATE_DEAN') &&
         (task.visibleFields?.clearance_trigger || task.visibleFields?.thesis_status) && (
           <Card
             title="Academic & postgraduate standing (ADV-01)"
-            description="Key academic details for Faculty Advisor / Associate Dean review."
+            subtitle="Key academic details for Faculty Advisor / Associate Dean review."
           >
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="text-xs text-slate-500">Clearance trigger</dt>
-                <dd className="font-medium text-slate-900">
+              <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                <dt className="text-xs font-medium text-ink-subtle">Clearance trigger</dt>
+                <dd className="mt-1 font-semibold text-ink">
                   {task.visibleFields.clearance_trigger || '—'}
                 </dd>
               </div>
-              <div>
-                <dt className="text-xs text-slate-500">Effective date</dt>
-                <dd className="font-medium text-slate-900">
+              <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                <dt className="text-xs font-medium text-ink-subtle">Effective date</dt>
+                <dd className="mt-1 font-semibold text-ink">
                   {task.visibleFields.trigger_date || task.visibleFields.last_class_date || '—'}
                 </dd>
               </div>
-              <div>
-                <dt className="text-xs text-slate-500">Thesis status</dt>
-                <dd className="font-medium text-slate-900">
+              <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                <dt className="text-xs font-medium text-ink-subtle">Thesis status</dt>
+                <dd className="mt-1 font-semibold text-ink">
                   {task.visibleFields.thesis_status || '—'}
                 </dd>
               </div>
@@ -201,12 +220,12 @@ export function TaskReviewPage() {
         )}
 
       {task.actions?.blockedReason && (
-        <Banner tone="warning" title="Waiting for earlier offices">
+        <InfoBanner tone="warning" title="Waiting for earlier offices">
           {task.actions.blockedReason}
-        </Banner>
+        </InfoBanner>
       )}
 
-      {actionError && <Banner tone="danger">{actionError}</Banner>}
+      {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
 
       {task.precedingRoute?.length > 0 && (
         <Card title="Earlier stages on this route (read-only)">
@@ -217,49 +236,49 @@ export function TaskReviewPage() {
       {task.requiresPaymentVerification && task.payment && (
         <Card
           title={task.payment.label}
-          description="Verify payment details and uploaded receipt independently (BR-039, BR-045)."
+          subtitle="Verify receipt and payment details (BR-039, BR-045)."
           actions={
-            <StatusPill
+            <StatusBadge
               tone={statusTone(task.payment.verificationStatus)}
               label={task.payment.verificationStatus}
             />
           }
         >
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-xs text-slate-500">Expected fee</dt>
-              <dd className="font-medium text-slate-900">
+            <div className="rounded-xl border border-border bg-surface-subtle p-3">
+              <dt className="text-xs font-medium text-ink-subtle">Expected fee</dt>
+              <dd className="mt-1 font-semibold text-ink">
                 {task.payment.expectedAmount ? `${task.payment.expectedAmount} ETB` : '—'}
               </dd>
             </div>
-            <div>
-              <dt className="text-xs text-slate-500">Amount entered</dt>
-              <dd className="font-medium text-slate-900">
+            <div className="rounded-xl border border-border bg-surface-subtle p-3">
+              <dt className="text-xs font-medium text-ink-subtle">Amount entered</dt>
+              <dd className="mt-1 font-semibold text-ink">
                 {task.payment.amountEntered ? `${task.payment.amountEntered} ETB` : '—'}
               </dd>
             </div>
             {task.payment.paymentCode === 'WOREDA_POLICE' ? (
               <>
-                <div>
-                  <dt className="text-xs text-slate-500">Police receipt No.</dt>
-                  <dd className="font-medium text-slate-900">{task.payment.receiptNo || '—'}</dd>
+                <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                  <dt className="text-xs font-medium text-ink-subtle">Police receipt No.</dt>
+                  <dd className="mt-1 font-semibold text-ink">{task.payment.receiptNo || '—'}</dd>
                 </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Police station</dt>
-                  <dd className="font-medium text-slate-900">{task.payment.station || '—'}</dd>
+                <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                  <dt className="text-xs font-medium text-ink-subtle">Police station</dt>
+                  <dd className="mt-1 font-semibold text-ink">{task.payment.station || '—'}</dd>
                 </div>
               </>
             ) : (
               <>
-                <div>
-                  <dt className="text-xs text-slate-500">Transaction ID</dt>
-                  <dd className="font-mono text-xs font-semibold text-slate-900">
+                <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                  <dt className="text-xs font-medium text-ink-subtle">Transaction ID</dt>
+                  <dd className="mt-1 font-mono text-xs font-semibold text-ink">
                     {task.payment.transactionId || '—'}
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Payment date</dt>
-                  <dd className="font-medium text-slate-900">{task.payment.paymentDate || '—'}</dd>
+                <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                  <dt className="text-xs font-medium text-ink-subtle">Payment date</dt>
+                  <dd className="mt-1 font-semibold text-ink">{task.payment.paymentDate || '—'}</dd>
                 </div>
               </>
             )}
@@ -267,20 +286,21 @@ export function TaskReviewPage() {
 
           {task.payment.files?.length > 0 && (
             <div className="mt-4 border-t border-border pt-3">
-              <p className="text-xs font-medium text-slate-600">
+              <p className="text-xs font-semibold text-ink-muted">
                 Receipt files (opening a receipt is logged in your Access Log)
               </p>
               <ul className="mt-1 divide-y divide-border text-sm">
                 {task.payment.files.map((f) => (
-                  <li key={f.fileId} className="flex items-center justify-between py-2">
-                    <span>
-                      v{f.versionNo} · {f.originalName} {!f.isCurrent && '(superseded)'}
+                  <li key={f.fileId} className="flex items-center justify-between gap-3 py-2.5">
+                    <span className="text-ink">
+                      v{f.versionNo} · {f.originalName}{' '}
+                      {!f.isCurrent && <span className="text-ink-subtle">(superseded)</span>}
                     </span>
                     <a
                       href={f.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-medium text-primary hover:underline"
+                      className="shrink-0 text-xs font-semibold text-brand-text hover:underline"
                     >
                       Open receipt
                     </a>
@@ -293,7 +313,7 @@ export function TaskReviewPage() {
           {task.studentPhotoUrl && (
             <div className="mt-4 border-t border-border pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-ink-muted">
                   Student photo access is restricted to Campus Police and writes a `record_view_log`
                   entry (FR-113).
                 </p>
@@ -311,7 +331,7 @@ export function TaskReviewPage() {
                   <img
                     src={task.studentPhotoUrl}
                     alt="Student record"
-                    className="h-32 w-32 rounded-md border border-border object-cover"
+                    className="h-32 w-32 rounded-xl border border-border object-cover"
                   />
                 </div>
               )}
@@ -322,20 +342,24 @@ export function TaskReviewPage() {
 
       <Card
         title="Request details visible to your office"
-        description={
+        subtitle={
           isRegistrar
-            ? 'Registrar final review has access to the full request record.'
-            : 'Data minimisation (FR-029): only fields needed for your office decision are shown.'
+            ? 'Full clearance record for final Registrar sign-off.'
+            : 'Fields required for your office decision (FR-029).'
         }
       >
         {fieldEntries.length === 0 ? (
-          <p className="text-sm text-slate-600">No form fields are configured for this stage.</p>
+          <EmptyState
+            icon="FileText"
+            title="No fields configured"
+            description="No form fields are configured for this stage."
+          />
         ) : (
           <dl className="grid gap-3 sm:grid-cols-2">
             {fieldEntries.map(([key, val]) => (
-              <div key={key} className="rounded-md bg-slate-50 p-3">
-                <dt className="text-xs font-medium text-slate-500">{humanizeKey(key)}</dt>
-                <dd className="mt-0.5 text-sm text-slate-900">
+              <div key={key} className="rounded-xl border border-border bg-surface-subtle p-3.5">
+                <dt className="text-xs font-medium text-ink-subtle">{humanizeKey(key)}</dt>
+                <dd className="mt-1 text-sm font-semibold text-ink">
                   {val === null || val === undefined || val === '' ? '—' : String(val)}
                 </dd>
               </div>
@@ -346,14 +370,18 @@ export function TaskReviewPage() {
 
       <Card title="Supporting documents">
         {task.documents.length === 0 ? (
-          <p className="text-sm text-slate-600">No supporting documents uploaded.</p>
+          <EmptyState
+            icon="FileText"
+            title="No supporting documents"
+            description="No supporting documents were uploaded with this request."
+          />
         ) : (
           <ul className="divide-y divide-border text-sm">
             {task.documents.map((doc) => (
-              <li key={doc.fileId} className="flex items-center justify-between py-2.5">
-                <div>
-                  <p className="font-medium text-slate-900">{doc.originalName}</p>
-                  <p className="text-xs text-slate-500">
+              <li key={doc.fileId} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-ink">{doc.originalName}</p>
+                  <p className="text-xs text-ink-subtle">
                     v{doc.versionNo} · Uploaded {formatDateTime(doc.uploadedAt)}
                   </p>
                 </div>
@@ -361,7 +389,7 @@ export function TaskReviewPage() {
                   href={doc.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-medium text-primary hover:underline"
+                  className="shrink-0 text-xs font-semibold text-brand-text hover:underline"
                 >
                   Open
                 </a>
@@ -374,7 +402,7 @@ export function TaskReviewPage() {
       {task.checklist?.length > 0 && (
         <Card
           title="Verification checklist"
-          description="Helper items to verify before recording your decision."
+          subtitle="Confirm before recording your decision."
         >
           <div className="space-y-2">
             {task.checklist.map((item) => (
@@ -392,33 +420,41 @@ export function TaskReviewPage() {
         </Card>
       )}
 
-      <div className="flex flex-wrap justify-end gap-3 border-t border-border pt-4">
-        <Button
-          variant="danger-outline"
-          disabled={!task.actions?.canReturn}
-          onClick={() => {
-            setActionError(null);
-            setReturnOpen(true);
-          }}
-        >
-          Return for correction
-        </Button>
-        <Button
-          variant="approve"
-          disabled={!task.actions?.canApprove}
-          onClick={() => {
-            setActionError(null);
-            setApproveOpen(true);
-          }}
-        >
-          {task.requiresPaymentVerification
-            ? isRegistrar
-              ? 'Verify Payment 2 & Complete'
-              : 'Verify Police Receipt & Approve'
-            : isRegistrar
-              ? 'Approve & Complete Clearance'
-              : 'Approve'}
-        </Button>
+      {/* Decision Action Bar */}
+      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-strong bg-surface/95 px-4 py-3 shadow-tooltip backdrop-blur-sm">
+        <p className="text-xs font-medium text-ink-muted">
+          {task.actions?.blockedReason
+            ? 'Approval locked until earlier stages clear (BR-028).'
+            : 'Verify details before recording your decision.'}
+        </p>
+        <div className="flex flex-wrap justify-end gap-2.5">
+          <Button
+            variant="danger-outline"
+            disabled={!task.actions?.canReturn}
+            onClick={() => {
+              setActionError(null);
+              setReturnOpen(true);
+            }}
+          >
+            Return for correction
+          </Button>
+          <Button
+            variant="approve"
+            disabled={!task.actions?.canApprove}
+            onClick={() => {
+              setActionError(null);
+              setApproveOpen(true);
+            }}
+          >
+            {task.requiresPaymentVerification
+              ? isRegistrar
+                ? 'Verify Payment 2 & Complete'
+                : 'Verify Police Receipt & Approve'
+              : isRegistrar
+                ? 'Approve & Complete Clearance'
+                : 'Approve'}
+          </Button>
+        </div>
       </div>
 
       {/* Approve confirmation dialog (OFF-05) */}
@@ -438,7 +474,7 @@ export function TaskReviewPage() {
         }
       >
         <div className="space-y-3">
-          <p>
+          <p className="text-sm text-ink-muted">
             {isRegistrar
               ? 'Recording final Registrar approval will mark this clearance COMPLETED, generate the official PDF with QR code, and notify the student and College Administrator.'
               : 'Approving this stage is permanent for the current round and activates the next office on the route.'}
@@ -470,7 +506,7 @@ export function TaskReviewPage() {
         }
       >
         <div className="space-y-4">
-          {actionError && <Banner tone="danger">{actionError}</Banner>}
+          {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
           {returnOptions?.reasonCategories?.length > 0 && (
             <Select
               id="return-reason-category"
@@ -498,11 +534,11 @@ export function TaskReviewPage() {
           />
 
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-slate-800">
+            <legend className="text-xs font-semibold text-ink">
               Items student must correct (required)
             </legend>
             {(returnOptions?.correctItems || []).length === 0 ? (
-              <p className="text-xs text-slate-500">Loading correctable items…</p>
+              <p className="text-xs text-ink-subtle">Loading correctable items…</p>
             ) : (
               returnOptions.correctItems.map((item) => (
                 <Checkbox

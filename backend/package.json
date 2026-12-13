@@ -8,6 +8,9 @@
     "start": "node src/server.js",
     "test": "vitest run",
     "lint": "eslint src tests",
+    "email:test": "node scripts/testEmail.js",
+    "gemini:probe": "node scripts/probeGemini.js",
+    "gemini:store": "node scripts/manageFileSearchStore.js",
     "seed": "node src/seed/run.js",
     "db:setup": "node ../scripts/setup.js"
   },
@@ -17,6 +20,7 @@
     "cors": "^2.8.5",
     "csv-parse": "^5.6.0",
     "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "google-auth-library": "^9.15.0",
     "helmet": "^8.0.0",

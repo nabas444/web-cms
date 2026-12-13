@@ -1,0 +1,8 @@
+role,full_name,email,student_id,college_code,department,program,level,modality,year_class,sponsorship_status,office_title,phone
+STUDENT,Biniam Girma Demo,biniam.girma.demo@aau.edu.et,UGR/9101/16,CNCS,Information Science,Information Science,UNDERGRADUATE,REGULAR,3,GOVERNMENT_SPONSORED,,+251911334401
+STUDENT,Bad Domain Student,student.outside@gmail.com,UGR/9102/16,CNCS,Information Science,Information Science,UNDERGRADUATE,REGULAR,3,GOVERNMENT_SPONSORED,,
+STUDENT,,missing.name.demo@aau.edu.et,UGR/9103/16,CNCS,Information Science,Information Science,UNDERGRADUATE,REGULAR,3,GOVERNMENT_SPONSORED,,
+STUDENT,Unknown College Demo,unknown.college.demo@aau.edu.et,UGR/9104/16,FAKECOL,Information Science,Information Science,UNDERGRADUATE,REGULAR,3,GOVERNMENT_SPONSORED,,
+STUDENT,Duplicate In File Demo,biniam.girma.demo@aau.edu.et,UGR/9105/16,CNCS,Information Science,Information Science,UNDERGRADUATE,REGULAR,3,GOVERNMENT_SPONSORED,,
+STUDENT,Abebe Bekele Existing,abebe.bekele@aau.edu.et,UGR/1234/14,CNCS,Information Science,Information Science,UNDERGRADUATE,REGULAR,4,GOVERNMENT_SPONSORED,,
+OFFICER,Tewodros Lemma Demo,tewodros.lemma.demo@aau.edu.et,,CNCS,,,,,,,College Library Office,+251911334402

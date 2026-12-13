@@ -26,7 +26,7 @@ export function Popover({ open, onClose, align = 'right', className = '', childr
   return (
     <div
       ref={ref}
-      className={`absolute top-full z-40 mt-2 w-72 rounded-lg border border-border bg-surface p-3 shadow-lg ${
+      className={`absolute top-full z-40 mt-2 w-72 rounded-2xl border border-border bg-surface p-3 shadow-tooltip ${
         align === 'left' ? 'left-0' : 'right-0'
       } ${className}`}
     >

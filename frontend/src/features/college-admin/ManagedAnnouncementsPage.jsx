@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   createAnnouncement,
@@ -7,22 +8,25 @@ import {
   publishAnnouncement,
   unpublishAnnouncement,
 } from '../../api/endpoints/manageAnnouncements.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Button,
   Card,
   Checkbox,
   DataTable,
   Dialog,
   Field,
+  InfoBanner,
+  PageHeader,
   Select,
-  StatusPill,
+  StatusBadge,
   Textarea,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from '../shared/formatters.js';
 
 export function ManagedAnnouncementsPage({ scopeTitle = 'College Announcements' }) {
+  const { pathname } = useLocation();
+  const homePath = pathname.startsWith('/admin') ? '/admin' : '/college';
+
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -61,24 +65,41 @@ export function ManagedAnnouncementsPage({ scopeTitle = 'College Announcements' 
   }
 
   const columns = [
-    { key: 'title', label: 'Title' },
-    { key: 'category', label: 'Category' },
+    {
+      key: 'title',
+      label: 'Title',
+      render: (r) => <span className="font-semibold text-ink">{r.title}</span>,
+    },
+    {
+      key: 'category',
+      label: 'Category',
+      render: (r) => <StatusBadge tone="info" label={r.category} />,
+    },
     {
       key: 'status',
       label: 'Status',
       render: (r) => (
-        <StatusPill
+        <StatusBadge
           tone={r.status === 'PUBLISHED' ? 'success' : 'neutral'}
           label={r.status}
         />
       ),
     },
-    { key: 'publishedAt', label: 'Published', render: (r) => formatDateTime(r.publishedAt) },
+    {
+      key: 'publishedAt',
+      label: 'Published',
+      render: (r) => (
+        <span className="whitespace-nowrap text-xs text-ink-muted tabular-nums">
+          {formatDateTime(r.publishedAt)}
+        </span>
+      ),
+    },
     {
       key: 'actions',
       label: 'Actions',
+      align: 'right',
       render: (r) => (
-        <div className="flex flex-wrap gap-2">
+        <div className="inline-flex flex-wrap justify-end gap-2">
           {r.status !== 'PUBLISHED' ? (
             <Button
               variant="secondary"
@@ -120,9 +141,10 @@ export function ManagedAnnouncementsPage({ scopeTitle = 'College Announcements' 
   ];
 
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className="space-y-6">
+      <PageHeader
         title={scopeTitle}
+        breadcrumbs={[{ label: 'Home', to: homePath }, { label: scopeTitle }]}
         subtitle="Publish clearance notices and deadlines (English only in pilot)."
         actions={
           <Button variant="primary" onClick={() => setOpen(true)}>
@@ -130,9 +152,9 @@ export function ManagedAnnouncementsPage({ scopeTitle = 'College Announcements' 
           </Button>
         }
       />
-      {feedback && <Banner tone="success">{feedback}</Banner>}
+      {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}
 
-      <Card>
+      <Card title="Managed notices" subtitle="Search, filter by publication state, or manage announcements.">
         <DataTable
           columns={columns}
           rows={data || []}
@@ -140,6 +162,21 @@ export function ManagedAnnouncementsPage({ scopeTitle = 'College Announcements' 
           loading={isLoading}
           error={error?.message}
           onRetry={refetch}
+          searchable
+          searchPlaceholder="Search announcement title…"
+          searchAriaLabel="Search announcements"
+          searchKeys={['title', 'category', 'status']}
+          statusFilterKey="status"
+          statusOptions={[
+            { value: 'PUBLISHED', label: 'Published' },
+            { value: 'DRAFT', label: 'Draft' },
+            { value: 'UNPUBLISHED', label: 'Unpublished' },
+          ]}
+          sortable
+          defaultSortKey="publishedAt"
+          defaultSortDir="desc"
+          pageSize={10}
+          exportFilename="aau-announcements.csv"
           emptyTitle="No announcements yet"
           emptyDescription="Compose your first announcement above."
         />
@@ -167,6 +204,7 @@ export function ManagedAnnouncementsPage({ scopeTitle = 'College Announcements' 
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Semester II Clearance Window"
           />
           <Select
             id="ann-category"
@@ -185,18 +223,19 @@ export function ManagedAnnouncementsPage({ scopeTitle = 'College Announcements' 
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={4}
+            placeholder="Write the official clearance announcement details…"
           />
           <Checkbox
             id="ann-pinned"
             label="Pin at top of announcements"
             checked={isPinned}
-            onChange={setIsPinned}
+            onChange={(e) => setIsPinned(e.target.checked)}
           />
           <Checkbox
             id="ann-pub-now"
             label="Publish immediately"
             checked={publishNow}
-            onChange={setPublishNow}
+            onChange={(e) => setPublishNow(e.target.checked)}
           />
         </form>
       </Dialog>

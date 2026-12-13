@@ -6,8 +6,8 @@ export function Select({ id, label, options = [], placeholder, error, help, requ
       <select
         id={id}
         aria-invalid={error ? 'true' : undefined}
-        className={`min-h-[44px] w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 ${
-          error ? 'border-status-danger' : 'border-slate-300'
+        className={`min-h-[42px] w-full rounded-xl border bg-surface px-3 py-2 text-sm text-ink transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:cursor-not-allowed disabled:bg-surface-disabled disabled:text-ink-disabled ${
+          error ? 'border-status-danger' : 'border-border-strong'
         }`}
         {...props}
       >

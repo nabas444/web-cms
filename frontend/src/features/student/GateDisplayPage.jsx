@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { getGateView } from '../../api/endpoints/requests.js';
 import {
   Avatar,
-  Banner,
   Card,
   ErrorState,
+  InfoBanner,
   RouteDots,
   Skeleton,
-  StatusPill,
+  StatusBadge,
 } from '../../design-system/components/index.js';
 import { statusTone } from '../shared/statusMaps.js';
 
@@ -26,16 +26,16 @@ export function GateDisplayPage() {
     queryFn: () => getGateView(requestId),
   });
 
-  if (isLoading) return <Skeleton className="mx-auto h-96 max-w-sm" />;
+  if (isLoading) return <Skeleton className="mx-auto h-96 max-w-sm rounded-2xl" />;
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   return (
     <div className="mx-auto max-w-sm space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-navy">AAU Gate Display</h1>
+        <h1 className="text-lg font-bold text-ink">AAU Gate Display</h1>
         <Link
           to={`/student/requests/${requestId}`}
-          className="text-xs font-medium text-primary hover:underline"
+          className="text-xs font-semibold text-brand-text hover:underline"
         >
           Back
         </Link>
@@ -45,8 +45,8 @@ export function GateDisplayPage() {
       <Card>
         <div className="flex flex-col items-center text-center">
           <Avatar name={data.student.fullName} photoUrl={data.student.photoUrl} size="lg" />
-          <p className="mt-3 text-base font-semibold text-navy">{data.student.fullName}</p>
-          <p className="text-xs text-slate-600">
+          <p className="mt-3 text-base font-bold text-ink">{data.student.fullName}</p>
+          <p className="text-xs text-ink-muted">
             {data.student.studentNumber} · {data.student.collegeCode}
             {data.student.yearLabel ? ` · Year ${data.student.yearLabel}` : ''}
           </p>
@@ -57,10 +57,10 @@ export function GateDisplayPage() {
       <Card>
         <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
           <div>
-            <p className="text-xs text-slate-500">Reference</p>
-            <p className="font-semibold text-slate-900">{data.referenceNo || 'Draft'}</p>
+            <p className="text-xs text-ink-subtle">Reference</p>
+            <p className="font-mono text-sm font-bold text-ink">{data.referenceNo || 'Draft'}</p>
           </div>
-          <StatusPill
+          <StatusBadge
             tone={statusTone(data.status)}
             label={t(`status.${data.status}`, data.status)}
           />
@@ -72,27 +72,27 @@ export function GateDisplayPage() {
 
       {/* Police receipt dashed callout matching STU-46 */}
       <Card title="Police receipt">
-        <div className="rounded-md border border-dashed border-blue-300 bg-blue-50/40 px-3 py-3 text-center text-xs text-slate-700">
+        <div className="rounded-xl border border-dashed border-status-info-border bg-status-info-bg px-3 py-3 text-center text-xs text-status-info-text">
           {data.policeReceipt?.receiptNo ? (
             <>
-              <p className="font-semibold text-navy">
+              <p className="font-semibold text-ink">
                 Receipt no. {data.policeReceipt.receiptNo}
                 {data.policeReceipt.receiptDate ? ` · ${data.policeReceipt.receiptDate}` : ''}
               </p>
               {data.policeReceipt.station && (
-                <p className="mt-0.5 text-slate-600">{data.policeReceipt.station}</p>
+                <p className="mt-0.5 text-ink-muted">{data.policeReceipt.station}</p>
               )}
             </>
           ) : (
-            <p>No police receipt recorded yet.</p>
+            <p className="text-ink-muted">No police receipt recorded yet.</p>
           )}
         </div>
       </Card>
 
-      {/* Prominent amber notice matching STU-46 */}
-      <Banner tone="warning" title="Not an approval">
+      {/* Prominent amber notice matching STU-46 (BR-005, DC-21) */}
+      <InfoBanner tone="warning" title="Not an approval">
         {data.notice}
-      </Banner>
+      </InfoBanner>
     </div>
   );
 }

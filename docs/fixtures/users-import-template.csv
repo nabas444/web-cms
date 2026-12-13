@@ -1,0 +1,5 @@
+role,full_name,email,student_id,college_code,department,program,level,modality,year_class,sponsorship_status,office_title,phone
+STUDENT,Selamawit Bekele Tadesse,selamawit.bekele.demo@aau.edu.et,UGR/9001/16,CNCS,Information Science,Information Science,UNDERGRADUATE,REGULAR,3,GOVERNMENT_SPONSORED,,+251911223344
+STUDENT,Yohannes Alemu Desta,yohannes.alemu.demo@aau.edu.et,UGR/9002/16,CSS,Sociology,Sociology,UNDERGRADUATE,REGULAR,2,SELF_SPONSORED,,+251911223345
+OFFICER,Mulugeta Kassahun,mulugeta.kassahun.demo@aau.edu.et,,CNCS,,,,,,,College Library Office,+251911223346
+COLLEGE_ADMIN,Dr. Hanna Worku,hanna.worku.demo@aau.edu.et,,LAW,,,,,,,,+251911223347

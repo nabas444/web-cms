@@ -46,15 +46,15 @@ export function DevLoginPicker({ onSignedIn, initialUsers = null }) {
   return (
     <section
       aria-label="Development sign-in picker"
-      className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-4"
+      className="mt-6 rounded-2xl border border-status-warning-border bg-status-warning-bg p-4"
     >
-      <h2 className="text-sm font-semibold text-amber-900">
+      <h2 className="text-sm font-bold text-status-warning-text">
         Local development sign-in (synthetic demo accounts)
       </h2>
-      <p className="mt-1 text-xs text-amber-800">
+      <p className="mt-1 text-xs text-status-warning-text opacity-90">
         Shown only when the API has DEV_LOGIN_ENABLED=true outside production.
       </p>
-      {error && <p className="mt-2 text-xs text-status-danger">{error}</p>}
+      {error && <p className="mt-2 text-xs font-medium text-status-danger-text">{error}</p>}
       <div className="mt-3 grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
         {users.map((u) => (
           <button
@@ -62,10 +62,10 @@ export function DevLoginPicker({ onSignedIn, initialUsers = null }) {
             type="button"
             disabled={Boolean(busyEmail)}
             onClick={() => handlePick(u.email)}
-            className="min-h-[44px] rounded border border-slate-200 bg-white px-3 py-2 text-left text-xs hover:border-primary focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60"
+            className="min-h-[44px] rounded-xl border border-border bg-surface px-3 py-2 text-left text-xs transition hover:border-brand/50 focus:outline-none focus:ring-2 focus:ring-brand/40 disabled:opacity-60"
           >
-            <div className="font-medium text-slate-900">{u.fullName}</div>
-            <div className="text-slate-600">
+            <div className="font-semibold text-ink">{u.fullName}</div>
+            <div className="text-ink-muted">
               {u.roleTitle}
               {u.collegeCode ? ` · ${u.collegeCode}` : ''}
             </div>

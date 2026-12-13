@@ -10,7 +10,7 @@ export function ReviewSummary({ request }) {
       action={
         <Link
           to={`/student/requests/${request.requestId}/edit/part-1`}
-          className="text-xs font-medium text-primary hover:underline"
+          className="text-xs font-semibold text-brand-text hover:underline"
         >
           Edit Part I
         </Link>
@@ -22,9 +22,9 @@ export function ReviewSummary({ request }) {
           const display =
             typeof val === 'boolean' ? (val ? 'Yes' : 'No') : val ?? '—';
           return (
-            <div key={f.fieldKey}>
-              <dt className="text-xs font-medium text-slate-500">{f.label}</dt>
-              <dd className="text-slate-900">{String(display)}</dd>
+            <div key={f.fieldKey} className="rounded-xl border border-border bg-surface-subtle p-3">
+              <dt className="text-xs font-medium text-ink-subtle">{f.label}</dt>
+              <dd className="mt-0.5 font-semibold text-ink">{String(display)}</dd>
             </div>
           );
         })}

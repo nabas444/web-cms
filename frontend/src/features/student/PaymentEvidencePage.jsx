@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { getMyPayments } from '../../api/endpoints/requests.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Card,
   ErrorState,
+  InfoBanner,
+  PageHeader,
   Skeleton,
 } from '../../design-system/components/index.js';
 import { PaymentEvidenceForm } from './components/PaymentEvidenceForm.jsx';
@@ -17,24 +17,29 @@ export function PaymentEvidencePage() {
     queryFn: () => getMyPayments(requestId),
   });
 
-  if (isLoading) return <Skeleton className="h-72" />;
+  if (isLoading) return <Skeleton className="h-72 rounded-2xl" />;
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   const payment = (payments || []).find((p) => p.paymentCode === paymentCode);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <PageTitle
+    <div className="mx-auto max-w-2xl space-y-6">
+      <PageHeader
         title={
           paymentCode === 'ID_REPLACEMENT'
             ? 'ID Replacement Fee (Payment 2)'
             : 'Woreda Police Receipt (Payment 1)'
         }
-        subtitle="Upload payment details and receipt scan for office verification."
+        breadcrumbs={[
+          { label: 'Home', to: '/student' },
+          { label: 'Status Tracking', to: '/student/requests' },
+          { label: 'Payment evidence' },
+        ]}
+        subtitle="Upload payment details and receipt scan for verification."
         actions={
           <Link
             to={`/student/requests/${requestId}`}
-            className="inline-flex min-h-[44px] items-center rounded-md border border-border px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle"
           >
             Back to request
           </Link>
@@ -42,10 +47,13 @@ export function PaymentEvidencePage() {
       />
 
       {!payment ? (
-        <Banner tone="warning">
-          This payment is not yet open for submission. Payment 2 opens automatically after Campus
-          Police approves your Lost ID request.
-        </Banner>
+        <InfoBanner
+          tone="warning"
+          title="Payment not open yet"
+          details="Payment 2 (Registrar ID Replacement Fee) opens automatically after Campus Police verifies Payment 1 and approves your Lost ID request."
+        >
+          Opens automatically after Campus Police approval.
+        </InfoBanner>
       ) : (
         <Card>
           <PaymentEvidenceForm requestId={requestId} payment={payment} onSaved={refetch} />

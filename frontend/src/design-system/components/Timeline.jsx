@@ -5,11 +5,11 @@ export function Timeline({ items = [] }) {
         <li key={item.id ?? idx} className="relative">
           <span
             aria-hidden="true"
-            className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-primary"
+            className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-brand ring-4 ring-surface"
           />
-          <p className="text-sm font-medium text-slate-900">{item.title}</p>
-          {item.subtitle && <p className="text-xs text-slate-600">{item.subtitle}</p>}
-          {item.timestamp && <p className="mt-0.5 text-xs text-slate-500">{item.timestamp}</p>}
+          <p className="text-sm font-semibold text-ink">{item.title}</p>
+          {item.subtitle && <p className="text-xs text-ink-muted">{item.subtitle}</p>}
+          {item.timestamp && <p className="mt-0.5 text-xs text-ink-subtle">{item.timestamp}</p>}
         </li>
       ))}
     </ol>

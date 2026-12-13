@@ -54,14 +54,14 @@ export function Dialog({ open, title, onClose, dismissible = true, footer = null
       role="dialog"
       aria-modal="true"
       aria-labelledby="aau-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-dark/60 p-4 backdrop-blur-[1px]"
     >
       <div
         ref={panelRef}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-surface p-5 shadow-tooltip"
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id="aau-dialog-title" className="text-lg font-semibold text-navy">
+          <h2 id="aau-dialog-title" className="text-lg font-bold tracking-tight text-ink">
             {title}
           </h2>
           {dismissible && onClose && (
@@ -69,14 +69,18 @@ export function Dialog({ open, title, onClose, dismissible = true, footer = null
               type="button"
               onClick={onClose}
               aria-label="Close dialog"
-              className="flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-ink-muted transition hover:bg-surface-subtle hover:text-ink"
             >
               <Icons.X aria-hidden="true" className="h-4 w-4" />
             </button>
           )}
         </div>
-        <div className="mt-3 text-sm text-slate-700">{children}</div>
-        {footer && <div className="mt-5 flex flex-wrap justify-end gap-2">{footer}</div>}
+        <div className="mt-3 text-sm text-ink-muted">{children}</div>
+        {footer && (
+          <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );

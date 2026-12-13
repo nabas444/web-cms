@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { listMyDecisions } from '../../api/endpoints/office.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
   Card,
   DataTable,
+  PageHeader,
   Pagination,
-  StatusPill,
+  StatusBadge,
   Tabs,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from '../shared/formatters.js';
@@ -30,31 +30,52 @@ export function MyDecisionsPage() {
   });
 
   const columns = [
-    { key: 'referenceNo', label: 'Reference' },
-    { key: 'studentName', label: 'Student' },
+    {
+      key: 'referenceNo',
+      label: 'Reference',
+      render: (r) => <span className="font-mono text-xs font-semibold text-brand-text">{r.referenceNo}</span>,
+    },
+    {
+      key: 'studentName',
+      label: 'Student',
+      render: (r) => <span className="font-semibold text-ink">{r.studentName}</span>,
+    },
     { key: 'formName', label: 'Form' },
     {
       key: 'decisionType',
       label: 'Decision',
       render: (r) => (
-        <StatusPill
+        <StatusBadge
           tone={statusTone(r.decisionType)}
           label={t(`status.${r.decisionType}`, r.decisionType)}
         />
       ),
     },
-    { key: 'reason', label: 'Return reason', render: (r) => r.reason || '—' },
-    { key: 'decidedAt', label: 'Recorded', render: (r) => formatDateTime(r.decidedAt) },
+    {
+      key: 'reason',
+      label: 'Return reason',
+      render: (r) => <span className="text-xs text-ink-muted">{r.reason || '—'}</span>,
+    },
+    {
+      key: 'decidedAt',
+      label: 'Recorded',
+      render: (r) => (
+        <span className="whitespace-nowrap text-xs text-ink-muted tabular-nums">
+          {formatDateTime(r.decidedAt)}
+        </span>
+      ),
+    },
   ];
 
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className="space-y-6">
+      <PageHeader
         title="My Decisions"
+        breadcrumbs={[{ label: 'Home', to: '/office' }, { label: 'My Decisions' }]}
         subtitle="Audit history of approvals and returns you have recorded."
       />
 
-      <Card>
+      <Card title="Decision log" subtitle="Search loaded entries, filter by decision type, or export.">
         <div className="space-y-4">
           <Tabs
             items={DECISION_TABS}
@@ -73,6 +94,14 @@ export function MyDecisionsPage() {
             loading={isLoading}
             error={error?.message}
             onRetry={refetch}
+            searchable
+            searchPlaceholder="Search reference, student, or reason…"
+            searchAriaLabel="Search my decisions"
+            searchKeys={['referenceNo', 'studentName', 'formName', 'reason']}
+            sortable
+            defaultSortKey="decidedAt"
+            defaultSortDir="desc"
+            exportFilename={`office-my-decisions-${tab.toLowerCase()}.csv`}
             emptyTitle="No decisions recorded yet"
             emptyDescription="Decisions you record from the Task Queue will appear here."
           />

@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import { submitPaymentEvidence } from '../../../api/endpoints/requests.js';
 import {
-  Banner,
   Button,
   Field,
-  StatusPill,
+  InfoBanner,
+  StatusBadge,
 } from '../../../design-system/components/index.js';
 import { formatDateTime } from '../../shared/formatters.js';
 import { statusTone } from '../../shared/statusMaps.js';
 
 /**
- * Reusable multipart payment evidence form for Lost ID:
+ * Reusable multipart payment evidence form for Lost ID (BR-047):
  * - WOREDA_POLICE (Payment 1, cash): receiptNo, receiptDate, station, amountEntered, file
- * - ID_REPLACEMENT (Payment 2, digital): transactionId, paymentDate, amountEntered, file + copy-to-clipboard account
+ * - ID_REPLACEMENT (Payment 2, digital): transactionId, paymentDate, amountEntered, file + copy account
  */
 export function PaymentEvidenceForm({ requestId, payment, onSaved }) {
   const isPolice = payment.paymentCode === 'WOREDA_POLICE';
@@ -73,26 +73,26 @@ export function PaymentEvidenceForm({ requestId, payment, onSaved }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-base font-semibold text-slate-900">{payment.label}</h3>
-          <p className="text-xs text-slate-600">{payment.instructions}</p>
+          <h3 className="text-sm font-bold text-ink">{payment.label}</h3>
+          <p className="text-xs text-ink-muted">{payment.instructions}</p>
         </div>
-        <StatusPill
+        <StatusBadge
           tone={statusTone(payment.verificationStatus)}
           label={payment.verificationStatus}
         />
       </div>
 
       {payment.lastReturnReason && (
-        <Banner tone="danger" title="Returned for correction">
+        <InfoBanner tone="danger" title="Returned for correction">
           {payment.lastReturnReason}
-        </Banner>
+        </InfoBanner>
       )}
 
       {!isPolice && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-slate-50 p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-3.5 text-sm">
           <div>
-            <p className="text-xs text-slate-500">Configured fee & bank account (DC-05)</p>
-            <p className="font-semibold text-slate-900">
+            <p className="text-xs text-ink-subtle">Configured fee &amp; bank account (DC-05)</p>
+            <p className="mt-0.5 font-semibold text-ink">
               {payment.expectedAmount} ETB · {payment.expectedAccount}
             </p>
           </div>
@@ -102,8 +102,8 @@ export function PaymentEvidenceForm({ requestId, payment, onSaved }) {
         </div>
       )}
 
-      {error && <Banner tone="danger">{error}</Banner>}
-      {success && <Banner tone="success">{success}</Banner>}
+      {error && <InfoBanner tone="danger">{error}</InfoBanner>}
+      {success && <InfoBanner tone="success">{success}</InfoBanner>}
 
       <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
         {isPolice ? (
@@ -168,7 +168,7 @@ export function PaymentEvidenceForm({ requestId, payment, onSaved }) {
         <div className="sm:col-span-2">
           <label
             htmlFor={`pay-file-${payment.paymentCode}`}
-            className="block text-sm font-medium text-slate-700"
+            className="block text-sm font-medium text-ink"
           >
             Receipt scan or photo (JPG, PNG, or PDF) <span className="text-status-danger">*</span>
           </label>
@@ -177,11 +177,11 @@ export function PaymentEvidenceForm({ requestId, payment, onSaved }) {
             type="file"
             accept="image/jpeg,image/png,application/pdf"
             onChange={(e) => setFile(e.target.files?.[0] || null)}
-            className="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:min-h-[44px] file:rounded-md file:border file:border-border file:bg-slate-50 file:px-3 file:text-sm file:font-medium"
+            className="mt-1.5 block w-full text-sm text-ink-muted file:mr-3 file:min-h-[40px] file:rounded-xl file:border file:border-border-strong file:bg-surface-subtle file:px-3.5 file:text-xs file:font-semibold file:text-ink hover:file:bg-surface-hover"
           />
         </div>
 
-        <div className="sm:col-span-2 flex justify-end">
+        <div className="flex justify-end sm:col-span-2">
           <Button type="submit" variant="primary" loading={saving}>
             Upload payment evidence
           </Button>
@@ -190,19 +190,20 @@ export function PaymentEvidenceForm({ requestId, payment, onSaved }) {
 
       {payment.files?.length > 0 && (
         <div className="border-t border-border pt-3">
-          <p className="text-xs font-semibold text-slate-600">Evidence history (FR-071)</p>
-          <ul className="mt-1 divide-y divide-border text-xs">
+          <p className="text-xs font-semibold text-ink-muted">Evidence history (FR-071)</p>
+          <ul className="mt-1.5 divide-y divide-border text-xs">
             {payment.files.map((f) => (
-              <li key={f.fileId} className="flex items-center justify-between py-1.5">
-                <span>
-                  v{f.versionNo} · {f.originalName} {!f.isCurrent && '(superseded)'} ·{' '}
-                  {formatDateTime(f.uploadedAt)}
+              <li key={f.fileId} className="flex items-center justify-between gap-3 py-2">
+                <span className="text-ink">
+                  v{f.versionNo} · {f.originalName}{' '}
+                  {!f.isCurrent && <span className="text-ink-subtle">(superseded)</span>} ·{' '}
+                  <span className="text-ink-subtle">{formatDateTime(f.uploadedAt)}</span>
                 </span>
                 <a
                   href={f.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-medium text-primary hover:underline"
+                  className="shrink-0 font-semibold text-brand-text hover:underline"
                 >
                   Open
                 </a>

@@ -14,15 +14,21 @@ export function Tabs({ items = [], activeKey, onChange, ariaLabel = 'Sections' }
             role="tab"
             aria-selected={active}
             onClick={() => onChange(item.key)}
-            className={`min-h-[44px] shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+            className={`min-h-[42px] shrink-0 border-b-2 px-3.5 py-2 text-sm font-semibold transition-colors ${
               active
-                ? 'border-primary text-primary'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'border-brand-text text-brand-text'
+                : 'border-transparent text-ink-muted hover:text-ink'
             }`}
           >
             {item.label}
             {typeof item.count === 'number' && (
-              <span className="ml-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+              <span
+                className={`ml-1.5 rounded-full px-2 py-0.5 text-xs tabular-nums ${
+                  active
+                    ? 'bg-brand-soft text-brand-text'
+                    : 'bg-surface-subtle text-ink-muted'
+                }`}
+              >
                 {item.count}
               </span>
             )}

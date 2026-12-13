@@ -148,7 +148,7 @@ CREATE TABLE user_account (
   full_name         VARCHAR(160) NOT NULL,
   phone             VARCHAR(30)  NULL,
   photo_file_id     BIGINT UNSIGNED NULL,               -- optional; placeholder when NULL (FK added below)
-  status            ENUM('INVITED','ACTIVE','INACTIVE') NOT NULL DEFAULT 'INVITED',
+  status            ENUM('INVITED','ACTIVE','SUSPENDED','INACTIVE') NOT NULL DEFAULT 'INVITED',
   google_subject    VARCHAR(64) NULL,                   -- set at first Google sign-in
   language          CHAR(2) NOT NULL DEFAULT 'en',
   notify_in_app     TINYINT(1) NOT NULL DEFAULT 1,
@@ -184,7 +184,7 @@ CREATE TABLE role_title (
 
 CREATE TABLE import_batch (
   batch_id     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  dataset      ENUM('COLLEGES','PROGRAMS','DEPARTMENTS','STUDENTS') NOT NULL,
+  dataset      ENUM('COLLEGES','PROGRAMS','DEPARTMENTS','STUDENTS','USERS') NOT NULL,
   file_name    VARCHAR(200) NOT NULL,
   status       ENUM('VALIDATED','IMPORTED','FAILED') NOT NULL,
   total_rows   INT NOT NULL DEFAULT 0,

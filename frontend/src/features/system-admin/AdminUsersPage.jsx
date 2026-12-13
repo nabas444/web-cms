@@ -1,0 +1,841 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext.jsx';
+import { getUserExportUrl } from '../../api/endpoints/admin.js';
+import { useUsersAdmin } from '../../hooks/useUsersAdmin.js';
+import { Icons } from '../../design-system/icons.js';
+import {
+  Avatar,
+  Button,
+  Card,
+  DataTable,
+  Dialog,
+  DonutCard,
+  ErrorState,
+  Field,
+  FilterBar,
+  InfoBanner,
+  KpiCard,
+  KpiCardSkeleton,
+  PageHeader,
+  Pagination,
+  Popover,
+  Select,
+  StatusBadge,
+  Textarea,
+  Toast,
+  downloadCsv,
+} from '../../design-system/components/index.js';
+import { formatDateTime } from '../shared/formatters.js';
+import { AddUserDialog } from './AddUserDialog.jsx';
+
+const STATUS_BADGE = {
+  ACTIVE: { tone: 'success', label: 'Active' },
+  INVITED: { tone: 'info', label: 'Pending invite' },
+  SUSPENDED: { tone: 'warning', label: 'Suspended' },
+  INACTIVE: { tone: 'neutral', label: 'Deactivated' },
+};
+
+function UserRowActions({ row, isSelf, onAction }) {
+  const [open, setOpen] = useState(false);
+
+  function trigger(type) {
+    setOpen(false);
+    onAction(type, row);
+  }
+
+  return (
+    <div className="relative inline-block">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Actions for ${row.fullName}`}
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-border-strong bg-surface text-ink-muted transition hover:border-brand/40 hover:bg-surface-subtle hover:text-ink"
+      >
+        <Icons.ChevronDown aria-hidden="true" className="h-4 w-4" />
+      </button>
+
+      <Popover open={open} onClose={() => setOpen(false)} className="w-52 p-1.5">
+        <div role="menu" className="space-y-0.5 text-xs">
+          <Link
+            to={`/admin/users/${row.userId}`}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex min-h-[34px] items-center gap-2 rounded-lg px-2.5 font-medium text-ink hover:bg-surface-subtle"
+          >
+            <Icons.User aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
+            View profile
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => trigger('edit')}
+            className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle"
+          >
+            <Icons.Settings aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
+            Edit details
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={isSelf && row.roleGroup === 'SYSTEM_ADMIN'}
+            onClick={() => trigger('role')}
+            className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:text-ink-disabled"
+          >
+            <Icons.Shield aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
+            Change role
+          </button>
+          {row.status === 'ACTIVE' || row.status === 'INVITED' ? (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isSelf}
+              onClick={() => trigger('suspend')}
+              className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-warning-text hover:bg-status-warning-bg disabled:cursor-not-allowed disabled:text-ink-disabled"
+            >
+              <Icons.AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
+              Suspend
+            </button>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => trigger('reactivate')}
+              className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-success-text hover:bg-status-success-bg"
+            >
+              <Icons.CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
+              Reactivate
+            </button>
+          )}
+          {row.status !== 'INACTIVE' && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isSelf}
+              onClick={() => trigger('deactivate')}
+              className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-danger-text hover:bg-status-danger-bg disabled:cursor-not-allowed disabled:text-ink-disabled"
+            >
+              <Icons.XCircle aria-hidden="true" className="h-3.5 w-3.5" />
+              Deactivate
+            </button>
+          )}
+          {row.status !== 'INACTIVE' && row.status !== 'SUSPENDED' && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => trigger('invite')}
+              className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle"
+            >
+              <Icons.Mail aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
+              Resend invite
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={isSelf}
+            onClick={() => trigger('reset')}
+            className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:text-ink-disabled"
+          >
+            <Icons.RotateCcw aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
+            Reset access
+          </button>
+        </div>
+      </Popover>
+    </div>
+  );
+}
+
+/**
+ * System Admin User Management (/admin/users, FR-017 account-only).
+ */
+export function AdminUsersPage() {
+  const { user: currentUser } = useAuth();
+  const [q, setQ] = useState('');
+  const [role, setRole] = useState('ALL');
+  const [collegeId, setCollegeId] = useState('ALL');
+  const [campus, setCampus] = useState('ALL');
+  const [status, setStatus] = useState('ALL');
+  const [page, setPage] = useState(1);
+
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [addOpen, setAddOpen] = useState(false);
+  const [modal, setModal] = useState(null); // { type, row } | { type: 'bulk-suspend' | 'bulk-college' }
+  const [reason, setReason] = useState('');
+  const [editForm, setEditForm] = useState({ fullName: '', phone: '' });
+  const [roleForm, setRoleForm] = useState({ roleGroup: 'OFFICER', collegeId: '', officeId: '' });
+  const [bulkCollegeId, setBulkCollegeId] = useState('');
+  const [modalErr, setModalErr] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  const queryFilters = useMemo(
+    () => ({
+      q: q || undefined,
+      role: role !== 'ALL' ? role : undefined,
+      collegeId: collegeId !== 'ALL' ? collegeId : undefined,
+      campus: campus !== 'ALL' ? campus : undefined,
+      status: status !== 'ALL' ? status : undefined,
+      page,
+      pageSize: 15,
+    }),
+    [q, role, collegeId, campus, status, page]
+  );
+
+  const {
+    data,
+    items,
+    summary,
+    lookups,
+    isLoading,
+    error,
+    refetch,
+    createUser,
+    updateUser,
+    changeRole,
+    changeStatus,
+    resendInvite,
+    resetAccess,
+    runBulkAction,
+    isMutating,
+  } = useUsersAdmin(queryFilters);
+
+  const hasFilters =
+    Boolean(q) || role !== 'ALL' || collegeId !== 'ALL' || campus !== 'ALL' || status !== 'ALL';
+
+  function toggleSelect(uid) {
+    setSelectedIds((prev) => (prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]));
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.length === items.length) setSelectedIds([]);
+    else setSelectedIds(items.map((u) => u.userId));
+  }
+
+  function handleRowAction(type, row) {
+    setModalErr(null);
+    setReason('');
+    if (type === 'invite') {
+      resendInvite(row.userId)
+        .then(() => setToast({ tone: 'success', message: `Invite sent to ${row.email}.` }))
+        .catch((err) => setToast({ tone: 'danger', message: err.message }));
+      return;
+    }
+    if (type === 'edit') {
+      setEditForm({ fullName: row.fullName, phone: row.phone || '' });
+    } else if (type === 'role') {
+      setRoleForm({
+        roleGroup: row.roleGroup || 'OFFICER',
+        collegeId: row.collegeId ? String(row.collegeId) : '',
+        officeId: row.officeId ? String(row.officeId) : '',
+      });
+    }
+    setModal({ type, row });
+  }
+
+  async function handleConfirmModal() {
+    if (!modal) return;
+    setModalErr(null);
+    try {
+      if (modal.type === 'suspend' || modal.type === 'deactivate' || modal.type === 'reactivate') {
+        const nextStatus =
+          modal.type === 'suspend'
+            ? 'SUSPENDED'
+            : modal.type === 'deactivate'
+              ? 'INACTIVE'
+              : 'ACTIVE';
+        if ((nextStatus === 'SUSPENDED' || nextStatus === 'INACTIVE') && reason.trim().length < 3) {
+          setModalErr('Please enter a short reason (at least 3 characters).');
+          return;
+        }
+        await changeStatus({
+          userId: modal.row.userId,
+          payload: { status: nextStatus, reason: reason.trim() || null },
+        });
+        setToast({ tone: 'success', message: `Updated ${modal.row.fullName} to ${nextStatus}.` });
+      } else if (modal.type === 'reset') {
+        if (reason.trim().length < 3) {
+          setModalErr('A short reason is required to reset access.');
+          return;
+        }
+        await resetAccess({ userId: modal.row.userId, reason: reason.trim() });
+        setToast({ tone: 'success', message: `Google sign-in link reset for ${modal.row.fullName}.` });
+      } else if (modal.type === 'edit') {
+        await updateUser({
+          userId: modal.row.userId,
+          payload: { fullName: editForm.fullName.trim(), phone: editForm.phone.trim() || null },
+        });
+        setToast({ tone: 'success', message: `Updated details for ${modal.row.fullName}.` });
+      } else if (modal.type === 'role') {
+        await changeRole({
+          userId: modal.row.userId,
+          payload: {
+            roleGroup: roleForm.roleGroup,
+            collegeId: roleForm.collegeId ? Number(roleForm.collegeId) : null,
+            officeId: roleForm.officeId ? Number(roleForm.officeId) : null,
+            reason: reason.trim() || null,
+          },
+        });
+        setToast({ tone: 'success', message: `Updated role for ${modal.row.fullName}.` });
+      } else if (modal.type === 'bulk-suspend') {
+        if (reason.trim().length < 3) {
+          setModalErr('A short reason is required for bulk suspend.');
+          return;
+        }
+        const res = await runBulkAction({
+          action: 'SUSPEND',
+          userIds: selectedIds,
+          reason: reason.trim(),
+        });
+        setSelectedIds([]);
+        setToast({ tone: 'success', message: `Suspended ${res.updated} user(s).` });
+      } else if (modal.type === 'bulk-college') {
+        if (!bulkCollegeId) {
+          setModalErr('Select a target college.');
+          return;
+        }
+        const res = await runBulkAction({
+          action: 'CHANGE_COLLEGE',
+          userIds: selectedIds,
+          collegeId: Number(bulkCollegeId),
+        });
+        setSelectedIds([]);
+        setToast({ tone: 'success', message: `Updated college for ${res.updated} student(s).` });
+      }
+      setModal(null);
+    } catch (err) {
+      setModalErr(err.message || 'Action failed.');
+    }
+  }
+
+  async function handleBulkReactivate() {
+    try {
+      const res = await runBulkAction({ action: 'REACTIVATE', userIds: selectedIds });
+      setSelectedIds([]);
+      setToast({ tone: 'success', message: `Reactivated ${res.updated} user(s).` });
+    } catch (err) {
+      setToast({ tone: 'danger', message: err.message });
+    }
+  }
+
+  function handleAuditedExport() {
+    window.open(getUserExportUrl(queryFilters), '_blank', 'noopener,noreferrer');
+  }
+
+  function handleExportSelected() {
+    const chosen = items.filter((u) => selectedIds.includes(u.userId));
+    downloadCsv(
+      'aau-selected-users.csv',
+      [
+        { key: 'fullName', label: 'Full Name' },
+        { key: 'email', label: 'Email' },
+        { key: 'primaryRoleTitle', label: 'Role' },
+        { key: 'collegeCode', label: 'College' },
+        { key: 'campus', label: 'Campus' },
+        { key: 'status', label: 'Status' },
+      ],
+      chosen
+    );
+  }
+
+  const columns = [
+    {
+      key: 'fullName',
+      label: 'User',
+      render: (r) => (
+        <div className="flex items-center gap-2.5">
+          <input
+            type="checkbox"
+            aria-label={`Select ${r.fullName}`}
+            checked={selectedIds.includes(r.userId)}
+            onChange={() => toggleSelect(r.userId)}
+            className="h-4 w-4 rounded border-border-strong accent-brand"
+          />
+          <Avatar name={r.fullName} photoUrl={r.photoUrl} size="sm" />
+          <div className="min-w-0">
+            <Link
+              to={`/admin/users/${r.userId}`}
+              className="block truncate font-semibold text-ink hover:text-brand-text hover:underline"
+            >
+              {r.fullName}
+            </Link>
+            <p className="truncate text-xs text-ink-subtle">{r.email}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'primaryRoleTitle',
+      label: 'Role',
+      render: (r) => <StatusBadge tone="info" label={r.primaryRoleTitle} />,
+    },
+    {
+      key: 'collegeCode',
+      label: 'College / Office',
+      render: (r) => (
+        <span className="block max-w-[180px] truncate text-xs font-medium text-ink">
+          {r.officeTitle || r.collegeCode || 'University-wide'}
+        </span>
+      ),
+    },
+    {
+      key: 'campus',
+      label: 'Campus',
+      render: (r) => <span className="text-xs text-ink-muted">{r.campus || '—'}</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (r) => {
+        const badge = STATUS_BADGE[r.status] || STATUS_BADGE.INACTIVE;
+        return <StatusBadge tone={badge.tone} label={badge.label} />;
+      },
+    },
+    {
+      key: 'lastSignInAt',
+      label: 'Last active',
+      render: (r) => (
+        <span className="whitespace-nowrap text-xs text-ink-subtle tabular-nums">
+          {r.lastSignInAt ? formatDateTime(r.lastSignInAt) : 'Never signed in'}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      sortable: false,
+      render: (r) => (
+        <UserRowActions
+          row={r}
+          isSelf={Number(currentUser?.userId) === Number(r.userId)}
+          onAction={handleRowAction}
+        />
+      ),
+    },
+  ];
+
+  if (error) return <ErrorState message={error.message} onRetry={refetch} />;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="User management"
+        breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'User management' }]}
+        subtitle="Register accounts, manage roles and status, and run bulk imports (FR-017)."
+        actions={
+          <>
+            <Link
+              to="/admin/users/import"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
+            >
+              <Icons.Upload aria-hidden="true" className="h-3.5 w-3.5" />
+              Import users
+            </Link>
+            <Button variant="primary" size="sm" onClick={() => setAddOpen(true)}>
+              <Icons.PlusCircle aria-hidden="true" className="h-3.5 w-3.5" />
+              Add user
+            </Button>
+          </>
+        }
+      />
+
+      {/* Row 1: 4 KPI Cards + Role Distribution Donut */}
+      <section aria-label="User overview metrics" className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-8">
+          {isLoading ? (
+            Array.from({ length: 4 }).map((_, i) => <KpiCardSkeleton key={i} />)
+          ) : (
+            <>
+              <KpiCard
+                label="Total Users"
+                value={summary?.total ?? 0}
+                hint="All registered accounts"
+                accent="cobalt"
+                icon="Users"
+              />
+              <KpiCard
+                label="Active"
+                value={summary?.active ?? 0}
+                hint="Signed in & enabled"
+                accent="emerald"
+                icon="CheckCircle2"
+              />
+              <KpiCard
+                label="Pending Invite"
+                value={summary?.pendingInvite ?? 0}
+                hint="Awaiting first Google sign-in"
+                accent="sky"
+                icon="Mail"
+              />
+              <KpiCard
+                label="Suspended"
+                value={summary?.suspended ?? 0}
+                hint="Access temporarily paused"
+                accent="amber"
+                icon="AlertTriangle"
+              />
+            </>
+          )}
+        </div>
+
+        <div className="lg:col-span-4">
+          <DonutCard
+            title="Role Distribution"
+            subtitle="Accounts by role group"
+            centerValue={String(summary?.total ?? 0)}
+            centerLabel="Users"
+            valueUnit=""
+            data={summary?.roleBreakdown || []}
+            isLoading={isLoading}
+          />
+        </div>
+      </section>
+
+      {/* FilterBar */}
+      <FilterBar
+        ariaLabel="Filter users"
+        searchValue={q}
+        onSearchChange={(val) => {
+          setQ(val);
+          setPage(1);
+        }}
+        searchPlaceholder="Search name, email, or student ID…"
+        selects={[
+          {
+            id: 'filter-user-role',
+            ariaLabel: 'Filter by role',
+            value: role,
+            onChange: (v) => {
+              setRole(v);
+              setPage(1);
+            },
+            options: [
+              { value: 'ALL', label: 'All roles' },
+              { value: 'STUDENT', label: 'Students' },
+              { value: 'OFFICER', label: 'Officers' },
+              { value: 'COLLEGE_ADMIN', label: 'College Admins' },
+              { value: 'SYSTEM_ADMIN', label: 'System Admins' },
+            ],
+          },
+          {
+            id: 'filter-user-college',
+            ariaLabel: 'Filter by college',
+            value: collegeId,
+            onChange: (v) => {
+              setCollegeId(v);
+              setPage(1);
+            },
+            options: [
+              { value: 'ALL', label: 'All colleges' },
+              ...(lookups.colleges || []).map((c) => ({
+                value: String(c.collegeId),
+                label: c.code,
+              })),
+            ],
+          },
+          {
+            id: 'filter-user-campus',
+            ariaLabel: 'Filter by campus',
+            value: campus,
+            onChange: (v) => {
+              setCampus(v);
+              setPage(1);
+            },
+            options: [
+              { value: 'ALL', label: 'All campuses' },
+              ...(lookups.campuses || []).map((c) => ({ value: c, label: c })),
+            ],
+          },
+          {
+            id: 'filter-user-status',
+            ariaLabel: 'Filter by status',
+            value: status,
+            onChange: (v) => {
+              setStatus(v);
+              setPage(1);
+            },
+            options: [
+              { value: 'ALL', label: 'All statuses' },
+              { value: 'ACTIVE', label: 'Active' },
+              { value: 'INVITED', label: 'Pending invite' },
+              { value: 'SUSPENDED', label: 'Suspended' },
+              { value: 'INACTIVE', label: 'Deactivated' },
+            ],
+          },
+        ]}
+        hasActiveFilters={hasFilters}
+        onReset={() => {
+          setQ('');
+          setRole('ALL');
+          setCollegeId('ALL');
+          setCampus('ALL');
+          setStatus('ALL');
+          setPage(1);
+        }}
+        onExport={handleAuditedExport}
+      />
+
+      {/* Bulk Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/30 bg-brand-soft px-4 py-3 text-xs">
+          <span className="font-bold text-brand-text">{selectedIds.length} user(s) selected</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setReason('');
+                setModalErr(null);
+                setModal({ type: 'bulk-suspend' });
+              }}
+            >
+              Suspend
+            </Button>
+            <Button size="sm" variant="secondary" loading={isMutating} onClick={handleBulkReactivate}>
+              Reactivate
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setBulkCollegeId('');
+                setModalErr(null);
+                setModal({ type: 'bulk-college' });
+              }}
+            >
+              Change college
+            </Button>
+            <Button size="sm" variant="secondary" onClick={handleExportSelected}>
+              Export selected
+            </Button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="px-2 font-semibold text-ink-muted hover:text-ink"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Users Table */}
+      <Card
+        title="University accounts"
+        subtitle="Account directory only — individual student requests are never visible (FR-017)."
+        action={
+          items.length > 0 ? (
+            <button
+              type="button"
+              onClick={toggleSelectAll}
+              className="text-xs font-semibold text-brand-text hover:underline"
+            >
+              {selectedIds.length === items.length ? 'Deselect page' : 'Select page'}
+            </button>
+          ) : null
+        }
+      >
+        <DataTable
+          columns={columns}
+          rows={items}
+          rowKey={(r) => r.userId}
+          loading={isLoading}
+          sortable
+          defaultSortKey="fullName"
+          mobileMode="scroll"
+          emptyTitle="No matching accounts"
+          emptyDescription="Adjust filters, add a user, or import your first users."
+        />
+        {data && (
+          <div className="mt-4">
+            <Pagination
+              page={data.page}
+              pageSize={data.pageSize}
+              total={data.total}
+              onPageChange={setPage}
+            />
+          </div>
+        )}
+      </Card>
+
+      <AddUserDialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        lookups={lookups}
+        onCreate={async (payload) => {
+          const res = await createUser(payload);
+          setToast({
+            tone: 'success',
+            message: `Created ${res.fullName} (${res.status === 'INVITED' ? 'invite sent' : 'active'}).`,
+          });
+        }}
+      />
+
+      {/* Action Confirmation & Edit Dialogs */}
+      <Dialog
+        open={Boolean(modal)}
+        title={
+          modal?.type === 'suspend'
+            ? `Suspend ${modal.row.fullName}?`
+            : modal?.type === 'deactivate'
+              ? `Deactivate ${modal.row.fullName}?`
+              : modal?.type === 'reactivate'
+                ? `Reactivate ${modal.row.fullName}?`
+                : modal?.type === 'reset'
+                  ? `Reset Google access for ${modal.row.fullName}?`
+                  : modal?.type === 'edit'
+                    ? `Edit ${modal.row.fullName}`
+                    : modal?.type === 'role'
+                      ? `Change role for ${modal.row.fullName}`
+                      : modal?.type === 'bulk-suspend'
+                        ? `Suspend ${selectedIds.length} selected users?`
+                        : modal?.type === 'bulk-college'
+                          ? `Change college for ${selectedIds.length} selected students`
+                          : ''
+        }
+        onClose={() => setModal(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setModal(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant={
+                modal?.type === 'deactivate' || modal?.type === 'suspend' || modal?.type === 'bulk-suspend'
+                  ? 'danger'
+                  : 'primary'
+              }
+              loading={isMutating}
+              onClick={handleConfirmModal}
+            >
+              Confirm
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {modalErr && <InfoBanner tone="danger">{modalErr}</InfoBanner>}
+
+          {(modal?.type === 'suspend' ||
+            modal?.type === 'deactivate' ||
+            modal?.type === 'reset' ||
+            modal?.type === 'bulk-suspend') && (
+            <>
+              <p className="text-xs text-ink-muted">
+                {modal.type === 'reset'
+                  ? 'Unlinks the stored Google subject so the user re-links their @aau.edu.et account on next sign-in.'
+                  : 'Existing sessions are rejected immediately. Historical clearance records remain intact.'}
+              </p>
+              <Textarea
+                id="user-action-reason"
+                label="Reason (required, recorded in Audit Log)"
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="State the administrative reason…"
+                rows={3}
+              />
+            </>
+          )}
+
+          {modal?.type === 'reactivate' && (
+            <p className="text-sm text-ink-muted">
+              This will restore sign-in access for <strong>{modal.row.fullName}</strong>.
+            </p>
+          )}
+
+          {modal?.type === 'edit' && (
+            <div className="space-y-3">
+              <Field
+                id="edit-user-name"
+                label="Full name"
+                required
+                value={editForm.fullName}
+                onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
+              />
+              <Field
+                id="edit-user-phone"
+                label="Phone number"
+                value={editForm.phone}
+                onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+              />
+            </div>
+          )}
+
+          {modal?.type === 'role' && (
+            <div className="space-y-3">
+              <Select
+                id="change-role-group"
+                label="New role"
+                value={roleForm.roleGroup}
+                onChange={(e) => setRoleForm({ ...roleForm, roleGroup: e.target.value })}
+                options={[
+                  { value: 'STUDENT', label: 'Student' },
+                  { value: 'OFFICER', label: 'Approving Officer' },
+                  { value: 'COLLEGE_ADMIN', label: 'College Administrator' },
+                  { value: 'SYSTEM_ADMIN', label: 'System Administrator' },
+                ]}
+              />
+              {(roleForm.roleGroup === 'COLLEGE_ADMIN' || roleForm.roleGroup === 'STUDENT') && (
+                <Select
+                  id="change-role-college"
+                  label="College"
+                  value={roleForm.collegeId}
+                  onChange={(e) => setRoleForm({ ...roleForm, collegeId: e.target.value })}
+                  options={[
+                    { value: '', label: 'Select college…' },
+                    ...(lookups.colleges || []).map((c) => ({
+                      value: String(c.collegeId),
+                      label: `${c.code} — ${c.name}`,
+                    })),
+                  ]}
+                />
+              )}
+              {roleForm.roleGroup === 'OFFICER' && (
+                <Select
+                  id="change-role-office"
+                  label="Office"
+                  value={roleForm.officeId}
+                  onChange={(e) => setRoleForm({ ...roleForm, officeId: e.target.value })}
+                  options={[
+                    { value: '', label: 'Select active office…' },
+                    ...(lookups.offices || []).map((o) => ({
+                      value: String(o.officeId),
+                      label: o.collegeCode ? `${o.collegeCode} · ${o.title}` : `${o.title} (Cross-college)`,
+                    })),
+                  ]}
+                />
+              )}
+              <Field
+                id="change-role-reason"
+                label="Reason (optional)"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </div>
+          )}
+
+          {modal?.type === 'bulk-college' && (
+            <Select
+              id="bulk-college-select"
+              label="Target college (applies to selected Student accounts)"
+              value={bulkCollegeId}
+              onChange={(e) => setBulkCollegeId(e.target.value)}
+              options={[
+                { value: '', label: 'Select target college…' },
+                ...(lookups.colleges || []).map((c) => ({
+                  value: String(c.collegeId),
+                  label: `${c.code} — ${c.name}`,
+                })),
+              ]}
+            />
+          )}
+        </div>
+      </Dialog>
+
+      <Toast message={toast?.message} tone={toast?.tone || 'info'} onClose={() => setToast(null)} />
+    </div>
+  );
+}

@@ -6,14 +6,16 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from '../../api/endpoints/notifications.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
+import { Icons } from '../../design-system/icons.js';
 import {
   Button,
   Card,
   EmptyState,
   ErrorState,
+  PageHeader,
   Pagination,
   Skeleton,
+  StatusBadge,
   Tabs,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from './formatters.js';
@@ -54,13 +56,20 @@ export function NotificationsPage() {
     await qc.invalidateQueries({ queryKey: ['notifications'] });
   }
 
+  const items = data?.items || [];
+  const unreadCount = items.filter((n) => !n.readAt).length;
+
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className="space-y-6">
+      <PageHeader
         title="Notifications"
-        subtitle="In-application alerts for your clearance requests and assigned tasks."
+        breadcrumbs={[{ label: 'Notifications' }]}
+        subtitle="Alerts for your clearance requests and office decisions."
+        statusPills={
+          unreadCount > 0 ? <StatusBadge tone="info" label={`${unreadCount} unread`} /> : null
+        }
         actions={
-          <Button variant="secondary" loading={markingAll} onClick={handleReadAll}>
+          <Button variant="secondary" size="sm" loading={markingAll} onClick={handleReadAll}>
             Mark all as read
           </Button>
         }
@@ -79,54 +88,88 @@ export function NotificationsPage() {
           />
 
           {isLoading ? (
-            <Skeleton className="h-48" />
+            <div className="space-y-3">
+              <Skeleton className="h-20 w-full rounded-2xl" />
+              <Skeleton className="h-20 w-full rounded-2xl" />
+            </div>
           ) : error ? (
             <ErrorState message={error.message} onRetry={refetch} />
-          ) : (data?.items || []).length === 0 ? (
+          ) : items.length === 0 ? (
             <EmptyState
+              icon="Bell"
               title="No notifications"
               description="You are all caught up."
             />
           ) : (
-            <ul className="divide-y divide-border">
-              {data.items.map((n) => (
-                <li
-                  key={n.notificationId}
-                  className={`flex flex-wrap items-start justify-between gap-3 py-3 ${
-                    n.readAt ? 'opacity-75' : ''
-                  }`}
-                >
-                  <div className="space-y-0.5">
-                    <p className="text-sm font-medium text-slate-900">
-                      {!n.readAt && (
-                        <span
-                          aria-label="Unread"
-                          className="mr-2 inline-block h-2 w-2 rounded-full bg-primary"
-                        />
-                      )}
-                      {n.title}
-                    </p>
-                    {n.body && <p className="text-sm text-slate-600">{n.body}</p>}
-                    <p className="text-xs text-slate-500">{formatDateTime(n.createdAt)}</p>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs">
-                    {n.linkPath && (
-                      <Link to={n.linkPath} className="font-medium text-primary hover:underline">
-                        Open
-                      </Link>
-                    )}
-                    {!n.readAt && (
-                      <button
-                        type="button"
-                        onClick={() => handleReadOne(n.notificationId)}
-                        className="font-medium text-slate-600 hover:text-slate-900"
+            <ul className="space-y-3">
+              {items.map((n) => {
+                const isUnread = !n.readAt;
+                return (
+                  <li
+                    key={n.notificationId}
+                    className={`rounded-2xl border p-4 transition ${
+                      isUnread
+                        ? 'border-brand/30 bg-surface shadow-card'
+                        : 'border-border bg-surface-subtle'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <span
+                        className={`relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                          isUnread
+                            ? 'bg-brand-soft text-brand-text'
+                            : 'bg-surface text-ink-subtle border border-border'
+                        }`}
                       >
-                        Mark read
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
+                        <Icons.Bell aria-hidden="true" className="h-4 w-4" />
+                        {isUnread && (
+                          <span
+                            aria-label="Unread"
+                            className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-brand ring-2 ring-surface"
+                          />
+                        )}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-bold text-ink">{n.title}</p>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-subtle tabular-nums">
+                            <Icons.Clock aria-hidden="true" className="h-3 w-3" />
+                            {formatDateTime(n.createdAt)}
+                          </span>
+                        </div>
+
+                        {n.body && (
+                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                            {n.body}
+                          </p>
+                        )}
+
+                        <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs">
+                          {n.linkPath && (
+                            <Link
+                              to={n.linkPath}
+                              className="inline-flex items-center gap-1 font-semibold text-brand-text hover:underline"
+                            >
+                              <span>Open</span>
+                              <Icons.ArrowRight aria-hidden="true" className="h-3 w-3" />
+                            </Link>
+                          )}
+                          {isUnread && (
+                            <button
+                              type="button"
+                              onClick={() => handleReadOne(n.notificationId)}
+                              className="font-semibold text-ink-muted hover:text-ink hover:underline"
+                            >
+                              Mark read
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
 

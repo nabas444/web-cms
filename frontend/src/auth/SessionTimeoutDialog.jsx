@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
+import { Button } from '../design-system/components/index.js';
 
 export function SessionTimeoutDialog() {
   const { sessionExpired, clearSessionExpired } = useAuth();
@@ -19,24 +20,19 @@ export function SessionTimeoutDialog() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="session-timeout-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-[1px]"
     >
-      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-lg">
-        <h2 id="session-timeout-title" className="text-lg font-semibold text-navy">
+      <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-tooltip">
+        <h2 id="session-timeout-title" className="text-lg font-bold text-ink">
           You were signed out
         </h2>
-        <p className="mt-2 text-sm text-slate-600">
-          Your session ended after 30 minutes of inactivity. Any unconfirmed actions were not
-          applied.
+        <p className="mt-2 text-sm text-ink-muted">
+          Your session ended after 30 minutes of inactivity. Unconfirmed changes were not applied.
         </p>
         <div className="mt-5">
-          <button
-            type="button"
-            onClick={handleSignInAgain}
-            className="min-h-[44px] w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary"
-          >
+          <Button variant="primary" className="w-full" onClick={handleSignInAgain}>
             Sign in again
-          </button>
+          </Button>
         </div>
       </div>
     </div>

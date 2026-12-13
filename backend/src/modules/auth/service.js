@@ -21,6 +21,12 @@ export async function listDevUsers() {
 }
 
 async function issueSessionForRecord(record, { googleSubject = null } = {}) {
+  if (record.user.status === 'SUSPENDED') {
+    throw Errors.forbidden(
+      ERROR_CODES.ACCOUNT_SUSPENDED,
+      'This account has been suspended. Contact the System Administrator.'
+    );
+  }
   if (record.user.status === 'INACTIVE') {
     throw Errors.forbidden(ERROR_CODES.ACCOUNT_INACTIVE, 'This account is inactive.');
   }
@@ -75,6 +81,15 @@ export async function performGoogleSignIn(idToken, { verifyFn = null } = {}) {
   if (!record) {
     throw Errors.forbidden(ERROR_CODES.NO_ROLE, 'No role is assigned to this account.');
   }
+
+  // Enforce Google subject binding for existing accounts (prevents email-reuse takeover)
+  if (record.user.google_subject && record.user.google_subject !== verified.googleSubject) {
+    throw Errors.forbidden(
+      ERROR_CODES.FORBIDDEN,
+      'Google account identity does not match the registered AAU account. Contact the System Administrator.'
+    );
+  }
+
   return issueSessionForRecord(record, { googleSubject: verified.googleSubject });
 }
 

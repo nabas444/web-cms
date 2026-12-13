@@ -9,11 +9,11 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center justify-center rounded-lg border border-red-200 bg-red-50/60 px-4 py-8 text-center"
+      className="flex flex-col items-center justify-center rounded-2xl border border-status-danger-border bg-status-danger-bg px-5 py-8 text-center"
     >
-      <Icons.AlertCircle aria-hidden="true" className="h-7 w-7 text-status-danger" />
+      <Icons.AlertCircle aria-hidden="true" className="h-7 w-7 text-status-danger-text" />
       <h3 className="mt-2 text-sm font-semibold text-status-danger-text">{title}</h3>
-      <p className="mt-1 max-w-md text-xs text-slate-700">{message}</p>
+      <p className="mt-1 max-w-md text-xs text-status-danger-text/90">{message}</p>
       {onRetry && (
         <div className="mt-4">
           <Button variant="secondary" size="sm" onClick={onRetry}>

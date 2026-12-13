@@ -34,6 +34,11 @@ import {
   listCollegeAudit,
   listCollegeDepartments,
 } from './service.js';
+import {
+  getCollegePeople,
+  getCollegePersonDetail,
+  exportCollegePeopleCsv,
+} from './peopleService.js';
 
 export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) {
   const router = Router();
@@ -90,6 +95,22 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
     ...guard,
     wrap((req) => deactivateCollegeOffice(req.auth, Number(req.params.officeId)))
   );
+
+  router.get('/people', ...guard, wrap((req) => getCollegePeople(req.auth, req.query)));
+  router.get('/people/export', ...guard, async (req, res, next) => {
+    try {
+      const { fileName, csv } = await exportCollegePeopleCsv(req.auth, req.query, {
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent') || null,
+      });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.status(200).send(csv);
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get('/people/:userId', ...guard, wrap((req) => getCollegePersonDetail(req.auth, Number(req.params.userId))));
 
   router.get('/staff', ...guard, wrap((req) => listCollegeStaff(req.auth)));
   router.post(

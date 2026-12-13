@@ -100,3 +100,63 @@ export const updatePlatformSettingsSchema = z.object({
   chatbotPerStudentPerDay: z.number().int().min(1).max(500).optional(),
   chatbotRetentionDays: z.number().int().min(7).max(3650).optional(),
 });
+
+export const createAdminUserSchema = z.object({
+  roleGroup: z.enum(['STUDENT', 'OFFICER', 'COLLEGE_ADMIN', 'SYSTEM_ADMIN']),
+  fullName: z.string().trim().min(2).max(160),
+  email: z.string().trim().email().max(160),
+  phone: z.string().trim().max(30).optional().nullable(),
+  sendInvite: z.boolean().optional().default(true),
+  studentNumber: z.string().trim().max(30).optional().nullable(),
+  collegeId: z.number().int().positive().optional().nullable(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  programId: z.number().int().positive().optional().nullable(),
+  level: z.enum(['UNDERGRADUATE', 'GRADUATE']).optional().nullable(),
+  modality: z.enum(['REGULAR', 'EVENING']).optional().nullable(),
+  yearClass: z.number().int().min(1).max(8).optional().nullable(),
+  sponsorshipStatus: z.enum(['GOVERNMENT_SPONSORED', 'SELF_SPONSORED', 'FOREIGN']).optional().nullable(),
+  academicStatus: z.enum(['ACTIVE', 'DROPPED', 'WITHDRAWN', 'GRADUATED', 'LEFT']).optional().nullable(),
+  officeId: z.number().int().positive().optional().nullable(),
+});
+
+export const updateAdminUserSchema = z.object({
+  fullName: z.string().trim().min(2).max(160).optional(),
+  phone: z.string().trim().max(30).optional().nullable(),
+  studentNumber: z.string().trim().max(30).optional().nullable(),
+  collegeId: z.number().int().positive().optional().nullable(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  programId: z.number().int().positive().optional().nullable(),
+  level: z.enum(['UNDERGRADUATE', 'GRADUATE']).optional().nullable(),
+  modality: z.enum(['REGULAR', 'EVENING']).optional().nullable(),
+  yearClass: z.number().int().min(1).max(8).optional().nullable(),
+  sponsorshipStatus: z.enum(['GOVERNMENT_SPONSORED', 'SELF_SPONSORED', 'FOREIGN']).optional().nullable(),
+  academicStatus: z.enum(['ACTIVE', 'DROPPED', 'WITHDRAWN', 'GRADUATED', 'LEFT']).optional().nullable(),
+});
+
+export const changeUserRoleSchema = z.object({
+  roleGroup: z.enum(['STUDENT', 'OFFICER', 'COLLEGE_ADMIN', 'SYSTEM_ADMIN']),
+  collegeId: z.number().int().positive().optional().nullable(),
+  officeId: z.number().int().positive().optional().nullable(),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const changeUserStatusSchema = z.object({
+  status: z.enum(['ACTIVE', 'SUSPENDED', 'INACTIVE']),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const resetUserAccessSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+});
+
+export const bulkUserActionSchema = z.object({
+  action: z.enum(['SUSPEND', 'REACTIVATE', 'CHANGE_COLLEGE']),
+  userIds: z.array(z.number().int().positive()).min(1).max(200),
+  reason: z.string().trim().max(500).optional().nullable(),
+  collegeId: z.number().int().positive().optional().nullable(),
+});
+
+export const commitUserImportSchema = z.object({
+  onExisting: z.enum(['SKIP', 'UPDATE']).default('SKIP'),
+  confirmSystemAdminChanges: z.boolean().optional().default(false),
+});

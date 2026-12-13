@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   commitImportBatch,
@@ -7,20 +8,40 @@ import {
   updatePlatformSettings,
   uploadImportCsv,
 } from '../../api/endpoints/admin.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Button,
   Card,
   Checkbox,
   DataTable,
   ErrorState,
   Field,
+  InfoBanner,
+  KpiCard,
+  KpiCardSkeleton,
+  PageHeader,
   Select,
   Skeleton,
-  StatusPill,
+  StatusBadge,
+  StickyFormBar,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from '../shared/formatters.js';
+
+function mapSettingsToForm(data) {
+  return {
+    activeYear: String(data.activeYear),
+    activeSemesterLabel: data.activeSemesterLabel,
+    withdrawalDeadline: data.withdrawalDeadline || '',
+    reminderAfterDays: String(data.reminderAfterDays),
+    overdueAfterDays: String(data.overdueAfterDays),
+    emailRetryLimit: String(data.emailRetryLimit),
+    lostIdFeeAmount: String(data.lostIdFeeAmount),
+    lostIdPaymentAccount: data.lostIdPaymentAccount,
+    chatbotEnabled: Boolean(data.ai?.enabled),
+    chatbotPerStudentPerMinute: String(data.ai?.perStudentPerMinute ?? 3),
+    chatbotPerStudentPerDay: String(data.ai?.perStudentPerDay ?? 30),
+    chatbotRetentionDays: String(data.ai?.retentionDays ?? 180),
+  };
+}
 
 export function AdminSettingsPage() {
   const { data, isLoading, error, refetch } = useQuery({
@@ -35,27 +56,47 @@ export function AdminSettingsPage() {
 
   useEffect(() => {
     if (!data) return;
-    setForm({
-      activeYear: String(data.activeYear),
-      activeSemesterLabel: data.activeSemesterLabel,
-      withdrawalDeadline: data.withdrawalDeadline || '',
-      reminderAfterDays: String(data.reminderAfterDays),
-      overdueAfterDays: String(data.overdueAfterDays),
-      emailRetryLimit: String(data.emailRetryLimit),
-      lostIdFeeAmount: String(data.lostIdFeeAmount),
-      lostIdPaymentAccount: data.lostIdPaymentAccount,
-      chatbotEnabled: Boolean(data.ai?.enabled),
-      chatbotPerStudentPerMinute: String(data.ai?.perStudentPerMinute ?? 3),
-      chatbotPerStudentPerDay: String(data.ai?.perStudentPerDay ?? 30),
-      chatbotRetentionDays: String(data.ai?.retentionDays ?? 180),
-    });
+    setForm(mapSettingsToForm(data));
   }, [data]);
 
-  if (isLoading || !form) return <Skeleton className="h-80" />;
+  const initialForm = useMemo(() => (data ? mapSettingsToForm(data) : null), [data]);
+  const isDirty = useMemo(() => {
+    if (!form || !initialForm) return false;
+    return JSON.stringify(form) !== JSON.stringify(initialForm);
+  }, [form, initialForm]);
+
+  const validationErrors = useMemo(() => {
+    if (!form) return {};
+    const errs = {};
+    if (Number(form.overdueAfterDays) <= Number(form.reminderAfterDays)) {
+      errs.overdueAfterDays = 'Overdue threshold must be greater than reminder threshold.';
+    }
+    if (Number(form.emailRetryLimit) < 1) {
+      errs.emailRetryLimit = 'Must be at least 1 retry.';
+    }
+    if (Number(form.chatbotRetentionDays) < 7) {
+      errs.chatbotRetentionDays = 'Retention must be at least 7 days.';
+    }
+    return errs;
+  }, [form]);
+
+  if (isLoading || !form) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-5">
+        <Skeleton className="h-12 w-64" />
+        <Skeleton className="h-56 w-full" />
+        <Skeleton className="h-44 w-full" />
+      </div>
+    );
+  }
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   async function handleSave(e) {
     e.preventDefault();
+    if (Object.keys(validationErrors).length > 0) {
+      setErrMsg('Please fix the highlighted validation errors before saving.');
+      return;
+    }
     setSaving(true);
     setMsg(null);
     setErrMsg(null);
@@ -84,16 +125,20 @@ export function AdminSettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <PageTitle
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader
         title="Platform Settings"
+        breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Platform Settings' }]}
         subtitle="Academic calendar, reminder/overdue SLA thresholds, Lost ID defaults, and AI limits (SA-16, SA-17, BR-076)."
       />
-      {msg && <Banner tone="success">{msg}</Banner>}
-      {errMsg && <Banner tone="danger">{errMsg}</Banner>}
+      {msg && <InfoBanner tone="success">{msg}</InfoBanner>}
+      {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
 
-      <form onSubmit={handleSave} className="space-y-5">
-        <Card title="Academic calendar & Lost ID defaults">
+      <form onSubmit={handleSave} className="space-y-6">
+        <Card
+          title="Academic calendar & Lost ID defaults"
+          subtitle="Applies to new clearance requests and Lost Student ID payment guidance (BR-047)."
+        >
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               id="set-year"
@@ -112,6 +157,7 @@ export function AdminSettingsPage() {
               id="set-deadline"
               label="Withdrawal deadline"
               type="date"
+              help="Displayed on student reminders and calendars."
               value={form.withdrawalDeadline}
               onChange={(e) => setForm({ ...form, withdrawalDeadline: e.target.value })}
             />
@@ -119,6 +165,7 @@ export function AdminSettingsPage() {
               id="set-fee"
               label="Default Lost ID fee (ETB)"
               type="number"
+              help="Registrar digital replacement fee (BR-047)."
               value={form.lostIdFeeAmount}
               onChange={(e) => setForm({ ...form, lostIdFeeAmount: e.target.value })}
             />
@@ -133,7 +180,10 @@ export function AdminSettingsPage() {
           </div>
         </Card>
 
-        <Card title="Reminders, overdue escalation & email retries (BR-066)">
+        <Card
+          title="Reminders, overdue escalation & email retries (BR-066)"
+          subtitle="Controls automated officer reminders and email retry backoff."
+        >
           <div className="grid gap-4 sm:grid-cols-3">
             <Field
               id="set-rem"
@@ -148,6 +198,7 @@ export function AdminSettingsPage() {
               label="Overdue after (days)"
               type="number"
               min="2"
+              error={validationErrors.overdueAfterDays}
               value={form.overdueAfterDays}
               onChange={(e) => setForm({ ...form, overdueAfterDays: e.target.value })}
             />
@@ -156,19 +207,23 @@ export function AdminSettingsPage() {
               label="Email retry limit"
               type="number"
               min="1"
+              error={validationErrors.emailRetryLimit}
               value={form.emailRetryLimit}
               onChange={(e) => setForm({ ...form, emailRetryLimit: e.target.value })}
             />
           </div>
         </Card>
 
-        <Card title="AI Clearance Assistant limits & retention (BR-076)">
+        <Card
+          title="AI Clearance Assistant limits & retention (BR-076)"
+          subtitle="Informational assistant guardrails — student records are never sent to Gemini."
+        >
           <div className="space-y-4">
             <Checkbox
               id="set-ai-on"
               label="Enable AI Clearance Assistant panel for students"
               checked={form.chatbotEnabled}
-              onChange={(v) => setForm({ ...form, chatbotEnabled: v })}
+              onChange={(e) => setForm({ ...form, chatbotEnabled: e.target.checked })}
             />
             <div className="grid gap-4 sm:grid-cols-3">
               <Field
@@ -192,6 +247,7 @@ export function AdminSettingsPage() {
                 label="Conversation retention (days)"
                 type="number"
                 min="7"
+                error={validationErrors.chatbotRetentionDays}
                 value={form.chatbotRetentionDays}
                 onChange={(e) => setForm({ ...form, chatbotRetentionDays: e.target.value })}
               />
@@ -199,11 +255,16 @@ export function AdminSettingsPage() {
           </div>
         </Card>
 
-        <div className="flex justify-end">
-          <Button type="submit" variant="primary" loading={saving}>
-            Save platform settings
-          </Button>
-        </div>
+        <StickyFormBar
+          dirty={isDirty}
+          saving={saving}
+          saveLabel="Save platform settings"
+          cancelLabel="Discard changes"
+          onCancel={() => {
+            if (initialForm) setForm(initialForm);
+            setErrMsg(null);
+          }}
+        />
       </form>
     </div>
   );
@@ -216,10 +277,17 @@ export function AdminImportPage() {
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState(null);
 
-  const { data: history, isLoading, refetch } = useQuery({
+  const { data: history, isLoading, error, refetch } = useQuery({
     queryKey: ['admin-imports'],
     queryFn: listImports,
   });
+
+  const batches = useMemo(() => history || [], [history]);
+  const importStats = useMemo(() => {
+    const validTotal = batches.reduce((s, b) => s + Number(b.validRows || 0), 0);
+    const errorTotal = batches.reduce((s, b) => s + Number(b.errorRows || 0), 0);
+    return { batches: batches.length, validTotal, errorTotal };
+  }, [batches]);
 
   async function handleValidate(e) {
     e.preventDefault();
@@ -253,8 +321,16 @@ export function AdminImportPage() {
   }
 
   const columns = [
-    { key: 'dataset', label: 'Dataset' },
-    { key: 'fileName', label: 'File' },
+    {
+      key: 'dataset',
+      label: 'Dataset',
+      render: (r) => <StatusBadge tone="info" label={r.dataset} />,
+    },
+    {
+      key: 'fileName',
+      label: 'File',
+      render: (r) => <span className="font-medium text-ink">{r.fileName}</span>,
+    },
     { key: 'totalRows', label: 'Rows' },
     { key: 'validRows', label: 'Valid' },
     { key: 'errorRows', label: 'Errors' },
@@ -262,21 +338,71 @@ export function AdminImportPage() {
       key: 'status',
       label: 'Status',
       render: (r) => (
-        <StatusPill tone={r.status === 'IMPORTED' ? 'success' : 'info'} label={r.status} />
+        <StatusBadge tone={r.status === 'IMPORTED' ? 'success' : 'warning'} label={r.status} />
       ),
     },
-    { key: 'createdAt', label: 'Uploaded', render: (r) => formatDateTime(r.createdAt) },
+    {
+      key: 'createdAt',
+      label: 'Uploaded',
+      render: (r) => (
+        <span className="whitespace-nowrap text-xs text-ink-muted tabular-nums">
+          {formatDateTime(r.createdAt)}
+        </span>
+      ),
+    },
   ];
 
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className="space-y-6">
+      <PageHeader
         title="Data Import (CSV)"
-        subtitle="Validate and import colleges, departments, programs, or students (incl. sponsorship_status & academic_status, SA-20, FR-053)."
+        breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Data Import' }]}
+        subtitle="Import colleges, departments, programs, or students."
+        actions={
+          <Link to="/admin/users/import">
+            <Button variant="primary" size="sm">
+              Import users (CSV / XLSX)
+            </Button>
+          </Link>
+        }
       />
-      {errMsg && <Banner tone="danger">{errMsg}</Banner>}
+      {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
 
-      <Card title="Upload & validate CSV">
+      <section aria-label="Import summary" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {isLoading ? (
+          <>
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+          </>
+        ) : (
+          <>
+            <KpiCard
+              label="Import Batches"
+              value={importStats.batches}
+              hint="Validated & committed CSVs"
+              accent="cobalt"
+              icon="Upload"
+            />
+            <KpiCard
+              label="Valid Rows Processed"
+              value={importStats.validTotal}
+              hint="Across all datasets"
+              accent="emerald"
+              icon="CheckCircle2"
+            />
+            <KpiCard
+              label="Validation Errors"
+              value={importStats.errorTotal}
+              hint="Flagged before commit"
+              accent={importStats.errorTotal > 0 ? 'amber' : 'sky'}
+              icon="AlertTriangle"
+            />
+          </>
+        )}
+      </section>
+
+      <Card title="Upload & validate CSV" subtitle="Step 1: Validate rows. Step 2: Commit valid records.">
         <form onSubmit={handleValidate} className="grid gap-4 sm:grid-cols-3">
           <Select
             id="imp-dataset"
@@ -290,8 +416,8 @@ export function AdminImportPage() {
               { value: 'PROGRAMS', label: 'Programs' },
             ]}
           />
-          <div className="sm:col-span-2">
-            <label htmlFor="imp-file" className="block text-sm font-medium text-slate-700">
+          <div className="space-y-1.5 sm:col-span-2">
+            <label htmlFor="imp-file" className="block text-xs font-semibold text-ink">
               CSV file
             </label>
             <input
@@ -299,10 +425,10 @@ export function AdminImportPage() {
               type="file"
               accept=".csv,text/csv"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:min-h-[44px] file:rounded-md file:border file:border-border file:bg-slate-50 file:px-3"
+              className="block w-full rounded-xl border border-border-strong bg-surface p-1 text-sm text-ink file:mr-3 file:min-h-[34px] file:cursor-pointer file:rounded-lg file:border-0 file:bg-surface-subtle file:px-3 file:text-xs file:font-semibold file:text-brand-text hover:file:bg-surface-hover"
             />
           </div>
-          <div className="sm:col-span-3 flex gap-3">
+          <div className="flex flex-wrap gap-3 sm:col-span-3">
             <Button type="submit" variant="primary" loading={busy} disabled={!file}>
               Validate CSV
             </Button>
@@ -315,13 +441,13 @@ export function AdminImportPage() {
         </form>
 
         {preview && (
-          <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
-            <p className="font-medium text-slate-900">
+          <div className="mt-4 space-y-2 rounded-xl border border-border bg-surface-subtle p-4 text-sm">
+            <p className="font-semibold text-ink">
               Batch #{preview.batchId} — {preview.status}: {preview.validRows} valid /{' '}
               {preview.errorRows} error(s) of {preview.totalRows} row(s).
             </p>
             {preview.errors?.length > 0 && (
-              <ul className="list-disc pl-5 text-xs text-status-danger">
+              <ul className="list-disc pl-5 text-xs text-status-danger-text">
                 {preview.errors.slice(0, 10).map((er, i) => (
                   <li key={`${er.rowNo}-${i}`}>
                     Row {er.rowNo} ({er.fieldName}): {er.message}
@@ -336,9 +462,27 @@ export function AdminImportPage() {
       <Card title="Recent import batches">
         <DataTable
           columns={columns}
-          rows={history || []}
+          rows={batches}
           rowKey={(r) => r.batchId}
           loading={isLoading}
+          error={error?.message}
+          onRetry={refetch}
+          searchable
+          searchPlaceholder="Search dataset or filename…"
+          searchAriaLabel="Search import batches"
+          searchKeys={['dataset', 'fileName', 'status']}
+          statusFilterKey="status"
+          statusOptions={[
+            { value: 'VALIDATED', label: 'Validated' },
+            { value: 'IMPORTED', label: 'Imported' },
+          ]}
+          sortable
+          defaultSortKey="createdAt"
+          defaultSortDir="desc"
+          pageSize={10}
+          exportFilename="aau-import-batches.csv"
+          emptyTitle="No import batches yet"
+          emptyDescription="Upload a CSV above to validate and import university datasets."
         />
       </Card>
     </div>

@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -25,12 +28,46 @@ import { buildAiStudentRouter } from './modules/ai/studentRoutes.js';
 import { buildDevRouter } from './modules/dev/routes.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
-export function createApp(envOverrides = null, { sessionMiddleware = null } = {}) {
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const defaultFrontendDistDir = path.resolve(__dirname, '..', '..', 'frontend', 'dist');
+
+export function createApp(
+  envOverrides = null,
+  { sessionMiddleware = null, frontendDistDir = defaultFrontendDistDir } = {}
+) {
   const env = envOverrides ?? getEnv();
   const app = express();
   const sessionMw = sessionMiddleware ?? createSessionMiddleware({ env });
 
-  app.use(helmet());
+  // Railway Option A1 sits behind a single HTTPS reverse proxy
+  if (env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+  }
+
+  // Helmet with Google Identity Services (GIS) compatible COOP & CSP
+  app.use(
+    helmet({
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+      crossOriginEmbedderPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          'script-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/client'],
+          'frame-src': ["'self'", 'https://accounts.google.com/gsi/'],
+          'connect-src': ["'self'", 'https://accounts.google.com/gsi/'],
+          'style-src': [
+            "'self'",
+            "'unsafe-inline'",
+            'https://accounts.google.com/gsi/style',
+            'https://fonts.googleapis.com',
+          ],
+          'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          'img-src': ["'self'", 'data:', 'blob:', 'https://*.googleusercontent.com'],
+        },
+      },
+    })
+  );
+
   app.use(
     cors({
       origin: env.APP_BASE_URL,
@@ -65,7 +102,32 @@ export function createApp(envOverrides = null, { sessionMiddleware = null } = {}
     app.use('/api/v1/dev', buildDevRouter());
   }
 
-  app.use(notFoundHandler);
+  // API 404 handler (always JSON for /api/* paths)
+  app.use('/api', notFoundHandler);
+
+  // Railway Option A1: serve built React SPA from the same origin when present
+  const indexHtmlPath = path.join(frontendDistDir, 'index.html');
+  if (env.serveFrontend && fs.existsSync(indexHtmlPath)) {
+    app.use(
+      '/assets',
+      express.static(path.join(frontendDistDir, 'assets'), {
+        immutable: true,
+        maxAge: '1y',
+      })
+    );
+    app.use(
+      express.static(frontendDistDir, {
+        index: false,
+      })
+    );
+    app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(indexHtmlPath);
+    });
+  } else {
+    app.use(notFoundHandler);
+  }
+
   app.use(errorHandler);
 
   return app;

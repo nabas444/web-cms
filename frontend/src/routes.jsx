@@ -28,6 +28,7 @@ import { RegistrarRecordsPage } from './features/office/RegistrarRecordsPage.jsx
 import { RegistrarRecordDetailPage } from './features/office/RegistrarRecordDetailPage.jsx';
 import { AccessLogPage } from './features/office/AccessLogPage.jsx';
 import { CollegeDashboardPage } from './features/college-admin/CollegeDashboardPage.jsx';
+import { CollegePeoplePage } from './features/college-admin/CollegePeoplePage.jsx';
 import { CollegeRequestsPage } from './features/college-admin/CollegeRequestsPage.jsx';
 import { CollegeRequestDetailPage } from './features/college-admin/CollegeRequestDetailPage.jsx';
 import { CollegeOverduePage } from './features/college-admin/CollegeOverduePage.jsx';
@@ -40,12 +41,14 @@ import { CollegeSettingsPage } from './features/college-admin/CollegeSettingsPag
 import { CollegeAuditPage } from './features/college-admin/CollegeAuditPage.jsx';
 import { AdminDashboardPage } from './features/system-admin/AdminDashboardPage.jsx';
 import { AdminCollegesPage } from './features/system-admin/AdminCollegesPage.jsx';
+import { AdminUsersPage } from './features/system-admin/AdminUsersPage.jsx';
+import { AdminUserImportPage } from './features/system-admin/AdminUserImportPage.jsx';
+import { AdminUserDetailPage } from './features/system-admin/AdminUserDetailPage.jsx';
 import {
   AdminAuditPage,
   AdminCrossCollegePage,
   AdminRolesPage,
   AdminTitlesPage,
-  AdminUsersPage,
   AdminWorkflowsPage,
 } from './features/system-admin/AdminManagementPages.jsx';
 import {
@@ -131,6 +134,7 @@ export function AppRoutes() {
           <Route path="/college/requests/:requestId" element={<CollegeRequestDetailPage />} />
           <Route path="/college/overdue" element={<CollegeOverduePage />} />
           <Route path="/college/offices" element={<CollegeOfficesPage />} />
+          <Route path="/college/people" element={<CollegePeoplePage />} />
           <Route path="/college/staff" element={<CollegeStaffPage />} />
           <Route path="/college/records" element={<CollegeRecordsPage />} />
           <Route path="/college/records/:recordId" element={<CollegeRecordDetailPage />} />
@@ -148,6 +152,8 @@ export function AppRoutes() {
           <Route path="/admin" element={<AdminDashboardPage />} />
           <Route path="/admin/colleges" element={<AdminCollegesPage />} />
           <Route path="/admin/users" element={<AdminUsersPage />} />
+          <Route path="/admin/users/import" element={<AdminUserImportPage />} />
+          <Route path="/admin/users/:userId" element={<AdminUserDetailPage />} />
           <Route path="/admin/roles" element={<AdminRolesPage />} />
           <Route path="/admin/titles" element={<AdminTitlesPage />} />
           <Route path="/admin/workflows" element={<AdminWorkflowsPage />} />

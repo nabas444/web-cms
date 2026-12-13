@@ -1,15 +1,21 @@
 const VARIANT_CLASSES = {
-  primary: 'bg-primary text-white hover:bg-primary-hover border-transparent',
-  secondary: 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50',
-  approve: 'bg-status-success text-white hover:bg-green-800 border-transparent',
-  danger: 'bg-status-danger text-white hover:bg-red-800 border-transparent',
-  'danger-outline': 'bg-white text-status-danger border-red-300 hover:bg-red-50',
-  ghost: 'bg-transparent text-slate-700 border-transparent hover:bg-slate-100',
+  primary:
+    'bg-brand text-white hover:bg-brand-hover border-transparent shadow-sm disabled:bg-surface-disabled disabled:text-ink-disabled disabled:border-border disabled:shadow-none',
+  secondary:
+    'bg-surface text-ink border-border-strong hover:border-brand/40 hover:bg-surface-subtle disabled:bg-surface-disabled disabled:text-ink-disabled disabled:border-border',
+  approve:
+    'bg-status-success text-white hover:opacity-90 border-transparent shadow-sm disabled:bg-surface-disabled disabled:text-ink-disabled disabled:border-border disabled:shadow-none',
+  danger:
+    'bg-status-danger text-white hover:opacity-90 border-transparent shadow-sm disabled:bg-surface-disabled disabled:text-ink-disabled disabled:border-border disabled:shadow-none',
+  'danger-outline':
+    'bg-surface text-status-danger-text border-status-danger-border hover:bg-status-danger-bg disabled:bg-surface-disabled disabled:text-ink-disabled disabled:border-border',
+  ghost:
+    'bg-transparent text-ink-muted border-transparent hover:bg-surface-subtle hover:text-ink disabled:text-ink-disabled',
 };
 
 const SIZE_CLASSES = {
   sm: 'min-h-[36px] px-3 py-1.5 text-xs',
-  md: 'min-h-[44px] px-4 py-2 text-sm',
+  md: 'min-h-[42px] px-4 py-2 text-sm',
   lg: 'min-h-[48px] px-5 py-2.5 text-sm',
 };
 
@@ -27,7 +33,9 @@ export function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-md border font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 ${VARIANT_CLASSES[variant] || VARIANT_CLASSES.primary} ${SIZE_CLASSES[size] || SIZE_CLASSES.md} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl border font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed ${
+        VARIANT_CLASSES[variant] || VARIANT_CLASSES.primary
+      } ${SIZE_CLASSES[size] || SIZE_CLASSES.md} ${className}`}
       {...props}
     >
       {loading && (

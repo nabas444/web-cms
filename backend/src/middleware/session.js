@@ -26,7 +26,15 @@ export function createSessionMiddleware({
       if (!record) {
         throw Errors.unauthenticated(ERROR_CODES.UNAUTHENTICATED, 'Sign in required.');
       }
+      if (record.user.status === 'SUSPENDED') {
+        res.clearCookie(env.SESSION_COOKIE_NAME, { path: '/' });
+        throw Errors.forbidden(
+          ERROR_CODES.ACCOUNT_SUSPENDED,
+          'This account has been suspended. Contact the System Administrator.'
+        );
+      }
       if (record.user.status === 'INACTIVE') {
+        res.clearCookie(env.SESSION_COOKIE_NAME, { path: '/' });
         throw Errors.forbidden(ERROR_CODES.ACCOUNT_INACTIVE, 'This account is inactive.');
       }
 

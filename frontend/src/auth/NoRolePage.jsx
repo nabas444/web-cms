@@ -1,5 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
+import { Icons } from '../design-system/icons.js';
+import { Card } from '../design-system/components/index.js';
 
 export function NoRolePage() {
   const [params] = useSearchParams();
@@ -8,33 +10,40 @@ export function NoRolePage() {
   const isNoRole = reason === 'NO_ROLE';
 
   return (
-    <main className="mx-auto max-w-lg px-4 py-12">
-      <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-xl font-semibold text-status-danger">
-          {isNoRole ? 'No role is assigned to this account' : 'Access denied'}
-        </h1>
-        <p className="mt-2 text-sm text-slate-700">
-          {isNoRole
-            ? 'Your university account does not have an active role assignment in the Clearance Management System. Please contact your College Administrator.'
-            : 'Your current role does not have permission to open this page.'}
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          {user?.homePath && !isNoRole && (
-            <Link
-              to={user.homePath}
-              className="inline-flex min-h-[44px] items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover"
-            >
-              Go to my home page
-            </Link>
-          )}
-          <Link
-            to="/signin"
-            className="inline-flex min-h-[44px] items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Back to sign in
-          </Link>
-        </div>
-      </div>
-    </main>
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-ink">
+      <main className="w-full max-w-md">
+        <Card>
+          <div className="flex flex-col items-center text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-status-danger-bg text-status-danger-text">
+              <Icons.Shield aria-hidden="true" className="h-6 w-6" />
+            </span>
+            <h1 className="mt-4 text-xl font-bold text-ink">
+              {isNoRole ? 'No role assigned' : 'Access denied'}
+            </h1>
+            <p className="mt-1.5 text-sm text-ink-muted">
+              {isNoRole
+                ? 'Your university account has no active role assignment yet. Contact your College Administrator.'
+                : 'Your current role does not have permission to open this page.'}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+              {user?.homePath && !isNoRole && (
+                <Link
+                  to={user.homePath}
+                  className="inline-flex min-h-[40px] items-center rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-hover"
+                >
+                  Go to my home page
+                </Link>
+              )}
+              <Link
+                to="/signin"
+                className="inline-flex min-h-[40px] items-center rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle"
+              >
+                Back to sign in
+              </Link>
+            </div>
+          </div>
+        </Card>
+      </main>
+    </div>
   );
 }

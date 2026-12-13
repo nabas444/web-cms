@@ -7,13 +7,13 @@ export function Bar({ label, value = 0, max = 100, tone = 'primary' }) {
         ? 'bg-status-warning'
         : tone === 'danger'
           ? 'bg-status-danger'
-          : 'bg-primary';
+          : 'bg-brand';
 
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs text-slate-700">
-        <span>{label}</span>
-        <span className="font-medium">{value}</span>
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+        <span className="truncate">{label}</span>
+        <span className="shrink-0 font-semibold text-ink tabular-nums">{value}</span>
       </div>
       <div
         role="progressbar"
@@ -21,9 +21,12 @@ export function Bar({ label, value = 0, max = 100, tone = 'primary' }) {
         aria-valuemin={0}
         aria-valuemax={max}
         aria-label={label}
-        className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
+        className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
       >
-        <div className={`h-full rounded-full ${fill}`} style={{ width: `${pct}%` }} />
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${fill}`}
+          style={{ width: `${pct}%` }}
+        />
       </div>
     </div>
   );

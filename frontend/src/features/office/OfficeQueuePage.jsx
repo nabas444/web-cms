@@ -4,15 +4,15 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { listOfficeTasks } from '../../api/endpoints/office.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
   Card,
   DataTable,
   FilterChips,
+  PageHeader,
   Pagination,
   SearchInput,
   Select,
-  StatusPill,
+  StatusBadge,
   Tabs,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from '../shared/formatters.js';
@@ -28,6 +28,7 @@ export function OfficeQueuePage() {
   const [page, setPage] = useState(1);
 
   const isRegistrar = user?.roleCodes?.includes('ROLE_REGISTRAR_OFFICER');
+  const isLibrary = user?.office?.officeTypeCode === 'LIBRARY';
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['office-tasks', tab, q, scopeTag, owningCollegeId, page],
@@ -64,7 +65,10 @@ export function OfficeQueuePage() {
       key: 'referenceNo',
       label: 'Reference',
       render: (r) => (
-        <Link to={`/office/tasks/${r.taskId}`} className="font-medium text-primary hover:underline">
+        <Link
+          to={`/office/tasks/${r.taskId}`}
+          className="font-mono text-xs font-semibold text-brand-text hover:underline"
+        >
           {r.referenceNo}
         </Link>
       ),
@@ -74,8 +78,8 @@ export function OfficeQueuePage() {
       label: 'Student',
       render: (r) => (
         <div>
-          <p className="font-medium text-slate-900">{r.studentName}</p>
-          <p className="text-xs text-slate-500">
+          <p className="font-semibold text-ink">{r.studentName}</p>
+          <p className="text-xs text-ink-subtle">
             {r.studentNumber} · {r.collegeCode}
           </p>
         </div>
@@ -88,7 +92,7 @@ export function OfficeQueuePage() {
             key: 'scopeTag',
             label: 'Scope',
             render: (r) => (
-              <StatusPill
+              <StatusBadge
                 tone={r.scopeTag === 'CROSS_COLLEGE' ? 'info' : 'neutral'}
                 label={r.scopeTag === 'CROSS_COLLEGE' ? 'Cross-college' : 'Local'}
               />
@@ -100,21 +104,40 @@ export function OfficeQueuePage() {
       key: 'displayState',
       label: 'Status',
       render: (r) => (
-        <StatusPill tone={statusTone(r.displayState)} label={t(`status.${r.displayState}`, r.displayState)} />
+        <StatusBadge
+          tone={statusTone(r.displayState)}
+          label={t(`status.${r.displayState}`, r.displayState)}
+        />
       ),
     },
-    { key: 'roundNo', label: 'Round', render: (r) => `Round ${r.roundNo}` },
-    { key: 'activatedAt', label: 'Activated', render: (r) => formatDateTime(r.activatedAt) },
+    {
+      key: 'roundNo',
+      label: 'Round',
+      render: (r) => <span className="text-xs text-ink-muted">Round {r.roundNo}</span>,
+    },
+    {
+      key: 'activatedAt',
+      label: 'Activated',
+      render: (r) => (
+        <span className="whitespace-nowrap text-xs text-ink-muted tabular-nums">
+          {formatDateTime(r.activatedAt)}
+        </span>
+      ),
+    },
   ];
 
   return (
-    <div className="space-y-5">
-      <PageTitle
-        title="Task Queue"
-        subtitle="Review pending requests sequentially and record your office decision."
+    <div className="space-y-6">
+      <PageHeader
+        title={isLibrary ? 'Library Queue' : 'Task Queue'}
+        breadcrumbs={[
+          { label: 'Home', to: '/office' },
+          { label: isLibrary ? 'Library Queue' : 'Task Queue' },
+        ]}
+        subtitle="Review pending clearance requests sequentially and record your office decision."
       />
 
-      <Card>
+      <Card title="Queue tasks" subtitle="Filter by workflow status, scope, or student details.">
         <div className="space-y-4">
           <Tabs
             items={tabItems}
@@ -134,7 +157,7 @@ export function OfficeQueuePage() {
                   setQ(val);
                   setPage(1);
                 }}
-                placeholder="Search reference, form no., student name or ID"
+                placeholder="Search reference, form no., student name or ID…"
               />
             </div>
 
@@ -184,6 +207,8 @@ export function OfficeQueuePage() {
             loading={isLoading}
             error={error?.message}
             onRetry={refetch}
+            sortable
+            defaultSortKey="activatedAt"
             emptyTitle="No tasks in this tab"
             emptyDescription="Switch tabs or adjust your search query."
           />

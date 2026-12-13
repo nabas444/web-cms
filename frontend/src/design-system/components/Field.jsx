@@ -14,11 +14,15 @@ export function Field({
     .join(' ');
 
   return (
-    <div className={`space-y-1 ${className}`}>
+    <div className={`space-y-1.5 ${className}`}>
       {label && (
-        <label htmlFor={id} className="block text-sm font-medium text-slate-800">
+        <label htmlFor={id} className="block text-xs font-semibold text-ink">
           {label}
-          {required && <span className="ml-0.5 text-status-danger" aria-hidden="true">*</span>}
+          {required && (
+            <span className="ml-0.5 text-status-danger" aria-hidden="true">
+              *
+            </span>
+          )}
         </label>
       )}
       {children || (
@@ -27,23 +31,23 @@ export function Field({
           readOnly={locked}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={describedBy || undefined}
-          className={`min-h-[44px] w-full rounded-md border px-3 py-2 text-sm ${
+          className={`min-h-[42px] w-full rounded-xl border px-3 py-2 text-sm transition focus:outline-none focus:ring-2 focus:ring-brand/30 ${
             locked
-              ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-700'
+              ? 'cursor-not-allowed border-border bg-surface-disabled text-ink-disabled'
               : error
-                ? 'border-status-danger bg-white text-slate-900'
-                : 'border-slate-300 bg-white text-slate-900'
+                ? 'border-status-danger bg-surface text-ink placeholder:text-ink-placeholder focus:border-status-danger'
+                : 'border-border-strong bg-surface text-ink placeholder:text-ink-placeholder focus:border-brand'
           }`}
           {...inputProps}
         />
       )}
       {help && (
-        <p id={`${id}-help`} className="text-xs text-slate-600">
+        <p id={`${id}-help`} className="text-xs text-ink-subtle">
           {help}
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-status-danger">
+        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-status-danger-text">
           {error}
         </p>
       )}

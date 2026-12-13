@@ -1,7 +1,13 @@
 import { getPool } from '../../db/pool.js';
 import { withTransaction } from '../../db/tx.js';
+import { getEnv } from '../../config/env.js';
 import { saveUploadedFile } from '../../services/fileStorage.js';
-import { deleteFromFileSearch } from '../../services/geminiService.js';
+import {
+  deleteFromFileSearch,
+  getFileSearchStore,
+  isConfiguredGeminiKey,
+  isConfiguredStoreName,
+} from '../../services/geminiService.js';
 import { writeAudit } from '../../services/auditService.js';
 import { indexKnowledgeVersion } from '../../jobs/aiIndexingJob.js';
 import { toMysqlDatetime } from '../../utils/dates.js';
@@ -19,12 +25,13 @@ export function validateKnowledgeFile(file, maxMb = 20) {
     throw Errors.validation('Document file is required.', [{ field: 'file', message: 'Required.' }]);
   }
   if (!KNOWLEDGE_ALLOWED_MIME.has(file.mimetype)) {
-    throw new Errors.validation().constructor
-      ? Object.assign(Errors.validation('Unsupported knowledge document file type.'), {
-          status: 415,
-          code: ERROR_CODES.UNSUPPORTED_FILE_TYPE,
-        })
-      : Errors.validation('Unsupported file type.');
+    throw Object.assign(
+      Errors.validation('Unsupported knowledge document file type. Use PDF, DOCX, TXT, or Markdown.'),
+      {
+        status: 415,
+        code: ERROR_CODES.UNSUPPORTED_FILE_TYPE,
+      }
+    );
   }
   if (file.size > maxMb * 1024 * 1024) {
     throw Object.assign(Errors.validation(`Knowledge file exceeds ${maxMb} MB.`), {
@@ -109,28 +116,32 @@ export async function getKnowledgeDocument(documentId) {
 
 export async function createKnowledgeDocument(auth, body, file) {
   validateKnowledgeFile(file);
-  const stored = await saveUploadedFile({
-    buffer: file.buffer,
-    originalName: file.originalname,
-    mimeType: file.mimetype,
-    subDir: 'knowledge',
-  });
 
   return withTransaction(async (conn) => {
-    const [fileRes] = await conn.query(
-      `INSERT INTO uploaded_file
-         (purpose, uploaded_by, original_name, stored_path, mime_type, size_bytes, checksum_sha256, version_no, is_current)
-       VALUES ('KNOWLEDGE_DOCUMENT', ?, ?, ?, ?, ?, ?, 1, 1)`,
-      [
-        auth.userId,
-        stored.originalName,
-        stored.storedPath,
-        stored.mimeType,
-        stored.sizeBytes,
-        stored.checksumSha256,
-      ]
+    const stored = await saveUploadedFile(
+      {
+        purpose: 'KNOWLEDGE_DOCUMENT',
+        uploadedBy: auth.userId,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        buffer: file.buffer,
+      },
+      { db: conn }
     );
-    const fileId = Number(fileRes.insertId);
+
+    const [[dup]] = await conn.query(
+      `SELECT version_id, document_id
+         FROM knowledge_document_version
+        WHERE checksum_sha256 = ? AND indexing_status IN ('INDEXED', 'PROCESSING', 'UPLOADED')
+        LIMIT 1`,
+      [stored.checksumSha256]
+    );
+    if (dup) {
+      throw Errors.conflict(
+        ERROR_CODES.CONFLICT,
+        'An identical knowledge document file is already uploaded or indexed.'
+      );
+    }
 
     const [docRes] = await conn.query(
       `INSERT INTO knowledge_document (title, category, department_label, description, language, status, created_by)
@@ -146,7 +157,7 @@ export async function createKnowledgeDocument(auth, body, file) {
        VALUES (?, 1, ?, ?, ?, ?, ?, ?, 'PENDING', 'UPLOADED', ?)`,
       [
         documentId,
-        fileId,
+        stored.fileId,
         `${body.title} (v1)`,
         stored.mimeType,
         stored.sizeBytes,
@@ -181,12 +192,6 @@ export async function createKnowledgeDocument(auth, body, file) {
 
 export async function uploadKnowledgeVersion(auth, documentId, { changeNote = null }, file) {
   validateKnowledgeFile(file);
-  const stored = await saveUploadedFile({
-    buffer: file.buffer,
-    originalName: file.originalname,
-    mimeType: file.mimetype,
-    subDir: 'knowledge',
-  });
 
   return withTransaction(async (conn) => {
     const [[doc]] = await conn.query(
@@ -195,26 +200,36 @@ export async function uploadKnowledgeVersion(auth, documentId, { changeNote = nu
     );
     if (!doc) throw Errors.notFound();
 
+    const stored = await saveUploadedFile(
+      {
+        purpose: 'KNOWLEDGE_DOCUMENT',
+        uploadedBy: auth.userId,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        buffer: file.buffer,
+      },
+      { db: conn }
+    );
+
+    const [[dup]] = await conn.query(
+      `SELECT version_id
+         FROM knowledge_document_version
+        WHERE document_id = ? AND checksum_sha256 = ? AND indexing_status IN ('INDEXED', 'PROCESSING', 'UPLOADED')
+        LIMIT 1`,
+      [documentId, stored.checksumSha256]
+    );
+    if (dup) {
+      throw Errors.conflict(
+        ERROR_CODES.CONFLICT,
+        'This exact file content is already uploaded for this knowledge document.'
+      );
+    }
+
     const [[maxVer]] = await conn.query(
       'SELECT COALESCE(MAX(version_no), 0) AS max_no FROM knowledge_document_version WHERE document_id = ?',
       [documentId]
     );
     const nextNo = Number(maxVer.max_no) + 1;
-
-    const [fileRes] = await conn.query(
-      `INSERT INTO uploaded_file
-         (purpose, uploaded_by, original_name, stored_path, mime_type, size_bytes, checksum_sha256, version_no, is_current)
-       VALUES ('KNOWLEDGE_DOCUMENT', ?, ?, ?, ?, ?, ?, ?, 1)`,
-      [
-        auth.userId,
-        stored.originalName,
-        stored.storedPath,
-        stored.mimeType,
-        stored.sizeBytes,
-        stored.checksumSha256,
-        nextNo,
-      ]
-    );
 
     const [verRes] = await conn.query(
       `INSERT INTO knowledge_document_version
@@ -224,7 +239,7 @@ export async function uploadKnowledgeVersion(auth, documentId, { changeNote = nu
       [
         documentId,
         nextNo,
-        fileRes.insertId,
+        stored.fileId,
         `${doc.title} (v${nextNo})`,
         stored.mimeType,
         stored.sizeBytes,
@@ -392,5 +407,36 @@ export async function getAiUsageSummary() {
     indexedVersions: Number(docStats?.indexed_versions ?? 0),
     failedVersions: Number(docStats?.failed_versions ?? 0),
     pendingVersions: Number(docStats?.pending_versions ?? 0),
+  };
+}
+
+/**
+ * Returns non-sensitive Gemini & File Search store readiness status for System Admins.
+ */
+export async function getKnowledgeStoreStatus({ env = getEnv(), geminiClient = null } = {}) {
+  const apiKeyConfigured = isConfiguredGeminiKey(env.GEMINI_API_KEY);
+  const storeConfigured = isConfiguredStoreName(env.GEMINI_FILE_SEARCH_STORE);
+  const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+
+  let store = null;
+  let storeError = null;
+  if (apiKeyConfigured && storeConfigured) {
+    try {
+      store = await getFileSearchStore(env.GEMINI_FILE_SEARCH_STORE, {
+        env,
+        client: geminiClient,
+      });
+    } catch (err) {
+      storeError = err?.message || 'Unable to inspect configured File Search store.';
+    }
+  }
+
+  return {
+    apiKeyConfigured,
+    model,
+    storeConfigured,
+    storeName: storeConfigured ? env.GEMINI_FILE_SEARCH_STORE : null,
+    store,
+    storeError,
   };
 }

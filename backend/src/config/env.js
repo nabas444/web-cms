@@ -6,6 +6,8 @@ import { z } from 'zod';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendRoot = path.resolve(__dirname, '..', '..');
 
+const DEFAULT_DEV_JWT_SECRET = 'dev-only-secret-change-me-at-least-32-characters-long';
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -23,7 +25,7 @@ const envSchema = z.object({
   SESSION_JWT_SECRET: z
     .string()
     .min(32, 'SESSION_JWT_SECRET must be at least 32 characters')
-    .default('dev-only-secret-change-me-at-least-32-characters-long'),
+    .default(DEFAULT_DEV_JWT_SECRET),
   SESSION_COOKIE_NAME: z.string().min(1).default('aau_session'),
   GOOGLE_CLIENT_ID: z.string().default(''),
   ALLOWED_EMAIL_DOMAIN: z.string().min(1).default('aau.edu.et'),
@@ -45,33 +47,62 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().optional().default('gemini-3.5-flash-lite'),
   GEMINI_FILE_SEARCH_STORE: z.string().optional().default(''),
+
+  SERVE_FRONTEND: z.string().optional().default('auto'),
 });
 
 let cachedEnv = null;
 
 /**
- * Validates process.env and computes devLoginEnabled per 05_PROJECT_STRUCTURE.md section 4.3.
- * Throws if NODE_ENV === 'production' and DEV_LOGIN_ENABLED === 'true'.
+ * Maps Railway's native MYSQL* variables to DB_* when DB_* are not explicitly supplied.
+ */
+function withRailwayMysqlFallback(rawSource) {
+  return {
+    ...rawSource,
+    DB_HOST: rawSource.DB_HOST || rawSource.MYSQLHOST || undefined,
+    DB_PORT: rawSource.DB_PORT || rawSource.MYSQLPORT || undefined,
+    DB_USER: rawSource.DB_USER || rawSource.MYSQLUSER || undefined,
+    DB_PASSWORD:
+      rawSource.DB_PASSWORD !== undefined ? rawSource.DB_PASSWORD : rawSource.MYSQLPASSWORD,
+    DB_NAME: rawSource.DB_NAME || rawSource.MYSQLDATABASE || undefined,
+  };
+}
+
+/**
+ * Validates process.env and computes runtime flags per 05_PROJECT_STRUCTURE.md section 4.3.
+ * Fails fast in production if DEV_LOGIN_ENABLED=true or SESSION_JWT_SECRET is a placeholder/dev default.
  */
 export function loadEnv(overrides = null) {
   if (!overrides) {
     dotenv.config({ path: path.join(backendRoot, '.env') });
   }
-  const source = overrides ? { ...process.env, ...overrides } : process.env;
-  const parsed = envSchema.parse(source);
+  const rawSource = overrides ? { ...process.env, ...overrides } : process.env;
+  const parsed = envSchema.parse(withRailwayMysqlFallback(rawSource));
 
-  // 05_PROJECT_STRUCTURE.md section 4.3: fail fast if unsafe in production
   if (parsed.NODE_ENV === 'production' && parsed.DEV_LOGIN_ENABLED === 'true') {
     throw new Error('DEV_LOGIN_ENABLED must be false in production');
+  }
+  if (
+    parsed.NODE_ENV === 'production' &&
+    (parsed.SESSION_JWT_SECRET === DEFAULT_DEV_JWT_SECRET ||
+      parsed.SESSION_JWT_SECRET.startsWith('replace-with-') ||
+      parsed.SESSION_JWT_SECRET.startsWith('dev-only-'))
+  ) {
+    throw new Error('SESSION_JWT_SECRET must be a unique production secret (not a default placeholder)');
   }
 
   const devLoginEnabled =
     parsed.DEV_LOGIN_ENABLED === 'true' && parsed.NODE_ENV !== 'production';
 
+  const serveFrontend =
+    parsed.SERVE_FRONTEND === 'true' ||
+    (parsed.SERVE_FRONTEND === 'auto' && parsed.NODE_ENV === 'production');
+
   const result = Object.freeze({
     ...parsed,
     devLoginEnabled,
     schedulerEnabled: parsed.SCHEDULER_ENABLED === 'true',
+    serveFrontend,
   });
 
   if (!overrides) {

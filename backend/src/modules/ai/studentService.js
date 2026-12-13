@@ -253,20 +253,30 @@ export async function sendStudentChatMessage(
         answerText = res.answerText;
       }
     } catch (err) {
-      providerStatus = err.providerStatus || 503;
-      usageOutcome = providerStatus === 429 ? 'PROVIDER_QUOTA' : 'PROVIDER_ERROR';
+      providerStatus = err.providerStatus || (err.isTimeout ? 504 : 503);
+      usageOutcome = err.isTimeout
+        ? 'TIMEOUT'
+        : providerStatus === 429
+          ? 'PROVIDER_QUOTA'
+          : 'PROVIDER_ERROR';
+      const errorCategory = err.isTimeout
+        ? 'GEMINI_TIMEOUT'
+        : providerStatus === 429
+          ? 'GEMINI_QUOTA'
+          : 'GEMINI_UNAVAILABLE';
       await db.query(
         `INSERT INTO chat_usage_log
            (user_id, kind, provider_calls, latency_ms, outcome, error_category, provider_status, used_file_search)
-         VALUES (?, 'CHAT', 1, ?, ?, 'GEMINI_UNAVAILABLE', ?, 1)`,
-        [studentId, Date.now() - startedAt, usageOutcome, providerStatus]
+         VALUES (?, 'CHAT', 1, ?, ?, ?, ?, 1)`,
+        [studentId, Date.now() - startedAt, usageOutcome, errorCategory, providerStatus]
       );
       throw Object.assign(
         Errors.conflict(
-          ERROR_CODES.AI_UNAVAILABLE,
-          'The AI Clearance Assistant is temporarily unavailable. Please visit the Help page (/help) or contact your college office.'
+          providerStatus === 429 ? ERROR_CODES.AI_QUOTA_EXCEEDED : ERROR_CODES.AI_UNAVAILABLE,
+          err.message ||
+            'The AI Clearance Assistant is temporarily unavailable. Please visit the Help page (/help) or contact your college office.'
         ),
-        { status: 503 }
+        { status: providerStatus === 429 ? 429 : 503 }
       );
     }
   }

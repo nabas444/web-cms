@@ -3,15 +3,16 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { listCollegeRequests } from '../../api/endpoints/college.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Card,
   DataTable,
+  FilterBar,
+  InfoBanner,
+  PageHeader,
   Pagination,
-  SearchInput,
-  StatusPill,
+  StatusBadge,
   Tabs,
+  downloadCsv,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from '../shared/formatters.js';
 import { statusTone } from '../shared/statusMaps.js';
@@ -35,12 +36,17 @@ export function CollegeRequestsPage() {
     queryFn: () => listCollegeRequests({ tab, q, page, pageSize: 20 }),
   });
 
+  const rows = data?.items || [];
+
   const columns = [
     {
       key: 'referenceNo',
       label: 'Reference',
       render: (r) => (
-        <Link to={`/college/requests/${r.requestId}`} className="font-medium text-primary hover:underline">
+        <Link
+          to={`/college/requests/${r.requestId}`}
+          className="font-mono text-xs font-semibold text-brand-text hover:underline"
+        >
           {r.referenceNo}
         </Link>
       ),
@@ -48,33 +54,88 @@ export function CollegeRequestsPage() {
     {
       key: 'studentName',
       label: 'Student',
-      render: (r) => `${r.studentName} (${r.studentNumber})`,
+      render: (r) => (
+        <div>
+          <p className="font-semibold text-ink">{r.studentName}</p>
+          <p className="text-xs text-ink-subtle">{r.studentNumber}</p>
+        </div>
+      ),
     },
     { key: 'formName', label: 'Form' },
-    { key: 'currentOfficeTitle', label: 'Current office', render: (r) => r.currentOfficeTitle || '—' },
+    {
+      key: 'currentOfficeTitle',
+      label: 'Current office',
+      render: (r) => <span className="text-ink-muted">{r.currentOfficeTitle || '—'}</span>,
+    },
     {
       key: 'status',
       label: 'Status',
-      render: (r) => <StatusPill tone={statusTone(r.status)} label={t(`status.${r.status}`, r.status)} />,
+      render: (r) => (
+        <StatusBadge tone={statusTone(r.status)} label={t(`status.${r.status}`, r.status)} />
+      ),
     },
-    { key: 'updatedAt', label: 'Updated', render: (r) => formatDateTime(r.updatedAt) },
+    {
+      key: 'updatedAt',
+      label: 'Updated',
+      render: (r) => (
+        <span className="whitespace-nowrap text-xs text-ink-muted tabular-nums">
+          {formatDateTime(r.updatedAt)}
+        </span>
+      ),
+    },
   ];
 
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className="space-y-6">
+      <PageHeader
         title="College Requests"
-        subtitle="Supervisor monitoring view for all submitted requests in your college."
+        breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'College Requests' }]}
+        subtitle="Submitted clearance requests within your college."
       />
 
-      <Banner tone="info">
-        Read-only monitoring (BR-007, FR-017, DC-14): you can inspect progress, send reminders, or
-        reassign stalled tasks within your college, but never approve or return requests.
-      </Banner>
+      <InfoBanner
+        tone="info"
+        title="Read-only monitoring (BR-007, FR-017, DC-14)"
+        details="You can inspect progress, send reminders, or reassign stalled tasks within your college, but never approve or return requests."
+      >
+        Inspect progress, remind, or reassign — no approve or return.
+      </InfoBanner>
 
-      <Card>
+      <FilterBar
+        ariaLabel="Filter college requests"
+        searchValue={q}
+        onSearchChange={(val) => {
+          setQ(val);
+          setPage(1);
+        }}
+        searchPlaceholder="Search reference, student name, or ID…"
+        hasActiveFilters={Boolean(q) || tab !== 'ALL'}
+        onReset={() => {
+          setQ('');
+          setTab('ALL');
+          setPage(1);
+        }}
+        onExport={() =>
+          downloadCsv(
+            `college-requests-${tab.toLowerCase()}.csv`,
+            [
+              { key: 'referenceNo', label: 'Reference' },
+              { key: 'studentName', label: 'Student' },
+              { key: 'studentNumber', label: 'Student ID' },
+              { key: 'formName', label: 'Form' },
+              { key: 'currentOfficeTitle', label: 'Current Office' },
+              { key: 'status', label: 'Status' },
+              { key: 'updatedAt', label: 'Updated' },
+            ],
+            rows
+          )
+        }
+      />
+
+      <Card title="Submitted requests" subtitle="Filter by workflow state or open a request to send reminders.">
         <div className="space-y-4">
           <Tabs
+            ariaLabel="Request status tabs"
             items={REQUEST_TABS}
             activeKey={tab}
             onChange={(next) => {
@@ -82,23 +143,16 @@ export function CollegeRequestsPage() {
               setPage(1);
             }}
           />
-          <div className="max-w-md">
-            <SearchInput
-              value={q}
-              onChange={(val) => {
-                setQ(val);
-                setPage(1);
-              }}
-              placeholder="Search reference, student name, or ID"
-            />
-          </div>
           <DataTable
             columns={columns}
-            rows={data?.items || []}
+            rows={rows}
             rowKey={(r) => r.requestId}
             loading={isLoading}
             error={error?.message}
             onRetry={refetch}
+            sortable
+            defaultSortKey="updatedAt"
+            defaultSortDir="desc"
             emptyTitle="No matching requests"
             emptyDescription="No submitted college requests match this filter."
           />

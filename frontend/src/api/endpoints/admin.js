@@ -35,6 +35,75 @@ export function listStaffUsers(params = {}) {
   return apiRequest(`/admin/users${toQuery(params)}`);
 }
 
+export function listUsers(params = {}) {
+  return apiRequest(`/admin/users${toQuery(params)}`);
+}
+
+export function getUserLookups() {
+  return apiRequest('/admin/users/lookups');
+}
+
+export function getUserExportUrl(params = {}) {
+  return `/api/v1/admin/users/export${toQuery(params)}`;
+}
+
+export function getAdminUserDetail(userId) {
+  return apiRequest(`/admin/users/${userId}`);
+}
+
+export function createAdminUser(payload) {
+  return apiRequest('/admin/users', { method: 'POST', body: payload });
+}
+
+export function updateAdminUser(userId, payload) {
+  return apiRequest(`/admin/users/${userId}`, { method: 'PATCH', body: payload });
+}
+
+export function changeAdminUserRole(userId, payload) {
+  return apiRequest(`/admin/users/${userId}/role`, { method: 'PUT', body: payload });
+}
+
+export function changeAdminUserStatus(userId, payload) {
+  return apiRequest(`/admin/users/${userId}/status`, { method: 'POST', body: payload });
+}
+
+export function resendAdminUserInvite(userId) {
+  return apiRequest(`/admin/users/${userId}/resend-invite`, { method: 'POST' });
+}
+
+export function resetAdminUserAccess(userId, reason) {
+  return apiRequest(`/admin/users/${userId}/reset-access`, {
+    method: 'POST',
+    body: { reason },
+  });
+}
+
+export function bulkAdminUserAction(payload) {
+  return apiRequest('/admin/users/bulk', { method: 'POST', body: payload });
+}
+
+export function inspectUserImport(file) {
+  const form = new FormData();
+  form.append('file', file);
+  return apiRequest('/admin/users/import/inspect', { method: 'POST', body: form });
+}
+
+export function validateUserImport(file, { mapping = null, defaultRole = null } = {}) {
+  const form = new FormData();
+  form.append('file', file);
+  if (mapping) form.append('mapping', JSON.stringify(mapping));
+  if (defaultRole) form.append('defaultRole', defaultRole);
+  return apiRequest('/admin/users/import/validate', { method: 'POST', body: form });
+}
+
+export function commitUserImport(batchId, payload) {
+  return apiRequest(`/admin/users/import/${batchId}/commit`, { method: 'POST', body: payload });
+}
+
+export function getImportBatchDetail(batchId) {
+  return apiRequest(`/admin/imports/${batchId}`);
+}
+
 export function deactivateUser(userId) {
   return apiRequest(`/admin/users/${userId}/deactivate`, { method: 'POST' });
 }

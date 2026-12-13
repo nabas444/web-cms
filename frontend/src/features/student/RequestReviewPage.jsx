@@ -6,16 +6,16 @@ import {
   submitRequest,
   discardDraft,
 } from '../../api/endpoints/requests.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Button,
   Card,
   Checkbox,
   Dialog,
-  FormStepper,
-  Skeleton,
   ErrorState,
+  FormStepper,
+  InfoBanner,
+  PageHeader,
+  Skeleton,
 } from '../../design-system/components/index.js';
 import { ReviewSummary } from './components/ReviewSummary.jsx';
 
@@ -34,7 +34,7 @@ export function RequestReviewPage() {
     queryFn: () => getMyRequest(requestId),
   });
 
-  if (isLoading) return <Skeleton className="h-72" />;
+  if (isLoading) return <Skeleton className="h-72 rounded-2xl" />;
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   async function handleSubmit() {
@@ -56,10 +56,18 @@ export function RequestReviewPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <FormStepper steps={WIZARD_STEPS} currentStep={4} />
-      <PageTitle title={`${req.formName} · Review & Submit`} subtitle={req.formNoLabel} />
-      {submitError && <Banner tone="danger">{submitError}</Banner>}
+      <PageHeader
+        title={`${req.formName} · Review & Submit`}
+        breadcrumbs={[
+          { label: 'Home', to: '/student' },
+          { label: 'Start Request', to: '/student/request' },
+          { label: 'Review' },
+        ]}
+        subtitle={`${req.formNoLabel} · Verify details before submitting to the first office.`}
+      />
+      {submitError && <InfoBanner tone="danger">{submitError}</InfoBanner>}
 
       <ReviewSummary request={req} />
 
@@ -72,7 +80,7 @@ export function RequestReviewPage() {
         />
       </Card>
 
-      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface py-3">
+      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-strong bg-surface/95 px-4 py-3 shadow-tooltip backdrop-blur-sm">
         <div className="flex gap-2">
           <Button
             variant="secondary"
@@ -109,7 +117,9 @@ export function RequestReviewPage() {
           </>
         }
       >
-        This draft has not been submitted yet. Discarding it cancels the draft permanently.
+        <p className="text-sm text-ink-muted">
+          This draft has not been submitted yet. Discarding it cancels the draft permanently.
+        </p>
       </Dialog>
     </div>
   );

@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getMyRequest, resubmitRequest } from '../../api/endpoints/requests.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Button,
   Card,
-  Textarea,
-  Skeleton,
   ErrorState,
+  InfoBanner,
+  PageHeader,
+  Skeleton,
+  Textarea,
 } from '../../design-system/components/index.js';
 import { DynamicForm } from './components/DynamicForm.jsx';
 import { DocumentUploader } from './components/DocumentUploader.jsx';
@@ -43,7 +43,7 @@ export function CorrectResubmitPage() {
     return keys;
   }, [req]);
 
-  if (isLoading) return <Skeleton className="h-72" />;
+  if (isLoading) return <Skeleton className="h-72 rounded-2xl" />;
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   async function handleResubmit(e) {
@@ -61,23 +61,32 @@ export function CorrectResubmitPage() {
   }
 
   return (
-    <form onSubmit={handleResubmit} className="space-y-5">
-      <PageTitle
+    <form onSubmit={handleResubmit} className="space-y-6">
+      <PageHeader
         title="Correct & Resubmit"
+        breadcrumbs={[
+          { label: 'Home', to: '/student' },
+          { label: 'Status Tracking', to: '/student/requests' },
+          { label: 'Correct & Resubmit' },
+        ]}
         subtitle={`${req.referenceNo || ''} · ${req.formName}`}
       />
 
       {req.returnInfo && (
-        <Banner tone="danger" title={`Returned by ${req.returnInfo.officeTitle}`}>
-          <p>{req.returnInfo.reason}</p>
-          <p className="mt-1 text-xs">
-            After you resubmit, this request returns directly to {req.returnInfo.officeTitle} (BR-032).
-          </p>
-        </Banner>
+        <InfoBanner
+          tone="danger"
+          title={`Returned by ${req.returnInfo.officeTitle}`}
+          details={`After you resubmit, this request returns directly to ${req.returnInfo.officeTitle} without repeating already approved stages (BR-032).`}
+        >
+          {req.returnInfo.reason}
+        </InfoBanner>
       )}
-      {submitError && <Banner tone="danger">{submitError}</Banner>}
+      {submitError && <InfoBanner tone="danger">{submitError}</InfoBanner>}
 
-      <Card title="Requested corrections (only flagged items are unlocked)">
+      <Card
+        title="Requested corrections"
+        subtitle="Only items flagged by the returning office are unlocked (DC-31)."
+      >
         <DynamicForm
           fields={req.fields}
           values={values}
@@ -104,7 +113,7 @@ export function CorrectResubmitPage() {
         />
       </Card>
 
-      <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border bg-surface py-3">
+      <div className="sticky bottom-3 z-20 flex justify-end gap-2 rounded-2xl border border-border-strong bg-surface/95 px-4 py-3 shadow-tooltip backdrop-blur-sm">
         <Button variant="secondary" onClick={() => navigate(`/student/requests/${requestId}`)}>
           Cancel
         </Button>

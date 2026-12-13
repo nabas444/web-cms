@@ -12,6 +12,7 @@
     "seed": "npm --workspace=backend run seed",
     "db:reset": "node scripts/db-reset.js",
     "dev": "concurrently -n api,web -c blue,green \"npm --workspace=backend run dev\" \"npm --workspace=frontend run dev\"",
+    "start": "npm --workspace=backend run start",
     "test": "npm --workspace=backend test && npm --workspace=frontend test",
     "lint": "npm --workspace=backend run lint && npm --workspace=frontend run lint",
     "build": "npm --workspace=frontend run build"

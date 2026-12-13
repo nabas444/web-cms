@@ -3,14 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getFormDefinition } from '../../api/endpoints/forms.js';
 import { createRequest } from '../../api/endpoints/requests.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Button,
   Card,
-  FormStepper,
-  Skeleton,
   ErrorState,
+  FormStepper,
+  InfoBanner,
+  PageHeader,
+  Skeleton,
 } from '../../design-system/components/index.js';
 import { RouteCard } from './components/RouteCard.jsx';
 
@@ -27,7 +27,7 @@ export function RequestStep1Page() {
     queryFn: () => getFormDefinition(typeCode),
   });
 
-  if (isLoading) return <Skeleton className="h-64" />;
+  if (isLoading) return <Skeleton className="h-64 rounded-2xl" />;
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   async function handleNext() {
@@ -48,40 +48,54 @@ export function RequestStep1Page() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <FormStepper steps={WIZARD_STEPS} currentStep={1} />
-      <PageTitle title={data.form.name} subtitle={data.form.formNoLabel} />
+      <PageHeader
+        title={data.form.name}
+        breadcrumbs={[
+          { label: 'Home', to: '/student' },
+          { label: 'Start Request', to: '/student/request' },
+          { label: 'Step 1 · Context' },
+        ]}
+        subtitle={`${data.form.formNoLabel} · Confirm your record and approval route.`}
+      />
 
       {!data.form.suggested && typeCode !== 'LOST_ID' && (
-        <Banner tone="warning" title="Form differs from your academic record">
-          Check that this clearance form matches your college and study modality (BR-052).
-        </Banner>
+        <InfoBanner
+          tone="warning"
+          title="Form differs from your record (BR-052)"
+          details="Students can only request clearance for their own college and study modality. Check that this clearance form matches your academic record."
+        >
+          Confirm this form matches your college and modality.
+        </InfoBanner>
       )}
-      {submitError && <Banner tone="danger">{submitError}</Banner>}
+      {submitError && <InfoBanner tone="danger">{submitError}</InfoBanner>}
 
       <div className="grid gap-5 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <Card title="Academic context (from your university record)">
+        <div className="space-y-5 lg:col-span-2">
+          <Card title="Academic context" subtitle="Pre-filled from your university record.">
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-xs font-medium text-slate-500">Full name</dt>
-                <dd>{data.student.fullName}</dd>
+              <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                <dt className="text-xs font-medium text-ink-subtle">Full name</dt>
+                <dd className="mt-0.5 font-semibold text-ink">{data.student.fullName}</dd>
               </div>
-              <div>
-                <dt className="text-xs font-medium text-slate-500">I.D. No.</dt>
-                <dd>{data.student.studentNumber}</dd>
+              <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                <dt className="text-xs font-medium text-ink-subtle">I.D. No.</dt>
+                <dd className="mt-0.5 font-mono text-xs font-semibold text-ink">
+                  {data.student.studentNumber}
+                </dd>
               </div>
-              <div>
-                <dt className="text-xs font-medium text-slate-500">College</dt>
-                <dd>{data.student.college.name}</dd>
+              <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                <dt className="text-xs font-medium text-ink-subtle">College</dt>
+                <dd className="mt-0.5 font-semibold text-ink">{data.student.college.name}</dd>
               </div>
-              <div>
-                <dt className="text-xs font-medium text-slate-500">Program</dt>
-                <dd>{data.student.program}</dd>
+              <div className="rounded-xl border border-border bg-surface-subtle p-3">
+                <dt className="text-xs font-medium text-ink-subtle">Program</dt>
+                <dd className="mt-0.5 font-semibold text-ink">{data.student.program}</dd>
               </div>
-              <div>
-                <dt className="text-xs font-medium text-slate-500">Level · Modality</dt>
-                <dd>
+              <div className="rounded-xl border border-border bg-surface-subtle p-3 sm:col-span-2">
+                <dt className="text-xs font-medium text-ink-subtle">Level · Modality</dt>
+                <dd className="mt-0.5 font-semibold text-ink">
                   {data.student.level} · {data.student.modality}
                 </dd>
               </div>
@@ -91,21 +105,25 @@ export function RequestStep1Page() {
           <RouteCard route={data.route} title="Your resolved office route" />
         </div>
 
-        <Card title="About this form">
-          <p className="text-sm text-slate-700">{data.form.purpose}</p>
+        <Card title="Form summary" className="h-fit">
+          {data.form.purpose && (
+            <p className="text-xs leading-relaxed text-ink-muted">{data.form.purpose}</p>
+          )}
           {data.form.deadlineText && (
-            <p className="mt-3 text-xs font-medium text-amber-800">{data.form.deadlineText}</p>
+            <div className="mt-3 rounded-xl border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs font-semibold text-status-warning-text">
+              {data.form.deadlineText}
+            </div>
           )}
           {data.form.recordNote && (
-            <p className="mt-2 text-xs text-slate-600">{data.form.recordNote}</p>
+            <p className="mt-3 text-xs text-ink-subtle">{data.form.recordNote}</p>
           )}
         </Card>
       </div>
 
-      <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-border bg-surface py-3">
+      <div className="sticky bottom-3 z-20 flex items-center justify-between gap-3 rounded-2xl border border-border-strong bg-surface/95 px-4 py-3 shadow-tooltip backdrop-blur-sm">
         <Link
           to="/student/request"
-          className="inline-flex min-h-[44px] items-center rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle"
         >
           Switch form
         </Link>

@@ -1,43 +1,196 @@
-/* AAU Clearance Management System design tokens (07_DESIGN_TOKENS_AND_COMPONENTS.md) */
+/* AAU Clearance Management System — Central Design Tokens
+ * Single source of truth for Light & Dark modes (WCAG AA >= 4.5:1 text, >= 3:1 UI icons)
+ * Brand palette unified with SignInPage.jsx (cobalt #0248D2, navy #12397A/#0D2554, sky #60A5FA)
+ */
 :root {
-  --color-navy: #12397A;
-  --color-navy-dark: #0C2654;
-  --color-primary: #1D5FB4;
-  --color-primary-hover: #174C92;
+  color-scheme: light;
 
+  /* Brand & institutional blues */
+  --color-navy: #12397A;
+  --color-navy-dark: #0D2554;
+  --color-brand-cobalt: #0248D2;
+  --color-brand-cobalt-hover: #10479A;
+  --color-brand-cobalt-soft: #EAF1FF;
+  --color-brand-text: #0248D2;
+  --color-primary: #0248D2;
+  --color-primary-hover: #10479A;
+  --color-accent-sky: #60A5FA;
+  --color-accent-ice: #6DB1FF;
+
+  /* Brand stripe */
   --color-stripe-red: #B91C1C;
   --color-stripe-gold: #D97706;
   --color-stripe-blue: #12397A;
 
+  /* Status pairs with semantic borders (WCAG AA compliant) */
   --color-success: #15803D;
   --color-success-bg: #DCFCE7;
   --color-success-text: #166534;
+  --color-success-border: #86EFAC;
 
   --color-warning: #B45309;
   --color-warning-bg: #FEF3C7;
   --color-warning-text: #92400E;
+  --color-warning-border: #FCD34D;
 
   --color-danger: #B91C1C;
   --color-danger-bg: #FEE2E2;
   --color-danger-text: #991B1B;
+  --color-danger-border: #FCA5A5;
 
   --color-neutral: #475569;
   --color-neutral-bg: #F1F5F9;
   --color-neutral-text: #334155;
+  --color-neutral-border: #CBD5E1;
 
   --color-info: #1D4ED8;
   --color-info-bg: #DBEAFE;
   --color-info-text: #1E40AF;
+  --color-info-border: #93C5FD;
 
+  /* Surfaces, borders & ink (page < card < raised) */
   --color-bg: #F8FAFC;
   --color-surface: #FFFFFF;
+  --color-surface-subtle: #F1F6FE;
+  --color-surface-hover: #E6F0FE;
   --color-border: #E2E8F0;
+  --color-border-strong: #CBD5E1;
   --color-text: #0F172A;
   --color-text-muted: #475569;
+  --color-text-subtle: #52647A;
+  --color-placeholder: #64748B;
+  --color-calendar-muted: #64748B;
+  --color-disabled-bg: #F1F5F9;
+  --color-disabled-text: #52647A;
 
+  /* Soft-tinted KPI icon circles */
+  --color-kpi-cobalt-bg: #EAF1FF;
+  --color-kpi-cobalt-fg: #0248D2;
+  --color-kpi-sky-bg: #E0F2FE;
+  --color-kpi-sky-fg: #0369A1;
+  --color-kpi-emerald-bg: #DCFCE7;
+  --color-kpi-emerald-fg: #15803D;
+  --color-kpi-indigo-bg: #EEF2FF;
+  --color-kpi-indigo-fg: #4338CA;
+  --color-kpi-amber-bg: #FEF3C7;
+  --color-kpi-amber-fg: #B45309;
+  --color-kpi-danger-bg: #FEE2E2;
+  --color-kpi-danger-fg: #B91C1C;
+
+  /* Cohesive data-visualisation series */
+  --chart-1: #0248D2;
+  --chart-2: #0EA5E9;
+  --chart-3: #0D9488;
+  --chart-4: #4F46E5;
+  --chart-5: #0D2554;
+  --chart-grid: #E2E8F0;
+  --chart-axis: #475569;
+  --chart-tooltip-bg: #FFFFFF;
+  --chart-tooltip-border: #CBD5E1;
+  --chart-area-start: rgba(2, 72, 210, 0.24);
+  --chart-area-end: rgba(2, 72, 210, 0.01);
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgba(13, 37, 84, 0.04), 0 8px 24px -14px rgba(13, 37, 84, 0.12);
+  --shadow-card-hover: 0 14px 30px -14px rgba(2, 72, 210, 0.22), 0 4px 10px -4px rgba(13, 37, 84, 0.08);
+  --shadow-tooltip: 0 12px 28px -8px rgba(13, 37, 84, 0.2);
+
+  /* Typography & layout geometry (8px spacing rhythm) */
   --font-sans: 'Inter', 'Noto Sans Ethiopic', system-ui, -apple-system, sans-serif;
   --sidebar-width: 256px;
-  --sidebar-collapsed: 64px;
+  --sidebar-collapsed: 68px;
   --header-height-desktop: 64px;
   --header-height-mobile: 56px;
+}
+
+/* Dark theme — layered slate-navy surfaces (page < card < raised), never pure black
+ * Every text/subtle/muted/calendar/disabled/status pair meets WCAG AA >= 4.5:1
+ */
+:root[data-theme='dark'],
+.dark {
+  color-scheme: dark;
+
+  --color-navy: #0D2247;
+  --color-navy-dark: #07142B;
+  --color-brand-cobalt: #2563EB;
+  --color-brand-cobalt-hover: #1D4ED8;
+  --color-brand-cobalt-soft: rgba(59, 130, 246, 0.22);
+  --color-brand-text: #7CB3FF;
+  --color-primary: #2563EB;
+  --color-primary-hover: #1D4ED8;
+  --color-accent-sky: #60A5FA;
+  --color-accent-ice: #93C5FD;
+
+  /* Layered dark surfaces: canvas (#07142B) < card (#0D2042) < raised (#142D59) */
+  --color-bg: #07142B;
+  --color-surface: #0D2042;
+  --color-surface-subtle: #142D59;
+  --color-surface-hover: #1B3B73;
+  --color-border: #26477F;
+  --color-border-strong: #3B63A6;
+
+  /* High-contrast light inks (>= 4.5:1 on both card and raised surfaces) */
+  --color-text: #F8FAFC;
+  --color-text-muted: #CBD5E1;
+  --color-text-subtle: #A3BFE6;
+  --color-placeholder: #98B6E0;
+  --color-calendar-muted: #8FAEE0;
+  --color-disabled-bg: #142D59;
+  --color-disabled-text: #9CB8E2;
+
+  /* High-contrast dark-mode status badges */
+  --color-success: #22C55E;
+  --color-success-bg: rgba(22, 163, 74, 0.24);
+  --color-success-text: #86EFAC;
+  --color-success-border: rgba(74, 222, 128, 0.45);
+
+  --color-warning: #F59E0B;
+  --color-warning-bg: rgba(217, 119, 6, 0.26);
+  --color-warning-text: #FDE68A;
+  --color-warning-border: rgba(251, 191, 36, 0.48);
+
+  --color-danger: #EF4444;
+  --color-danger-bg: rgba(220, 38, 38, 0.26);
+  --color-danger-text: #FECACA;
+  --color-danger-border: rgba(248, 113, 113, 0.48);
+
+  --color-neutral: #94A3B8;
+  --color-neutral-bg: rgba(148, 163, 184, 0.2);
+  --color-neutral-text: #E2E8F0;
+  --color-neutral-border: rgba(148, 163, 184, 0.4);
+
+  --color-info: #60A5FA;
+  --color-info-bg: rgba(37, 99, 235, 0.28);
+  --color-info-text: #DBEAFE;
+  --color-info-border: rgba(96, 165, 250, 0.48);
+
+  --color-kpi-cobalt-bg: rgba(59, 130, 246, 0.22);
+  --color-kpi-cobalt-fg: #93C5FD;
+  --color-kpi-sky-bg: rgba(56, 189, 248, 0.22);
+  --color-kpi-sky-fg: #7DD3FC;
+  --color-kpi-emerald-bg: rgba(52, 211, 153, 0.22);
+  --color-kpi-emerald-fg: #6EE7B7;
+  --color-kpi-indigo-bg: rgba(129, 140, 248, 0.24);
+  --color-kpi-indigo-fg: #C7D2FE;
+  --color-kpi-amber-bg: rgba(251, 191, 36, 0.22);
+  --color-kpi-amber-fg: #FDE68A;
+  --color-kpi-danger-bg: rgba(248, 113, 113, 0.22);
+  --color-kpi-danger-fg: #FECACA;
+
+  /* Bright distinguishable chart series + visible gridlines & axis ink */
+  --chart-1: #3B82F6;
+  --chart-2: #38BDF8;
+  --chart-3: #2DD4BF;
+  --chart-4: #A78BFA;
+  --chart-5: #93C5FD;
+  --chart-grid: #294D8A;
+  --chart-axis: #B8D0F2;
+  --chart-tooltip-bg: #142D59;
+  --chart-tooltip-border: #3B63A6;
+  --chart-area-start: rgba(59, 130, 246, 0.36);
+  --chart-area-end: rgba(59, 130, 246, 0.03);
+
+  --shadow-card: 0 2px 6px rgba(2, 8, 24, 0.45), 0 12px 28px -14px rgba(2, 8, 24, 0.65);
+  --shadow-card-hover: 0 16px 34px -14px rgba(59, 130, 246, 0.3), 0 4px 12px -4px rgba(2, 8, 24, 0.55);
+  --shadow-tooltip: 0 14px 32px -8px rgba(2, 8, 24, 0.78);
 }

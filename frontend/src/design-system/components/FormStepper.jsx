@@ -1,7 +1,7 @@
 export function FormStepper({ steps = [], currentStep = 1 }) {
   return (
     <nav aria-label="Form progress" className="w-full">
-      <ol className="grid grid-cols-4 gap-2">
+      <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {steps.map((label, idx) => {
           const stepNo = idx + 1;
           const isComplete = stepNo < currentStep;
@@ -10,20 +10,24 @@ export function FormStepper({ steps = [], currentStep = 1 }) {
             <li
               key={label}
               aria-current={isCurrent ? 'step' : undefined}
-              className="space-y-1"
+              className="space-y-1.5"
             >
               <div
-                className={`h-1.5 rounded-full ${
+                className={`h-1.5 rounded-full transition-colors ${
                   isComplete
                     ? 'bg-status-success'
                     : isCurrent
-                      ? 'bg-primary'
-                      : 'bg-slate-200'
+                      ? 'bg-brand'
+                      : 'bg-border-strong'
                 }`}
               />
               <span
                 className={`block truncate text-xs ${
-                  isCurrent ? 'font-semibold text-primary' : 'text-slate-600'
+                  isCurrent
+                    ? 'font-semibold text-brand-text'
+                    : isComplete
+                      ? 'font-medium text-ink'
+                      : 'text-ink-subtle'
                 }`}
               >
                 {stepNo}. {label}

@@ -17,6 +17,7 @@ import {
   retryKnowledgeIndexing,
   retireKnowledgeVersion,
   getAiUsageSummary,
+  getKnowledgeStoreStatus,
 } from './adminService.js';
 
 export function buildAiAdminRouter({ sessionMiddleware = requireSession } = {}) {
@@ -26,6 +27,14 @@ export function buildAiAdminRouter({ sessionMiddleware = requireSession } = {}) 
     storage: multer.memoryStorage(),
     limits: { fileSize: 20 * 1024 * 1024 },
   }).single('file');
+
+  router.get('/knowledge-store', ...sysAdmin, async (_req, res, next) => {
+    try {
+      res.status(200).json(await getKnowledgeStoreStatus());
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.get('/knowledge-documents', ...sysAdmin, async (_req, res, next) => {
     try {

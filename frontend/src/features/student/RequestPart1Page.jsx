@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getMyRequest, saveDraft } from '../../api/endpoints/requests.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Button,
   Card,
-  FormStepper,
-  Skeleton,
   ErrorState,
+  FormStepper,
+  InfoBanner,
+  PageHeader,
+  Skeleton,
 } from '../../design-system/components/index.js';
 import { DynamicForm } from './components/DynamicForm.jsx';
 
@@ -32,7 +32,7 @@ export function RequestPart1Page() {
     if (req?.fieldData) setValues(req.fieldData);
   }, [req]);
 
-  if (isLoading) return <Skeleton className="h-72" />;
+  if (isLoading) return <Skeleton className="h-72 rounded-2xl" />;
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   const part1Fields = (req.fields || []).filter((f) => f.section === 'PART_I');
@@ -71,12 +71,20 @@ export function RequestPart1Page() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <FormStepper steps={WIZARD_STEPS} currentStep={2} />
-      <PageTitle title={`${req.formName} · Part I`} subtitle={req.formNoLabel} />
-      {banner && <Banner tone={banner.tone}>{banner.text}</Banner>}
+      <PageHeader
+        title={`${req.formName} · Part I`}
+        breadcrumbs={[
+          { label: 'Home', to: '/student' },
+          { label: 'Start Request', to: '/student/request' },
+          { label: 'Part I' },
+        ]}
+        subtitle={`${req.formNoLabel} · Complete required student details once.`}
+      />
+      {banner && <InfoBanner tone={banner.tone}>{banner.text}</InfoBanner>}
 
-      <Card title="Part I · Student Information">
+      <Card title="Part I · Student Information" subtitle="Locked fields come directly from your university record.">
         <DynamicForm
           fields={part1Fields}
           values={values}
@@ -85,7 +93,7 @@ export function RequestPart1Page() {
         />
       </Card>
 
-      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface py-3">
+      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-strong bg-surface/95 px-4 py-3 shadow-tooltip backdrop-blur-sm">
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => navigate(`/student/request/${req.typeCode}`)}>
             Back

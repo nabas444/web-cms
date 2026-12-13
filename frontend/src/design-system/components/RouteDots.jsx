@@ -3,8 +3,8 @@ const STATE_DOT = {
   APPROVED: 'bg-status-success',
   PENDING: 'bg-status-warning',
   RETURNED: 'bg-status-danger',
-  NOT_STARTED: 'bg-slate-300',
-  NOT_APPLICABLE: 'bg-slate-200 border border-dashed border-slate-400',
+  NOT_STARTED: 'bg-border-strong',
+  NOT_APPLICABLE: 'bg-surface-subtle border border-dashed border-ink-subtle',
 };
 
 const STATE_LABEL = {
@@ -25,7 +25,7 @@ export function RouteDots({ steps = [], showLabels = false }) {
           <li
             key={step.sequenceNo ?? step.officeTitle}
             title={title}
-            className="inline-flex items-center gap-1.5 text-xs text-slate-700"
+            className="inline-flex items-center gap-1.5 text-xs text-ink-muted"
           >
             <span
               aria-hidden="true"

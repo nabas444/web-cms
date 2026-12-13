@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getMyPayments, getMyRequest } from '../../api/endpoints/requests.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
   Button,
   Card,
-  FormStepper,
-  Skeleton,
   ErrorState,
+  FormStepper,
+  PageHeader,
+  Skeleton,
 } from '../../design-system/components/index.js';
 import { RouteCard } from './components/RouteCard.jsx';
 import { DocumentUploader } from './components/DocumentUploader.jsx';
@@ -30,15 +30,23 @@ export function RequestPart2Page() {
     enabled: req?.typeCode === 'LOST_ID',
   });
 
-  if (isLoading) return <Skeleton className="h-72" />;
+  if (isLoading) return <Skeleton className="h-72 rounded-2xl" />;
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   const policePayment = (payments || []).find((p) => p.paymentCode === 'WOREDA_POLICE');
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <FormStepper steps={WIZARD_STEPS} currentStep={3} />
-      <PageTitle title={`${req.formName} · Part II`} subtitle="Offices & supporting documents" />
+      <PageHeader
+        title={`${req.formName} · Part II`}
+        breadcrumbs={[
+          { label: 'Home', to: '/student' },
+          { label: 'Start Request', to: '/student/request' },
+          { label: 'Part II' },
+        ]}
+        subtitle="Check your office route and attach required receipts or documents."
+      />
 
       <RouteCard route={req.route} title="Offices on your clearance route" />
 
@@ -52,7 +60,7 @@ export function RequestPart2Page() {
         </Card>
       )}
 
-      <Card title="Supporting documents">
+      <Card title="Supporting documents" subtitle="Attach optional proof documents (JPG, PNG, or PDF).">
         <DocumentUploader
           requestId={requestId}
           documents={req.documents}
@@ -60,7 +68,7 @@ export function RequestPart2Page() {
         />
       </Card>
 
-      <div className="sticky bottom-0 flex items-center justify-between gap-2 border-t border-border bg-surface py-3">
+      <div className="sticky bottom-3 z-20 flex items-center justify-between gap-2 rounded-2xl border border-border-strong bg-surface/95 px-4 py-3 shadow-tooltip backdrop-blur-sm">
         <Button
           variant="secondary"
           onClick={() => navigate(`/student/requests/${requestId}/edit/part-1`)}
@@ -68,7 +76,7 @@ export function RequestPart2Page() {
           Back: Part I
         </Button>
         <Button onClick={() => navigate(`/student/requests/${requestId}/edit/review`)}>
-          Next: Review & Submit
+          Next: Review &amp; Submit
         </Button>
       </div>
     </div>

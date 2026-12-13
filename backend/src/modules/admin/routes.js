@@ -4,6 +4,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requireRole } from '../../middleware/requireRole.js';
 import { validateBody } from '../../middleware/validate.js';
+import { createRateLimiter } from '../../middleware/rateLimit.js';
 import {
   createValidatedImportBatch,
   commitImportBatch,
@@ -15,6 +16,13 @@ import {
   createProgramSchema,
   setDisplayTitleSchema,
   updatePlatformSettingsSchema,
+  createAdminUserSchema,
+  updateAdminUserSchema,
+  changeUserRoleSchema,
+  changeUserStatusSchema,
+  resetUserAccessSchema,
+  bulkUserActionSchema,
+  commitUserImportSchema,
 } from './schemas.js';
 import {
   getAdminDashboard,
@@ -24,7 +32,6 @@ import {
   createCollegeAdministrator,
   createDepartment,
   createProgram,
-  listStaffUsers,
   deactivateUser,
   getRolePermissionMatrix,
   listDisplayTitles,
@@ -38,13 +45,35 @@ import {
   listGlobalAudit,
   listImports,
 } from './service.js';
+import {
+  listAllUsers,
+  exportUsersCsv,
+  getUserLookups,
+  getUserDetail,
+  createUser,
+  updateUser,
+  changeUserRole,
+  changeUserStatus,
+  resendUserInvite,
+  resetUserAccess,
+  bulkUserAction,
+} from './usersService.js';
+import {
+  MAX_IMPORT_FILE_BYTES,
+  assertValidImportUpload,
+  inspectUserImportFile,
+  validateUserImportBatch,
+  commitUserImportBatch,
+  getImportBatchDetail,
+} from './userImportService.js';
 
 export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
   const router = Router();
   const guard = [sessionMiddleware, requireRole(ROLE_CODE.SYSTEM_ADMIN)];
+  const inviteLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
   const uploadCsv = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 5 * 1024 * 1024 },
+    limits: { fileSize: MAX_IMPORT_FILE_BYTES },
   }).single('file');
 
   const wrap = (fn) => async (req, res, next) => {
@@ -94,11 +123,105 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
     }))
   );
 
-  router.get('/users', ...guard, wrap((req) => listStaffUsers(req.query)));
+  // ---- User Management (System Admin, FR-017 account-only) ----
+  router.get('/users', ...guard, wrap((req) => listAllUsers(req.query)));
+  router.get('/users/lookups', ...guard, wrap(() => getUserLookups()));
+  router.get('/users/export', ...guard, async (req, res, next) => {
+    try {
+      const csv = await exportUsersCsv(req.auth, req.query);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="aau-users-export.csv"');
+      res.status(200).send(`\uFEFF${csv}`);
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.post(
+    '/users',
+    ...guard,
+    validateBody(createAdminUserSchema),
+    wrap(async (req) => ({ __status: 201, __data: await createUser(req.auth, req.body) }))
+  );
+  router.post(
+    '/users/bulk',
+    ...guard,
+    validateBody(bulkUserActionSchema),
+    wrap((req) => bulkUserAction(req.auth, req.body))
+  );
+  router.post('/users/import/inspect', ...guard, uploadCsv, async (req, res, next) => {
+    try {
+      assertValidImportUpload(req.file);
+      const out = await inspectUserImportFile({
+        fileName: req.file.originalname,
+        buffer: req.file.buffer,
+      });
+      res.status(200).json(out);
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.post('/users/import/validate', ...guard, uploadCsv, async (req, res, next) => {
+    try {
+      assertValidImportUpload(req.file);
+      let mapping = null;
+      if (req.body?.mapping) {
+        mapping = typeof req.body.mapping === 'string' ? JSON.parse(req.body.mapping) : req.body.mapping;
+      }
+      const lookups = await getUserLookups();
+      const out = await validateUserImportBatch({
+        fileName: req.file.originalname,
+        buffer: req.file.buffer,
+        mapping,
+        defaultRole: req.body?.defaultRole || null,
+        actorId: req.auth.userId,
+        lookups,
+      });
+      res.status(201).json(out);
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.post(
+    '/users/import/:batchId/commit',
+    ...guard,
+    validateBody(commitUserImportSchema),
+    wrap((req) => commitUserImportBatch(Number(req.params.batchId), req.body, req.auth))
+  );
+  router.get('/users/:userId', ...guard, wrap((req) => getUserDetail(Number(req.params.userId))));
+  router.patch(
+    '/users/:userId',
+    ...guard,
+    validateBody(updateAdminUserSchema),
+    wrap((req) => updateUser(req.auth, Number(req.params.userId), req.body))
+  );
+  router.put(
+    '/users/:userId/role',
+    ...guard,
+    validateBody(changeUserRoleSchema),
+    wrap((req) => changeUserRole(req.auth, Number(req.params.userId), req.body))
+  );
+  router.post(
+    '/users/:userId/status',
+    ...guard,
+    validateBody(changeUserStatusSchema),
+    wrap((req) => changeUserStatus(req.auth, Number(req.params.userId), req.body))
+  );
   router.post(
     '/users/:userId/deactivate',
     ...guard,
     wrap((req) => deactivateUser(req.auth, Number(req.params.userId)))
+  );
+  router.post(
+    '/users/:userId/resend-invite',
+    ...guard,
+    inviteLimiter,
+    wrap((req) => resendUserInvite(req.auth, Number(req.params.userId)))
+  );
+  router.post(
+    '/users/:userId/reset-access',
+    ...guard,
+    validateBody(resetUserAccessSchema),
+    wrap((req) => resetUserAccess(req.auth, Number(req.params.userId), req.body))
   );
 
   router.get('/roles', ...guard, wrap(() => getRolePermissionMatrix()));
@@ -129,6 +252,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
   );
 
   router.get('/imports', ...guard, wrap(() => listImports()));
+  router.get('/imports/:batchId', ...guard, wrap((req) => getImportBatchDetail(Number(req.params.batchId))));
   router.post('/imports', ...guard, uploadCsv, async (req, res, next) => {
     try {
       const dataset = String(req.body?.dataset || 'STUDENTS').toUpperCase();

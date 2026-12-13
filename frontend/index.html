@@ -11,8 +11,25 @@
       rel="stylesheet"
     />
     <title>AAU Clearance Management System</title>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script>
+      (function () {
+        try {
+          var t = window.localStorage.getItem('aau-cms-theme');
+          if (t === 'dark' || t === 'light') {
+            document.documentElement.dataset.theme = t;
+            document.documentElement.classList.toggle('dark', t === 'dark');
+          } else {
+            document.documentElement.dataset.theme = 'light';
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased">
+  <body class="bg-canvas text-ink antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

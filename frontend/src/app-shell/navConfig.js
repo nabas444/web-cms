@@ -65,8 +65,9 @@ export function getNavGroupsForUser(user) {
         id: 'ca-offices',
         labelKey: 'nav.groupOfficesPeople',
         items: [
+          { to: '/college/people', labelKey: 'nav.collegePeople', icon: 'Users' },
           { to: '/college/offices', labelKey: 'nav.offices', icon: 'Building2' },
-          { to: '/college/staff', labelKey: 'nav.staffAssignments', icon: 'Users' },
+          { to: '/college/staff', labelKey: 'nav.staffAssignments', icon: 'User' },
         ],
       },
       {

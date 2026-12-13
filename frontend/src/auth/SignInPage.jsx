@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthContext.jsx';
 import { DevLoginPicker } from './DevLoginPicker.jsx';
+import { useGoogleIdentity } from './useGoogleIdentity.js';
 import { Dialog } from '../design-system/components/Dialog.jsx';
 import { listDevUsers, signInWithGoogle } from '../api/endpoints/auth.js';
 
@@ -129,6 +130,7 @@ export function SignInPage() {
   const [langOpen, setLangOpen] = useState(false);
   const [activeNav, setActiveNav] = useState('clearances');
   const langMenuRef = useRef(null);
+  const googleBtnRef = useRef(null);
   const activeLang = (i18n.language || 'en').slice(0, 2);
   const activeLangObj = LANGUAGES.find((l) => l.code === activeLang) || LANGUAGES[0];
 
@@ -197,6 +199,13 @@ export function SignInPage() {
       setBusy(false);
     }
   }
+
+  const { clientIdConfigured, gisStatus, gisError } = useGoogleIdentity({
+    active: signInOpen,
+    containerRef: googleBtnRef,
+    onCredential: handleGoogleCredential,
+    onError: (msg) => setError(msg),
+  });
 
   function handlePrimarySignInClick() {
     if (window.__AAU_GOOGLE_ID_TOKEN__) {
@@ -917,40 +926,58 @@ export function SignInPage() {
             inactivity.
           </p>
 
-          {error && (
+          {(error || gisError) && (
             <div
               role="alert"
               className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-status-danger"
             >
-              {error}
+              {error || gisError}
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => handleGoogleCredential(window.__AAU_GOOGLE_ID_TOKEN__ || '')}
-            className="group flex min-h-[52px] w-full items-center justify-between gap-3 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm text-[#0D2554] shadow-sm transition-all hover:border-blue-300 hover:bg-slate-50/70 disabled:opacity-60"
-          >
-            <span className="flex items-center gap-3.5">
-              <GoogleMark className="h-5 w-5" />
-              <span aria-hidden="true" className="h-5 w-px bg-slate-200" />
-              <span>
-                {busy ? (
-                  <span className="font-semibold">Signing in…</span>
-                ) : (
-                  <>
-                    <span className="font-medium">Sign in with </span>
-                    <span className="font-bold">AAU Gmail</span>
-                  </>
-                )}
+          {clientIdConfigured ? (
+            <div className="space-y-2">
+              <div
+                ref={googleBtnRef}
+                aria-label="Sign in with Google"
+                className="flex min-h-[44px] w-full items-center justify-center"
+              />
+              {gisStatus === 'loading' && (
+                <p className="text-center text-xs text-slate-500">Loading Google Sign-In…</p>
+              )}
+              {busy && (
+                <p className="text-center text-xs font-medium text-[#1848B8]">
+                  Verifying your @aau.edu.et account…
+                </p>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleGoogleCredential(window.__AAU_GOOGLE_ID_TOKEN__ || '')}
+              className="group flex min-h-[52px] w-full items-center justify-between gap-3 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm text-[#0D2554] shadow-sm transition-all hover:border-blue-300 hover:bg-slate-50/70 disabled:opacity-60"
+            >
+              <span className="flex items-center gap-3.5">
+                <GoogleMark className="h-5 w-5" />
+                <span aria-hidden="true" className="h-5 w-px bg-slate-200" />
+                <span>
+                  {busy ? (
+                    <span className="font-semibold">Signing in…</span>
+                  ) : (
+                    <>
+                      <span className="font-medium">Sign in with </span>
+                      <span className="font-bold">AAU Gmail</span>
+                    </>
+                  )}
+                </span>
               </span>
-            </span>
-            <ArrowRight
-              aria-hidden="true"
-              className="h-4 w-4 shrink-0 text-[#1848B8] transition-transform duration-200 group-hover:translate-x-0.5"
-            />
-          </button>
+              <ArrowRight
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-[#1848B8] transition-transform duration-200 group-hover:translate-x-0.5"
+              />
+            </button>
+          )}
 
           <div className="flex items-center gap-3 pt-1">
             <span aria-hidden="true" className="h-px flex-1 bg-slate-200" />

@@ -8,16 +8,17 @@ import {
   reassignTask,
   remindOffice,
 } from '../../api/endpoints/college.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Button,
   Card,
   Dialog,
+  EmptyState,
   ErrorState,
+  InfoBanner,
+  PageHeader,
   Select,
   Skeleton,
-  StatusPill,
+  StatusBadge,
   Textarea,
   Timeline,
 } from '../../design-system/components/index.js';
@@ -45,7 +46,15 @@ export function CollegeRequestDetailPage() {
     enabled: Boolean(reassignTarget),
   });
 
-  if (isLoading) return <Skeleton className="h-80" />;
+  if (isLoading) {
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-14 w-72" />
+        <Skeleton className="h-56 w-full" />
+        <Skeleton className="h-44 w-full" />
+      </div>
+    );
+  }
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   const eligibleOfficers = (staff || []).filter(
@@ -84,47 +93,61 @@ export function CollegeRequestDetailPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className="space-y-6">
+      <PageHeader
         title={req.referenceNo}
+        breadcrumbs={[
+          { label: 'Home', to: '/college' },
+          { label: 'College Requests', to: '/college/requests' },
+          { label: 'Request detail' },
+        ]}
         subtitle={`${req.studentName} (${req.studentNumber}) · ${req.formName}`}
+        statusPills={
+          <StatusBadge tone={statusTone(req.status)} label={t(`status.${req.status}`, req.status)} />
+        }
         actions={
-          <>
-            <StatusPill tone={statusTone(req.status)} label={t(`status.${req.status}`, req.status)} />
-            <Link
-              to="/college/requests"
-              className="inline-flex min-h-[44px] items-center rounded-md border border-border px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Back to requests
-            </Link>
-          </>
+          <Link
+            to="/college/requests"
+            className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
+          >
+            Back to requests
+          </Link>
         }
       />
 
-      <Banner tone="info">
-        Supervisor view (DC-14, BR-007): Approve and Return controls are unavailable to College
-        Administrators. Use Remind or Reassign to unblock delays. Cross-college tasks (Kennedy
-        Library) support Remind only (FR-047).
-      </Banner>
+      <InfoBanner
+        tone="info"
+        title="Supervisor view (DC-14, BR-007)"
+        details="Approve and Return controls are unavailable to College Administrators. Use Remind or Reassign to unblock delays. Cross-college tasks (Kennedy Library) support Remind only (FR-047)."
+      >
+        Remind or reassign stalled tasks — Approve and Return are unavailable.
+      </InfoBanner>
 
-      {feedback && <Banner tone="success">{feedback}</Banner>}
+      {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}
 
-      <Card title="Workflow stages & supervisor actions">
+      <Card
+        title="Workflow stages & supervisor actions"
+        subtitle="Sequential stages with supervisor follow-up controls."
+      >
         <ol className="divide-y divide-border text-sm">
           {req.tasks.map((task) => (
-            <li key={task.taskId} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div>
-                <p className="font-medium text-slate-900">
+            <li key={task.taskId} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+              <div className="min-w-0">
+                <p className="font-semibold text-ink">
                   {task.sequenceNo}. {task.officeTitle}
-                  {task.isCrossCollege && ' (Cross-college — Remind only)'}
+                  {task.isCrossCollege && (
+                    <span className="ml-1.5 text-xs font-medium text-ink-subtle">
+                      (Cross-college — Remind only)
+                    </span>
+                  )}
                 </p>
-                <p className="text-xs text-slate-600">
+                <p className="mt-0.5 text-xs text-ink-muted">
                   Assigned officer: {task.assignedOfficerName || 'Office queue (unassigned)'}
                   {task.overdueAt ? ` · Overdue since ${formatDateTime(task.overdueAt)}` : ''}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <StatusPill
+                <StatusBadge
                   tone={statusTone(task.taskStatus)}
                   label={t(`status.${task.taskStatus}`, task.taskStatus)}
                 />
@@ -144,9 +167,13 @@ export function CollegeRequestDetailPage() {
         </ol>
       </Card>
 
-      <Card title="Escalation & reminder log">
+      <Card title="Escalation & reminder log" subtitle="Audit history of supervisor interventions.">
         {req.escalations.length === 0 ? (
-          <p className="text-sm text-slate-600">No reminders or reassignments recorded yet.</p>
+          <EmptyState
+            icon="Clock"
+            title="No escalations recorded"
+            description="No reminders or reassignments have been recorded for this request yet."
+          />
         ) : (
           <Timeline
             items={req.escalations.map((e) => ({
@@ -179,6 +206,7 @@ export function CollegeRequestDetailPage() {
           label="Optional note to office"
           value={note}
           onChange={(e) => setNote(e.target.value)}
+          placeholder="Add context about student deadline or urgency…"
           rows={3}
         />
       </Dialog>
@@ -214,6 +242,7 @@ export function CollegeRequestDetailPage() {
             label="Reason / note (optional)"
             value={note}
             onChange={(e) => setNote(e.target.value)}
+            placeholder="Optional note for the substitute officer…"
             rows={2}
           />
         </div>

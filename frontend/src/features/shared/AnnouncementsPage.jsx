@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listAnnouncements, markAnnouncementRead } from '../../api/endpoints/notifications.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
+import { Icons } from '../../design-system/icons.js';
 import {
   Card,
   EmptyState,
   ErrorState,
+  PageHeader,
   Skeleton,
-  StatusPill,
+  StatusBadge,
   Tabs,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from './formatters.js';
@@ -22,6 +23,7 @@ const ANNOUNCEMENT_TABS = [
 export function AnnouncementsPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState('ALL');
+  const [expandedIds, setExpandedIds] = useState({});
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['announcements', tab],
@@ -33,11 +35,22 @@ export function AnnouncementsPage() {
     await qc.invalidateQueries({ queryKey: ['announcements'] });
   }
 
+  function toggleExpand(id) {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  const items = data || [];
+  const unreadCount = items.filter((a) => !a.isRead).length;
+
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className="space-y-6">
+      <PageHeader
         title="Announcements"
-        subtitle="University-wide and college clearance deadlines and notices."
+        breadcrumbs={[{ label: 'Announcements' }]}
+        subtitle="University and college clearance deadlines and notices."
+        statusPills={
+          unreadCount > 0 ? <StatusBadge tone="info" label={`${unreadCount} unread`} /> : null
+        }
       />
 
       <Card>
@@ -50,48 +63,102 @@ export function AnnouncementsPage() {
           />
 
           {isLoading ? (
-            <Skeleton className="h-48" />
+            <div className="space-y-3">
+              <Skeleton className="h-24 w-full rounded-2xl" />
+              <Skeleton className="h-24 w-full rounded-2xl" />
+            </div>
           ) : error ? (
             <ErrorState message={error.message} onRetry={refetch} />
-          ) : (data || []).length === 0 ? (
+          ) : items.length === 0 ? (
             <EmptyState
+              icon="Megaphone"
               title="No announcements"
-              description="There are no published announcements in this category."
+              description="There are no published notices in this category."
             />
           ) : (
             <ul className="space-y-3">
-              {data.map((a) => (
-                <li
-                  key={a.announcementId}
-                  className="rounded-lg border border-border bg-slate-50/60 p-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {a.isPinned && <StatusPill tone="info" label="Pinned" />}
-                        <StatusPill
-                          tone={a.category === 'DEADLINE' ? 'warning' : 'neutral'}
-                          label={a.scope === 'UNIVERSITY' ? 'University' : 'College'}
-                        />
-                        <h2 className="text-sm font-semibold text-slate-900">{a.title}</h2>
-                      </div>
-                      <p className="text-sm text-slate-700">{a.body}</p>
-                      <p className="text-xs text-slate-500">
-                        Published {formatDateTime(a.publishedAt)}
-                      </p>
-                    </div>
-                    {!a.isRead && (
-                      <button
-                        type="button"
-                        onClick={() => handleAcknowledge(a.announcementId)}
-                        className="text-xs font-medium text-primary hover:underline"
+              {items.map((a) => {
+                const isDeadline = a.category === 'DEADLINE';
+                const expanded = Boolean(expandedIds[a.announcementId]);
+                return (
+                  <li
+                    key={a.announcementId}
+                    className={`rounded-2xl border p-4 transition ${
+                      a.isRead
+                        ? 'border-border bg-surface-subtle'
+                        : 'border-brand/30 bg-surface shadow-card'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <span
+                        className={`relative mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                          isDeadline
+                            ? 'bg-status-warning-bg text-status-warning-text'
+                            : 'bg-brand-soft text-brand-text'
+                        }`}
                       >
-                        Mark as read
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
+                        {isDeadline ? (
+                          <Icons.Clock aria-hidden="true" className="h-5 w-5" />
+                        ) : (
+                          <Icons.Megaphone aria-hidden="true" className="h-5 w-5" />
+                        )}
+                        {!a.isRead && (
+                          <span
+                            aria-label="Unread announcement"
+                            className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-brand ring-2 ring-surface"
+                          />
+                        )}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-sm font-bold text-ink">{a.title}</h2>
+                            {a.isPinned && <StatusBadge tone="info" label="Pinned" />}
+                            <StatusBadge
+                              tone={isDeadline ? 'warning' : 'neutral'}
+                              label={a.scope === 'UNIVERSITY' ? 'University' : 'College'}
+                            />
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-subtle tabular-nums">
+                            <Icons.Calendar aria-hidden="true" className="h-3 w-3" />
+                            {formatDateTime(a.publishedAt)}
+                          </span>
+                        </div>
+
+                        <p
+                          className={`mt-1.5 text-xs leading-relaxed text-ink-muted ${
+                            expanded ? '' : 'line-clamp-2'
+                          }`}
+                        >
+                          {a.body}
+                        </p>
+
+                        <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs">
+                          {a.body && a.body.length > 140 && (
+                            <button
+                              type="button"
+                              onClick={() => toggleExpand(a.announcementId)}
+                              className="font-semibold text-brand-text hover:underline"
+                            >
+                              {expanded ? 'Show less' : 'Read more'}
+                            </button>
+                          )}
+                          {!a.isRead && (
+                            <button
+                              type="button"
+                              onClick={() => handleAcknowledge(a.announcementId)}
+                              className="font-semibold text-ink-muted hover:text-brand-text hover:underline"
+                            >
+                              Mark as read
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

@@ -98,3 +98,15 @@ export function listCollegeAudit(params = {}) {
 export function listOfficeTypesLookup() {
   return apiRequest('/lookups/office-types');
 }
+
+export function getCollegePeople(params = {}) {
+  return apiRequest(`/college/people${toQuery(params)}`);
+}
+
+export function getCollegePersonDetail(userId) {
+  return apiRequest(`/college/people/${userId}`);
+}
+
+export function getCollegePeopleExportUrl(params = {}) {
+  return `/api/v1/college/people/export${toQuery(params)}`;
+}

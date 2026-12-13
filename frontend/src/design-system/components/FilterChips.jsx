@@ -9,10 +9,10 @@ export function FilterChips({ options = [], value, onChange, ariaLabel = 'Filter
             type="button"
             aria-pressed={active}
             onClick={() => onChange(opt.value)}
-            className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+            className={`min-h-[36px] rounded-full border px-3.5 py-1 text-xs font-semibold transition-all ${
               active
-                ? 'border-primary bg-primary text-white'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'border-brand bg-brand text-white shadow-sm'
+                : 'border-border-strong bg-surface text-ink-muted hover:border-brand/40 hover:bg-surface-subtle hover:text-ink'
             }`}
           >
             {opt.label}

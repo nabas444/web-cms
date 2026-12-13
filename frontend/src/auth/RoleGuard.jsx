@@ -38,8 +38,8 @@ export function RoleGuard({ allowedRoles }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-        <p className="text-sm text-slate-600">Checking session…</p>
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
+        <p className="text-sm text-ink-muted">Checking session…</p>
       </div>
     );
   }

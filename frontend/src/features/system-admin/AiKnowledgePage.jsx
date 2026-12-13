@@ -8,17 +8,17 @@ import {
   retireKnowledgeVersion,
   retryKnowledgeIndexing,
 } from '../../api/endpoints/admin.js';
-import { PageTitle } from '../../app-shell/PageTitle.jsx';
 import {
-  Banner,
   Button,
   Card,
   DataTable,
   Dialog,
   Field,
-  KpiTile,
+  InfoBanner,
+  KpiCard,
+  PageHeader,
   Select,
-  StatusPill,
+  StatusBadge,
   Textarea,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from '../shared/formatters.js';
@@ -105,8 +105,8 @@ export function AiKnowledgePage() {
       label: 'Document',
       render: (r) => (
         <div>
-          <p className="font-medium text-slate-900">{r.title}</p>
-          <p className="text-xs text-slate-500">
+          <p className="font-semibold text-ink">{r.title}</p>
+          <p className="text-xs text-ink-subtle">
             {r.category} · v{r.latestVersionNo || 1}
             {r.approvalReference ? ` · Ref: ${r.approvalReference}` : ''}
           </p>
@@ -117,7 +117,7 @@ export function AiKnowledgePage() {
       key: 'approvalStatus',
       label: 'Approval',
       render: (r) => (
-        <StatusPill
+        <StatusBadge
           tone={r.approvalStatus === 'APPROVED' ? 'success' : 'warning'}
           label={r.approvalStatus || 'PENDING'}
         />
@@ -128,17 +128,28 @@ export function AiKnowledgePage() {
       label: 'File Search status',
       render: (r) => (
         <div>
-          <StatusPill tone={indexingTone(r.indexingStatus)} label={r.indexingStatus || 'UPLOADED'} />
-          {r.indexingError && <p className="mt-1 text-xs text-status-danger">{r.indexingError}</p>}
+          <StatusBadge tone={indexingTone(r.indexingStatus)} label={r.indexingStatus || 'UPLOADED'} />
+          {r.indexingError && (
+            <p className="mt-1 text-xs text-status-danger-text">{r.indexingError}</p>
+          )}
         </div>
       ),
     },
-    { key: 'indexedAt', label: 'Indexed at', render: (r) => formatDateTime(r.indexedAt) },
+    {
+      key: 'indexedAt',
+      label: 'Indexed at',
+      render: (r) => (
+        <span className="whitespace-nowrap text-xs text-ink-muted tabular-nums">
+          {formatDateTime(r.indexedAt)}
+        </span>
+      ),
+    },
     {
       key: 'actions',
       label: 'Actions',
+      align: 'right',
       render: (r) => (
-        <div className="flex flex-wrap gap-2">
+        <div className="inline-flex flex-wrap justify-end gap-2">
           {r.approvalStatus === 'PENDING' && (
             <Button variant="primary" size="sm" onClick={() => setApproveTarget(r)}>
               Approve & Index
@@ -176,9 +187,10 @@ export function AiKnowledgePage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <PageHeader
         title="AI Knowledge Management"
-        subtitle="Manage approved public AAU clearance documents indexed into Gemini File Search (UC-52, FR-132 to FR-135)."
+        breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'AI Knowledge Management' }]}
+        subtitle="Approved public AAU clearance documents indexed for Gemini File Search."
         actions={
           <Button variant="primary" onClick={() => setUploadOpen(true)}>
             Upload official document
@@ -186,25 +198,54 @@ export function AiKnowledgePage() {
         }
       />
 
-      <Banner tone="info" title="Public official documents only (BR-074, BR-075)">
-        Never upload student records or personal data. Only versions that are both{' '}
-        <strong>APPROVED</strong> and <strong>INDEXED</strong> are used to answer student questions.
-        Retiring a version removes it from Gemini File Search.
-      </Banner>
+      <InfoBanner
+        tone="info"
+        title="Public official documents only (BR-074, BR-075)"
+        details="Never upload student records or personal data. Only versions that are both APPROVED and INDEXED are used to answer student questions. Retiring a version removes it from Gemini File Search."
+      >
+        Only approved &amp; indexed public documents answer student questions.
+      </InfoBanner>
 
-      {msg && <Banner tone="success">{msg}</Banner>}
-      {errMsg && <Banner tone="danger">{errMsg}</Banner>}
+      {msg && <InfoBanner tone="success">{msg}</InfoBanner>}
+      {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
 
       {usage && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiTile label="Indexed versions" value={usage.indexedVersions} tone="success" />
-          <KpiTile label="Total assistant calls" value={usage.totalCalls} tone="info" />
-          <KpiTile label="Failed calls" value={usage.failedCalls} tone="danger" />
-          <KpiTile label="Total tokens (aggregate)" value={usage.totalTokens} tone="neutral" />
-        </div>
+        <section
+          aria-label="AI assistant usage aggregates"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          <KpiCard
+            label="Indexed versions"
+            value={usage.indexedVersions}
+            formatValue={(v) => String(v)}
+            accent="emerald"
+            icon="Sparkles"
+          />
+          <KpiCard
+            label="Total assistant calls"
+            value={usage.totalCalls}
+            formatValue={(v) => String(v)}
+            accent="cobalt"
+            icon="TrendingUp"
+          />
+          <KpiCard
+            label="Failed calls"
+            value={usage.failedCalls}
+            formatValue={(v) => String(v)}
+            accent={usage.failedCalls > 0 ? 'danger' : 'sky'}
+            icon="AlertCircle"
+          />
+          <KpiCard
+            label="Total tokens (aggregate)"
+            value={usage.totalTokens}
+            formatValue={(v) => String(v)}
+            accent="indigo"
+            icon="FileText"
+          />
+        </section>
       )}
 
-      <Card title="Knowledge documents">
+      <Card title="Knowledge documents" subtitle="Search, filter by File Search status, or export metadata.">
         <DataTable
           columns={columns}
           rows={docs || []}
@@ -212,6 +253,28 @@ export function AiKnowledgePage() {
           loading={isLoading}
           error={error?.message}
           onRetry={refetch}
+          searchable
+          searchPlaceholder="Search document title or category…"
+          searchAriaLabel="Search knowledge documents"
+          searchKeys={['title', 'category', 'approvalReference']}
+          statusFilterKey="indexingStatus"
+          statusOptions={[
+            { value: 'UPLOADED', label: 'Uploaded' },
+            { value: 'PROCESSING', label: 'Processing' },
+            { value: 'INDEXED', label: 'Indexed' },
+            { value: 'FAILED', label: 'Failed' },
+          ]}
+          sortable
+          defaultSortKey="title"
+          pageSize={10}
+          exportFilename="aau-ai-knowledge-documents.csv"
+          exportColumns={[
+            { key: 'title', label: 'Document' },
+            { key: 'category', label: 'Category' },
+            { key: 'approvalStatus', label: 'Approval Status' },
+            { key: 'indexingStatus', label: 'Indexing Status' },
+            { key: 'indexedAt', label: 'Indexed At' },
+          ]}
           emptyTitle="No knowledge documents yet"
           emptyDescription="Upload an official public AAU clearance policy or guide to begin."
         />
@@ -268,8 +331,8 @@ export function AiKnowledgePage() {
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
           />
-          <div>
-            <label htmlFor="kd-file" className="block text-sm font-medium text-slate-700">
+          <div className="space-y-1.5">
+            <label htmlFor="kd-file" className="block text-xs font-semibold text-ink">
               File (PDF, DOCX, TXT, or Markdown — max 20 MB)
             </label>
             <input
@@ -277,7 +340,7 @@ export function AiKnowledgePage() {
               type="file"
               accept=".pdf,.docx,.txt,.md"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="mt-1 block w-full text-sm text-slate-700"
+              className="block w-full rounded-xl border border-border-strong bg-surface p-1 text-sm text-ink file:mr-3 file:min-h-[34px] file:cursor-pointer file:rounded-lg file:border-0 file:bg-surface-subtle file:px-3 file:text-xs file:font-semibold file:text-brand-text hover:file:bg-surface-hover"
             />
           </div>
         </form>
@@ -304,7 +367,7 @@ export function AiKnowledgePage() {
         }
       >
         <form onSubmit={handleApprove} className="space-y-3">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-ink-muted">
             Confirm this document is an approved public AAU resource with zero personal data.
           </p>
           <Field
