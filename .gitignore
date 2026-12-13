@@ -23,8 +23,9 @@ coverage/
 *.tiff
 *.avif
 *.heic
-# Keep official app branding, hero photos, and synthetic demo avatar tracked
+# Keep official app branding, hero photos, PDF watermark, and synthetic demo avatar tracked
 !frontend/public/aau-logo.jpg
 !frontend/public/favicon.png
 !frontend/public/hero/*.jpg
+!backend/src/assets/*.jpg
 !backend/src/seed/assets/demo-student-avatar.png
