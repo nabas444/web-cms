@@ -281,12 +281,19 @@ export async function uploadToFileSearch(
 }
 
 export async function pollFileSearchOperation(
-  operationName,
+  operationOrName,
   { env = getEnv(), client = null, timeoutMs = DEFAULT_TIMEOUT_MS } = {}
 ) {
   const ai = createClient({ env, client });
+  const opArg =
+    typeof operationOrName === 'string'
+      ? {
+          name: operationOrName,
+          _fromAPIResponse: ({ apiResponse }) => apiResponse,
+        }
+      : operationOrName;
   const op = await withTimeout(
-    ai.operations.get({ operation: { name: operationName } }),
+    ai.operations.get({ operation: opArg }),
     timeoutMs,
     'Poll File Search indexing operation'
   );

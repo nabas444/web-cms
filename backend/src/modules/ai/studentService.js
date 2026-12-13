@@ -266,9 +266,9 @@ export async function sendStudentChatMessage(
           : 'GEMINI_UNAVAILABLE';
       await db.query(
         `INSERT INTO chat_usage_log
-           (user_id, kind, provider_calls, latency_ms, outcome, error_category, provider_status, used_file_search)
-         VALUES (?, 'CHAT', 1, ?, ?, ?, ?, 1)`,
-        [studentId, Date.now() - startedAt, usageOutcome, errorCategory, providerStatus]
+           (user_id, kind, requested_at, provider_calls, latency_ms, outcome, error_category, provider_status, used_file_search)
+         VALUES (?, 'CHAT', ?, 1, ?, ?, ?, ?, 1)`,
+        [studentId, toMysqlDatetime(new Date()), Date.now() - startedAt, usageOutcome, errorCategory, providerStatus]
       );
       throw Object.assign(
         Errors.conflict(
@@ -284,13 +284,15 @@ export async function sendStudentChatMessage(
   const latencyMs = Date.now() - startedAt;
 
   return withTransaction(async (conn) => {
+    const requestedAtSql = toMysqlDatetime(new Date());
     const [usageRes] = await conn.query(
       `INSERT INTO chat_usage_log
-         (user_id, kind, model, provider_calls, input_tokens, output_tokens, total_tokens,
+         (user_id, kind, requested_at, model, provider_calls, input_tokens, output_tokens, total_tokens,
           latency_ms, outcome, provider_status, used_file_search)
-       VALUES (?, 'CHAT', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, 'CHAT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         studentId,
+        requestedAtSql,
         modelUsed,
         usedFileSearch,
         inputTokens,
