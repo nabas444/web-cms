@@ -1,6 +1,8 @@
 import { getEnv } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
 import { verifyGoogleIdToken } from '../../services/googleVerifier.js';
 import { resolveRoleTitles } from '../../services/displayTitles.js';
+import { sendFirstTimeWelcomeEmail } from '../../services/welcomeEmailService.js';
 import {
   pickPrimaryAssignment,
   getInactivityMinutes,
@@ -20,7 +22,13 @@ export async function listDevUsers() {
   }));
 }
 
-async function issueSessionForRecord(record, { googleSubject = null } = {}) {
+async function issueSessionForRecord(
+  record,
+  {
+    googleSubject = null,
+    deps = {},
+  } = {}
+) {
   if (record.user.status === 'SUSPENDED') {
     throw Errors.forbidden(
       ERROR_CODES.ACCOUNT_SUSPENDED,
@@ -36,10 +44,15 @@ async function issueSessionForRecord(record, { googleSubject = null } = {}) {
     throw Errors.forbidden(ERROR_CODES.NO_ROLE, 'No role is assigned to this account.');
   }
 
-  await markSignIn(record.user.user_id, { googleSubject });
+  const markSignInFn = deps.markSignIn || markSignIn;
+  const getInactivityMinutesFn = deps.getInactivityMinutes || getInactivityMinutes;
+  const resolveRoleTitlesFn = deps.resolveRoleTitles || resolveRoleTitles;
+  const sendWelcomeEmailFn = deps.sendWelcomeEmail || sendFirstTimeWelcomeEmail;
+  const env = deps.env || getEnv();
 
-  const env = getEnv();
-  const inactivityMinutes = await getInactivityMinutes();
+  const signInState = await markSignInFn(record.user.user_id, { googleSubject });
+
+  const inactivityMinutes = await getInactivityMinutesFn();
   const { token, maxAgeMs, expiresAt } = signSessionToken(
     { userId: record.user.user_id, roleCode: primary.role_code },
     { env, inactivityMinutes }
@@ -47,7 +60,7 @@ async function issueSessionForRecord(record, { googleSubject = null } = {}) {
 
   let roleTitles = new Map();
   try {
-    roleTitles = await resolveRoleTitles({
+    roleTitles = await resolveRoleTitlesFn({
       collegeId: primary.college_id ?? record.student?.college_id ?? null,
       language: record.user.language || 'en',
     });
@@ -64,20 +77,49 @@ async function issueSessionForRecord(record, { googleSubject = null } = {}) {
     roleTitles,
   });
 
-  return { token, maxAgeMs, sessionUser };
+  // Trigger role-based welcome email asynchronously ONLY when this request won
+  // the atomic first-time sign-in claim. Never blocks or fails authentication.
+  let welcomeEmailPromise = null;
+  if (signInState?.welcomeClaimed) {
+    welcomeEmailPromise = Promise.resolve()
+      .then(() =>
+        sendWelcomeEmailFn(
+          {
+            user: record.user,
+            primaryAssignment: primary,
+            student: record.student,
+            roleTitles,
+          },
+          { env }
+        )
+      )
+      .catch((err) => {
+        logger.warn('Unexpected error dispatching first-time welcome email', {
+          userId: Number(record.user.user_id),
+          roleCode: primary.role_code,
+          code: err?.code || null,
+        });
+        return { sent: false, errorCode: err?.code || 'UNEXPECTED_ERROR' };
+      });
+  }
+
+  return { token, maxAgeMs, sessionUser, welcomeEmailPromise };
 }
 
-export async function performDevLogin(email) {
-  const record = await findUserSessionByEmail(email);
+export async function performDevLogin(email, { deps = {} } = {}) {
+  const findByEmail = deps.findUserSessionByEmail || findUserSessionByEmail;
+  const record = await findByEmail(email);
   if (!record) {
     throw Errors.notFound('Seeded user not found.');
   }
-  return issueSessionForRecord(record);
+  return issueSessionForRecord(record, { deps });
 }
 
-export async function performGoogleSignIn(idToken, { verifyFn = null } = {}) {
-  const verified = await verifyGoogleIdToken(idToken, { verifyFn });
-  const record = await findUserSessionByEmail(verified.email);
+export async function performGoogleSignIn(idToken, { verifyFn = null, deps = {} } = {}) {
+  const env = deps.env || getEnv();
+  const verified = await verifyGoogleIdToken(idToken, { env, verifyFn });
+  const findByEmail = deps.findUserSessionByEmail || findUserSessionByEmail;
+  const record = await findByEmail(verified.email);
   if (!record) {
     throw Errors.forbidden(ERROR_CODES.NO_ROLE, 'No role is assigned to this account.');
   }
@@ -90,7 +132,7 @@ export async function performGoogleSignIn(idToken, { verifyFn = null } = {}) {
     );
   }
 
-  return issueSessionForRecord(record, { googleSubject: verified.googleSubject });
+  return issueSessionForRecord(record, { googleSubject: verified.googleSubject, deps });
 }
 
 export async function getCurrentSessionUser(auth) {

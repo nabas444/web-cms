@@ -1,9 +1,11 @@
 import { getPool } from './pool.js';
 
 /**
- * Idempotent additive schema migrations for user management ENUM extensions:
+ * Idempotent additive schema migrations:
  * - Adds 'SUSPENDED' to user_account.status
  * - Adds 'USERS' to import_batch.dataset
+ * - Adds welcome_email_sent_at to user_account and backfills existing accounts so
+ *   pre-existing users never receive retroactive welcome emails.
  * Safe to run repeatedly on both existing and fresh databases.
  */
 export async function runIdempotentMigrations(db = getPool()) {
@@ -32,6 +34,26 @@ export async function runIdempotentMigrations(db = getPool()) {
   if (importDatasetCol && !String(importDatasetCol.colType || '').includes("'USERS'")) {
     await db.query(
       "ALTER TABLE import_batch MODIFY COLUMN dataset ENUM('COLLEGES','PROGRAMS','DEPARTMENTS','STUDENTS','USERS') NOT NULL"
+    );
+  }
+
+  const [[welcomeCol]] = await db.query(
+    `SELECT COLUMN_NAME AS colName
+       FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'user_account'
+        AND COLUMN_NAME = 'welcome_email_sent_at'
+      LIMIT 1`
+  );
+  if (!welcomeCol) {
+    await db.query(
+      'ALTER TABLE user_account ADD COLUMN welcome_email_sent_at DATETIME(3) NULL AFTER last_sign_in_at'
+    );
+    // Backfill all pre-existing accounts once so they never receive retroactive welcome emails.
+    await db.query(
+      `UPDATE user_account
+          SET welcome_email_sent_at = COALESCE(last_sign_in_at, created_at)
+        WHERE welcome_email_sent_at IS NULL`
     );
   }
 }

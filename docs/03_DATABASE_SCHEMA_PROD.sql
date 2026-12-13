@@ -153,8 +153,9 @@ CREATE TABLE user_account (
   notify_email      TINYINT(1) NOT NULL DEFAULT 1,
   digest_mode       ENUM('NONE','DAILY') NOT NULL DEFAULT 'NONE',
   digest_time       TIME NULL,
-  last_sign_in_at   DATETIME(3) NULL,
-  deactivated_at    DATETIME(3) NULL,
+  last_sign_in_at       DATETIME(3) NULL,
+  welcome_email_sent_at DATETIME(3) NULL,               -- set atomically on first successful sign-in
+  deactivated_at        DATETIME(3) NULL,
   deactivated_reason VARCHAR(500) NULL,
   created_at        DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (user_id),

@@ -13,8 +13,8 @@ export async function seedPeople(conn, dates, org, ref) {
   // 1. Students
   for (const s of DEMO_PEOPLE.students) {
     await conn.query(
-      `INSERT INTO user_account (university_email, full_name, status, language)
-       VALUES (?, ?, 'ACTIVE', 'en')
+      `INSERT INTO user_account (university_email, full_name, status, language, welcome_email_sent_at)
+       VALUES (?, ?, 'ACTIVE', 'en', CURRENT_TIMESTAMP(3))
        ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), status = 'ACTIVE'`,
       [s.email, s.fullName]
     );
@@ -66,8 +66,8 @@ export async function seedPeople(conn, dates, org, ref) {
   // 2. Staff & Administrators
   for (const st of DEMO_PEOPLE.staff) {
     await conn.query(
-      `INSERT INTO user_account (university_email, full_name, status, language)
-       VALUES (?, ?, 'ACTIVE', 'en')
+      `INSERT INTO user_account (university_email, full_name, status, language, welcome_email_sent_at)
+       VALUES (?, ?, 'ACTIVE', 'en', CURRENT_TIMESTAMP(3))
        ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), status = 'ACTIVE'`,
       [st.email, st.fullName]
     );
