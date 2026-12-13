@@ -98,10 +98,15 @@ export function useGoogleIdentity({ active, containerRef, onCredential, onError 
           ux_mode: 'popup',
         });
 
-        const el = containerRef.current;
-        if (el) {
+        const renderGisButton = () => {
+          const el = containerRef.current;
+          if (!el || cancelled) return;
           el.innerHTML = '';
-          const width = Math.min(380, Math.max(260, el.clientWidth || 340));
+          const viewportSafeMax = Math.max(200, (window.innerWidth || 360) - 64);
+          const measured = Math.floor(el.getBoundingClientRect().width || el.clientWidth || 0);
+          const available =
+            measured > 0 ? Math.min(measured, viewportSafeMax) : Math.min(340, viewportSafeMax);
+          const width = Math.min(380, Math.max(200, available));
           gis.renderButton(el, {
             type: 'standard',
             theme: 'outline',
@@ -111,7 +116,9 @@ export function useGoogleIdentity({ active, containerRef, onCredential, onError 
             logo_alignment: 'left',
             width,
           });
-        }
+        };
+
+        renderGisButton();
         setStatus('ready');
       })
       .catch((err) => {

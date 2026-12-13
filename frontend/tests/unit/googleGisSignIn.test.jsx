@@ -83,4 +83,62 @@ describe('Google Identity Services (GIS) SignInPage integration', () => {
       expect.objectContaining({ userId: 5, homePath: '/student' })
     );
   });
+
+  it('clamps GIS button width for 360px mobile viewports and locks/restores page scroll in Sign-In dialog', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '153640968208-test.apps.googleusercontent.com');
+    const prevInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: 360,
+    });
+
+    const initSpy = vi.fn();
+    const renderSpy = vi.fn((el) => {
+      el.innerHTML = '<button type="button">Google GIS Button</button>';
+    });
+    window.google = {
+      accounts: {
+        id: {
+          initialize: initSpy,
+          renderButton: renderSpy,
+        },
+      },
+    };
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/signin']}>
+          <SignInPage />
+        </MemoryRouter>
+      );
+
+      // Open Sign-In dialog
+      const signInButtons = screen.getAllByRole('button', { name: /Sign in/i });
+      fireEvent.click(signInButtons[0]);
+
+      await waitFor(() => expect(renderSpy).toHaveBeenCalledTimes(1));
+      const [, renderOpts] = renderSpy.mock.calls[0];
+      expect(renderOpts.width).toBeGreaterThanOrEqual(200);
+      expect(renderOpts.width).toBeLessThanOrEqual(296);
+
+      // Background page scroll is locked while modal is open
+      expect(document.body.style.overflow).toBe('hidden');
+      expect(document.documentElement.style.overflow).toBe('hidden');
+
+      // Tapping/clicking the backdrop closes the modal and restores scroll
+      const dialogBackdrop = screen.getByRole('dialog');
+      fireEvent.click(dialogBackdrop);
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(document.body.style.overflow).toBe('');
+      expect(document.documentElement.style.overflow).toBe('');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: prevInnerWidth,
+      });
+    }
+  });
 });

@@ -226,7 +226,7 @@ export function SignInPage() {
       {/* Deep royal-navy announcement bar */}
       {showAnnouncement && (
         <div className="bg-[#10479A] text-white">
-          <div className="relative mx-auto flex max-w-[1280px] items-center justify-center px-12 py-2.5 text-center text-[12.5px] font-medium sm:text-[13px]">
+          <div className="relative mx-auto flex max-w-[1280px] items-center justify-center py-2.5 pl-4 pr-11 text-center text-[12px] font-medium sm:px-12 sm:text-[13px]">
             <p className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-white/95">
               <Megaphone aria-hidden="true" className="h-4 w-4 shrink-0 text-white/90" />
               <span>Addis Ababa University — Official online student clearance.</span>
@@ -281,21 +281,21 @@ export function SignInPage() {
         </div>
 
         {/* Borderless Transparent Header over Hero */}
-        <header className="relative z-40 mx-auto w-full max-w-[1280px] px-5 pt-5 sm:px-8 sm:pt-6">
-          <div className="flex items-center justify-between gap-6 py-2">
+        <header className="relative z-40 mx-auto w-full max-w-[1280px] px-3.5 pt-4 sm:px-8 sm:pt-6">
+          <div className="flex items-center justify-between gap-2 py-2 sm:gap-6">
             {/* Left Brand Lockup with Seal + Translucent Divider */}
-            <Link to="/signin" className="flex shrink-0 items-center gap-4 focus:outline-none">
+            <Link to="/signin" className="flex min-w-0 items-center gap-2.5 focus:outline-none sm:shrink-0 sm:gap-4">
               <img
                 src="/aau-logo.jpg"
                 alt="Addis Ababa University seal"
-                className="h-12 w-12 shrink-0 rounded-full object-cover shadow-md"
+                className="h-9 w-9 shrink-0 rounded-full object-cover shadow-md sm:h-12 sm:w-12"
               />
               <span aria-hidden="true" className="hidden h-9 w-px bg-white/30 sm:block" />
-              <div className="leading-tight">
-                <p className="text-[16.5px] font-bold tracking-[-0.015em] text-white sm:text-[17.5px]">
+              <div className="min-w-0 leading-tight">
+                <p className="text-[13px] font-bold leading-[1.15] tracking-[-0.015em] text-white sm:text-[17.5px] sm:leading-tight">
                   Addis Ababa University
                 </p>
-                <p className="mt-0.5 text-[12px] font-medium text-white/90 sm:text-[13px]">
+                <p className="mt-0.5 text-[11px] font-medium text-white/90 sm:text-[13px]">
                   አዲስ አበባ ዩኒቨርሲቲ
                 </p>
               </div>
@@ -353,7 +353,7 @@ export function SignInPage() {
             </nav>
 
             {/* Right Controls: Transparent Language Dropdown + Divider + Sign In Pill */}
-            <div className="flex shrink-0 items-center gap-4">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-4">
               {/* Borderless Globe Language Dropdown (auto hover + click) */}
               <div
                 ref={langMenuRef}
@@ -367,14 +367,14 @@ export function SignInPage() {
                   aria-haspopup="menu"
                   aria-expanded={langOpen}
                   aria-label="Select language"
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full px-3 py-2 text-[14.5px] font-medium text-white transition hover:bg-white/10"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-full px-2 py-1.5 text-[13px] font-medium text-white transition hover:bg-white/10 sm:min-h-[42px] sm:gap-2 sm:px-3 sm:py-2 sm:text-[14.5px]"
                 >
-                  <Globe aria-hidden="true" className="h-[18px] w-[18px] text-white" />
+                  <Globe aria-hidden="true" className="h-4 w-4 text-white sm:h-[18px] sm:w-[18px]" />
                   <span className="hidden sm:inline">{activeLangObj.full}</span>
                   <span className="sm:hidden">{activeLangObj.short}</span>
                   <ChevronDown
                     aria-hidden="true"
-                    className={`h-4 w-4 text-white/90 transition-transform duration-200 ${
+                    className={`h-3.5 w-3.5 text-white/90 transition-transform duration-200 sm:h-4 sm:w-4 ${
                       langOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -424,9 +424,9 @@ export function SignInPage() {
               <button
                 type="button"
                 onClick={handlePrimarySignInClick}
-                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full px-3.5 py-2 text-[14.5px] font-medium text-white transition hover:bg-white/10"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium text-white transition hover:bg-white/10 sm:min-h-[42px] sm:gap-2 sm:px-3.5 sm:py-2 sm:text-[14.5px]"
               >
-                <User aria-hidden="true" className="h-[17px] w-[17px] text-white" />
+                <User aria-hidden="true" className="h-4 w-4 text-white sm:h-[17px] sm:w-[17px]" />
                 <span>Sign in</span>
               </button>
             </div>
@@ -434,24 +434,24 @@ export function SignInPage() {
         </header>
 
         {/* Vertically Centered Full-Screen Editorial Hero */}
-        <section className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-6 pt-20 pb-24 text-center sm:px-8 sm:pt-24 sm:pb-24">
-          <h1 className="font-editorial text-5xl font-medium leading-[1.06] tracking-[-0.02em] text-white [text-shadow:0_6px_32px_rgba(14,42,108,0.18)] sm:text-6xl lg:text-[78px]">
+        <section className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 pt-12 pb-16 text-center sm:px-8 sm:pt-24 sm:pb-24">
+          <h1 className="font-editorial text-[36px] font-medium leading-[1.08] tracking-[-0.02em] text-white [text-shadow:0_6px_32px_rgba(14,42,108,0.18)] sm:text-6xl sm:leading-[1.06] lg:text-[78px]">
             Clear Your University
             <br />
             Obligations Online
           </h1>
 
-          <div className="mt-10 flex w-full max-w-[350px] flex-col items-center">
+          <div className="mt-8 flex w-full max-w-[350px] flex-col items-center sm:mt-10">
             <button
               type="button"
               disabled={busy}
               onClick={handlePrimarySignInClick}
-              className="group inline-flex min-h-[58px] w-full items-center justify-between gap-4 rounded-full border border-white/95 bg-white px-6 py-3 text-[15px] tracking-[-0.01em] text-[#0D2554] shadow-[0_18px_42px_-8px_rgba(10,32,92,0.36)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_22px_48px_-8px_rgba(10,32,92,0.44)] disabled:opacity-60 sm:px-7"
+              className="group inline-flex min-h-[54px] w-full items-center justify-between gap-3 rounded-full border border-white/95 bg-white px-4 py-3 text-[14px] tracking-[-0.01em] text-[#0D2554] shadow-[0_18px_42px_-8px_rgba(10,32,92,0.36)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_22px_48px_-8px_rgba(10,32,92,0.44)] disabled:opacity-60 sm:min-h-[58px] sm:gap-4 sm:px-7 sm:text-[15px]"
             >
-              <span className="flex items-center gap-4">
-                <GoogleMark className="h-6 w-6" />
-                <span aria-hidden="true" className="h-6 w-px bg-slate-200" />
-                <span className="text-left">
+              <span className="flex min-w-0 items-center gap-3 sm:gap-4">
+                <GoogleMark className="h-5 w-5 sm:h-6 sm:w-6" />
+                <span aria-hidden="true" className="h-5 w-px shrink-0 bg-slate-200 sm:h-6" />
+                <span className="truncate text-left">
                   {busy ? (
                     <span className="font-semibold">Signing in…</span>
                   ) : (
@@ -464,7 +464,7 @@ export function SignInPage() {
               </span>
               <ArrowRight
                 aria-hidden="true"
-                className="h-[19px] w-[19px] shrink-0 text-[#1848B8] transition-transform duration-200 group-hover:translate-x-1"
+                className="h-[18px] w-[18px] shrink-0 text-[#1848B8] transition-transform duration-200 group-hover:translate-x-1 sm:h-[19px] sm:w-[19px]"
               />
             </button>
 
@@ -936,11 +936,11 @@ export function SignInPage() {
           )}
 
           {clientIdConfigured ? (
-            <div className="space-y-2">
+            <div className="w-full max-w-full space-y-2 overflow-hidden">
               <div
                 ref={googleBtnRef}
                 aria-label="Sign in with Google"
-                className="flex min-h-[44px] w-full items-center justify-center"
+                className="flex min-h-[44px] w-full max-w-full items-center justify-center overflow-hidden"
               />
               {gisStatus === 'loading' && (
                 <p className="text-center text-xs text-slate-500">Loading Google Sign-In…</p>
