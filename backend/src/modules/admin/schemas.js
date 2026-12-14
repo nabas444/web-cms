@@ -8,8 +8,59 @@ export const createCollegeSchema = z.object({
 });
 
 export const updateCollegeSchema = z.object({
+  code: z.string().trim().min(2).max(20).optional(),
   name: z.string().trim().min(3).max(160).optional(),
   campus: z.string().trim().min(2).max(60).optional(),
+  unitType: z.enum(['COLLEGE', 'INSTITUTE', 'SCHOOL']).optional(),
+  confirmRecode: z.boolean().optional().default(false),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const createDepartmentStandaloneSchema = z.object({
+  collegeId: z.number().int().positive(),
+  name: z.string().trim().min(2).max(160),
+});
+
+export const updateDepartmentSchema = z.object({
+  collegeId: z.number().int().positive().optional(),
+  name: z.string().trim().min(2).max(160).optional(),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const createProgramStandaloneSchema = z.object({
+  collegeId: z.number().int().positive(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  name: z.string().trim().min(2).max(255),
+  programCode: z.string().trim().max(40).optional().nullable(),
+  level: z.enum(['UNDERGRADUATE', 'GRADUATE']),
+  modality: z.enum(['REGULAR', 'EVENING']),
+  track: z.string().trim().max(80).optional().nullable(),
+  durationYears: z.number().positive().max(12).optional().nullable(),
+});
+
+export const updateProgramSchema = z.object({
+  collegeId: z.number().int().positive().optional(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  name: z.string().trim().min(2).max(255).optional(),
+  programCode: z.string().trim().max(40).optional().nullable(),
+  level: z.enum(['UNDERGRADUATE', 'GRADUATE']).optional(),
+  modality: z.enum(['REGULAR', 'EVENING']).optional(),
+  track: z.string().trim().max(80).optional().nullable(),
+  durationYears: z.number().positive().max(12).optional().nullable(),
+  confirmRecode: z.boolean().optional().default(false),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const academicStatusChangeSchema = z.object({
+  status: z.enum(['ACTIVE', 'INACTIVE']),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const academicBulkStatusSchema = z.object({
+  entityType: z.enum(['college', 'department', 'program']),
+  ids: z.array(z.number().int().positive()).min(1).max(100),
+  status: z.enum(['ACTIVE', 'INACTIVE']),
+  reason: z.string().trim().max(500).optional().nullable(),
 });
 
 export const createCollegeAdminSchema = z.object({

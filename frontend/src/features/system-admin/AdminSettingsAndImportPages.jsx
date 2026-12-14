@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   commitImportBatch,
@@ -270,12 +270,25 @@ export function AdminSettingsPage() {
   );
 }
 
+const VALID_IMPORT_DATASETS = new Set(['STUDENTS', 'COLLEGES', 'DEPARTMENTS', 'PROGRAMS']);
+
 export function AdminImportPage() {
-  const [dataset, setDataset] = useState('STUDENTS');
+  const [searchParams] = useSearchParams();
+  const initialDatasetParam = (searchParams.get('dataset') || '').toUpperCase();
+  const [dataset, setDataset] = useState(
+    VALID_IMPORT_DATASETS.has(initialDatasetParam) ? initialDatasetParam : 'STUDENTS'
+  );
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState(null);
+
+  useEffect(() => {
+    const param = (searchParams.get('dataset') || '').toUpperCase();
+    if (VALID_IMPORT_DATASETS.has(param)) {
+      setDataset(param);
+    }
+  }, [searchParams]);
 
   const { data: history, isLoading, error, refetch } = useQuery({
     queryKey: ['admin-imports'],

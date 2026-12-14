@@ -28,6 +28,7 @@ import { RegistrarRecordsPage } from './features/office/RegistrarRecordsPage.jsx
 import { RegistrarRecordDetailPage } from './features/office/RegistrarRecordDetailPage.jsx';
 import { AccessLogPage } from './features/office/AccessLogPage.jsx';
 import { CollegeDashboardPage } from './features/college-admin/CollegeDashboardPage.jsx';
+import { CollegeAcademicStructurePage } from './features/college-admin/CollegeAcademicStructurePage.jsx';
 import { CollegePeoplePage } from './features/college-admin/CollegePeoplePage.jsx';
 import { CollegeRequestsPage } from './features/college-admin/CollegeRequestsPage.jsx';
 import { CollegeRequestDetailPage } from './features/college-admin/CollegeRequestDetailPage.jsx';
@@ -41,6 +42,7 @@ import { CollegeSettingsPage } from './features/college-admin/CollegeSettingsPag
 import { CollegeAuditPage } from './features/college-admin/CollegeAuditPage.jsx';
 import { AdminDashboardPage } from './features/system-admin/AdminDashboardPage.jsx';
 import { AdminCollegesPage } from './features/system-admin/AdminCollegesPage.jsx';
+import { AdminAcademicStructurePage } from './features/system-admin/AdminAcademicStructurePage.jsx';
 import { AdminUsersPage } from './features/system-admin/AdminUsersPage.jsx';
 import { AdminUserImportPage } from './features/system-admin/AdminUserImportPage.jsx';
 import { AdminUserDetailPage } from './features/system-admin/AdminUserDetailPage.jsx';
@@ -130,6 +132,7 @@ export function AppRoutes() {
       <Route element={<RoleGuard allowedRoles={['ROLE_COLLEGE_ADMIN']} />}>
         <Route element={<AppShell />}>
           <Route path="/college" element={<CollegeDashboardPage />} />
+          <Route path="/college/academic-structure" element={<CollegeAcademicStructurePage />} />
           <Route path="/college/requests" element={<CollegeRequestsPage />} />
           <Route path="/college/requests/:requestId" element={<CollegeRequestDetailPage />} />
           <Route path="/college/overdue" element={<CollegeOverduePage />} />
@@ -151,6 +154,7 @@ export function AppRoutes() {
         <Route element={<AppShell />}>
           <Route path="/admin" element={<AdminDashboardPage />} />
           <Route path="/admin/colleges" element={<AdminCollegesPage />} />
+          <Route path="/admin/academic-structure" element={<AdminAcademicStructurePage />} />
           <Route path="/admin/users" element={<AdminUsersPage />} />
           <Route path="/admin/users/import" element={<AdminUserImportPage />} />
           <Route path="/admin/users/:userId" element={<AdminUserDetailPage />} />

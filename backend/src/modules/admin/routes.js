@@ -11,9 +11,16 @@ import {
 } from '../../services/importService.js';
 import {
   createCollegeSchema,
+  updateCollegeSchema,
   createCollegeAdminSchema,
   createDepartmentSchema,
+  createDepartmentStandaloneSchema,
+  updateDepartmentSchema,
   createProgramSchema,
+  createProgramStandaloneSchema,
+  updateProgramSchema,
+  academicStatusChangeSchema,
+  academicBulkStatusSchema,
   setDisplayTitleSchema,
   updatePlatformSettingsSchema,
   createAdminUserSchema,
@@ -24,6 +31,23 @@ import {
   bulkUserActionSchema,
   commitUserImportSchema,
 } from './schemas.js';
+import {
+  getAcademicStructureOverview,
+  listAcademicColleges,
+  listAcademicDepartments,
+  listAcademicPrograms,
+  listAcademicModalities,
+  getAcademicHierarchyTree,
+  getAcademicEntityDetail,
+  updateCollegeEntity,
+  createDepartmentEntity,
+  updateDepartmentEntity,
+  createProgramEntity,
+  updateProgramEntity,
+  changeAcademicEntityStatus,
+  bulkChangeAcademicStatus,
+  exportAcademicStructureCsv,
+} from './academicStructureService.js';
 import {
   getAdminDashboard,
   listColleges,
@@ -121,6 +145,85 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
       __status: 201,
       __data: await createProgram(req.auth, Number(req.params.collegeId), req.body),
     }))
+  );
+
+  // ---- Academic Structure Module (System Admin, FR-017) ----
+  router.get('/academic-structure/overview', ...guard, wrap(() => getAcademicStructureOverview()));
+  router.get('/academic-structure/colleges', ...guard, wrap((req) => listAcademicColleges(req.query)));
+  router.get('/academic-structure/departments', ...guard, wrap((req) => listAcademicDepartments(req.query)));
+  router.get('/academic-structure/programs', ...guard, wrap((req) => listAcademicPrograms(req.query)));
+  router.get('/academic-structure/modalities', ...guard, wrap(() => listAcademicModalities()));
+  router.get('/academic-structure/tree', ...guard, wrap((req) => getAcademicHierarchyTree(req.query)));
+  router.get('/academic-structure/export', ...guard, async (req, res, next) => {
+    try {
+      const { fileName, csv } = await exportAcademicStructureCsv(req.auth, req.query);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.status(200).send(`\uFEFF${csv}`);
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get(
+    '/academic-structure/:entityType/:entityId',
+    ...guard,
+    wrap((req) => getAcademicEntityDetail(req.params.entityType, Number(req.params.entityId)))
+  );
+  router.post(
+    '/academic-structure/bulk-status',
+    ...guard,
+    validateBody(academicBulkStatusSchema),
+    wrap((req) => bulkChangeAcademicStatus(req.auth, req.body))
+  );
+  router.patch(
+    '/colleges/:collegeId',
+    ...guard,
+    validateBody(updateCollegeSchema),
+    wrap((req) => updateCollegeEntity(req.auth, Number(req.params.collegeId), req.body))
+  );
+  router.post(
+    '/colleges/:collegeId/status',
+    ...guard,
+    validateBody(academicStatusChangeSchema),
+    wrap((req) => changeAcademicEntityStatus(req.auth, 'college', Number(req.params.collegeId), req.body))
+  );
+  router.post(
+    '/departments',
+    ...guard,
+    validateBody(createDepartmentStandaloneSchema),
+    wrap(async (req) => ({ __status: 201, __data: await createDepartmentEntity(req.auth, req.body) }))
+  );
+  router.patch(
+    '/departments/:departmentId',
+    ...guard,
+    validateBody(updateDepartmentSchema),
+    wrap((req) => updateDepartmentEntity(req.auth, Number(req.params.departmentId), req.body))
+  );
+  router.post(
+    '/departments/:departmentId/status',
+    ...guard,
+    validateBody(academicStatusChangeSchema),
+    wrap((req) =>
+      changeAcademicEntityStatus(req.auth, 'department', Number(req.params.departmentId), req.body)
+    )
+  );
+  router.post(
+    '/programs',
+    ...guard,
+    validateBody(createProgramStandaloneSchema),
+    wrap(async (req) => ({ __status: 201, __data: await createProgramEntity(req.auth, req.body) }))
+  );
+  router.patch(
+    '/programs/:programId',
+    ...guard,
+    validateBody(updateProgramSchema),
+    wrap((req) => updateProgramEntity(req.auth, Number(req.params.programId), req.body))
+  );
+  router.post(
+    '/programs/:programId/status',
+    ...guard,
+    validateBody(academicStatusChangeSchema),
+    wrap((req) => changeAcademicEntityStatus(req.auth, 'program', Number(req.params.programId), req.body))
   );
 
   // ---- User Management (System Admin, FR-017 account-only) ----

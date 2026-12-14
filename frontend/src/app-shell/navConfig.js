@@ -65,6 +65,7 @@ export function getNavGroupsForUser(user) {
         id: 'ca-offices',
         labelKey: 'nav.groupOfficesPeople',
         items: [
+          { to: '/college/academic-structure', labelKey: 'nav.academicStructure', icon: 'GraduationCap' },
           { to: '/college/people', labelKey: 'nav.collegePeople', icon: 'Users' },
           { to: '/college/offices', labelKey: 'nav.offices', icon: 'Building2' },
           { to: '/college/staff', labelKey: 'nav.staffAssignments', icon: 'User' },
@@ -99,6 +100,7 @@ export function getNavGroupsForUser(user) {
         labelKey: 'nav.groupOrganisation',
         items: [
           { to: '/admin/colleges', labelKey: 'nav.colleges', icon: 'Building2' },
+          { to: '/admin/academic-structure', labelKey: 'nav.academicStructure', icon: 'GraduationCap' },
           { to: '/admin/users', labelKey: 'nav.usersRoles', icon: 'Users' },
           { to: '/admin/roles', labelKey: 'nav.rolesPermissions', icon: 'Shield' },
           { to: '/admin/titles', labelKey: 'nav.displayTitles', icon: 'FileText' },

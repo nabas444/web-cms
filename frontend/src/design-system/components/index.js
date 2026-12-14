@@ -10,6 +10,7 @@ export { Checkbox } from './Checkbox.jsx';
 export { CountdownCard } from './CountdownCard.jsx';
 export { DataTable } from './DataTable.jsx';
 export { Dialog } from './Dialog.jsx';
+export { Drawer } from './Drawer.jsx';
 export { DonutCard } from './DonutCard.jsx';
 export { EmptyState } from './EmptyState.jsx';
 export { ErrorState } from './ErrorState.jsx';

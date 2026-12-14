@@ -39,6 +39,15 @@ import {
   getCollegePersonDetail,
   exportCollegePeopleCsv,
 } from './peopleService.js';
+import {
+  getCollegeAcademicOverview,
+  listCollegeAcademicDepartments,
+  listCollegeAcademicPrograms,
+  listCollegeAcademicModalities,
+  getCollegeAcademicTree,
+  getCollegeAcademicDetail,
+  exportCollegeAcademicCsv,
+} from './academicStructureService.js';
 
 export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) {
   const router = Router();
@@ -77,6 +86,45 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
   );
 
   router.get('/departments', ...guard, wrap((req) => listCollegeDepartments(req.auth)));
+
+  // Read-only College Academic Structure (GET only, strictly server-scoped to own college)
+  router.get('/academic-structure/overview', ...guard, wrap((req) => getCollegeAcademicOverview(req.auth)));
+  router.get(
+    '/academic-structure/departments',
+    ...guard,
+    wrap((req) => listCollegeAcademicDepartments(req.auth, req.query))
+  );
+  router.get(
+    '/academic-structure/programs',
+    ...guard,
+    wrap((req) => listCollegeAcademicPrograms(req.auth, req.query))
+  );
+  router.get(
+    '/academic-structure/modalities',
+    ...guard,
+    wrap((req) => listCollegeAcademicModalities(req.auth))
+  );
+  router.get(
+    '/academic-structure/tree',
+    ...guard,
+    wrap((req) => getCollegeAcademicTree(req.auth, req.query))
+  );
+  router.get('/academic-structure/export', ...guard, async (req, res, next) => {
+    try {
+      const { fileName, csv } = await exportCollegeAcademicCsv(req.auth, req.query);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.status(200).send(csv);
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get(
+    '/academic-structure/:entityType/:entityId',
+    ...guard,
+    wrap((req) => getCollegeAcademicDetail(req.auth, req.params.entityType, Number(req.params.entityId)))
+  );
+
   router.get('/offices', ...guard, wrap((req) => listCollegeOffices(req.auth)));
   router.post(
     '/offices',

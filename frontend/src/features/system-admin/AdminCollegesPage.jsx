@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   createCollege,
@@ -159,9 +160,17 @@ export function AdminCollegesPage() {
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Colleges & Schools' }]}
         subtitle="Register AAU colleges and assign one active College Administrator per college (FR-010, DC-13)."
         actions={
-          <Button variant="primary" onClick={() => setCreateOpen(true)}>
-            Register college
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/admin/academic-structure"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
+            >
+              Academic structure
+            </Link>
+            <Button variant="primary" onClick={() => setCreateOpen(true)}>
+              Register college
+            </Button>
+          </div>
         }
       />
 
