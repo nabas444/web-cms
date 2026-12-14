@@ -1,5 +1,6 @@
 import { ROLE_CODE } from '../../config/constants.js';
 import { getStudent } from '../../services/studentRecord.js';
+import { safeWriteAudit } from '../../services/auditService.js';
 import { Errors } from '../../utils/errors.js';
 import { findProfileRow, updateProfileSettings } from './repo.js';
 
@@ -78,5 +79,17 @@ export async function updateMyProfile(auth, updates) {
   const student = auth.roleCodes.includes(ROLE_CODE.STUDENT)
     ? await getStudent(auth.userId)
     : null;
+  await safeWriteAudit({
+    actorId: auth.userId,
+    actorRoleCode: auth.primaryRoleCode,
+    collegeId: auth.primaryAssignment?.college_id ?? auth.student?.college_id ?? null,
+    action: 'PROFILE_UPDATED',
+    entityType: 'USER_ACCOUNT',
+    entityId: auth.userId,
+    detail: {
+      outcome: 'SUCCESS',
+      changedFields: Object.keys(updates || {}),
+    },
+  });
   return formatProfile(row, auth, student);
 }

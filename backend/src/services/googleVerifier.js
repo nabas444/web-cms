@@ -87,10 +87,12 @@ export async function verifyGoogleIdToken(idToken, { env = getEnv(), verifyFn = 
   const email = String(payload.email).trim().toLowerCase();
   const allowedDomain = String(env.ALLOWED_EMAIL_DOMAIN || 'aau.edu.et').trim().toLowerCase();
   if (!isExactAllowedEmailDomain(email, allowedDomain)) {
-    throw Errors.forbidden(
+    const err = Errors.forbidden(
       ERROR_CODES.DOMAIN_NOT_ALLOWED,
       `Sign-in is restricted to @${allowedDomain} university accounts.`
     );
+    err.attemptedDomain = email.split('@')[1] || null;
+    throw err;
   }
 
   return {

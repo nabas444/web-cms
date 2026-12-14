@@ -60,6 +60,15 @@ export function ProfileMenu() {
             {t('shell.myProfile')}
           </Link>
           <Link
+            to="/my-activity"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-ink-muted transition hover:bg-surface-subtle hover:text-ink"
+          >
+            <Icons.Clock aria-hidden="true" className="h-4 w-4" />
+            {t('shell.myActivity')}
+          </Link>
+          <Link
             to="/profile#notifications"
             role="menuitem"
             onClick={() => setOpen(false)}

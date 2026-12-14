@@ -4,6 +4,12 @@ import { verifyGoogleIdToken } from '../../services/googleVerifier.js';
 import { resolveRoleTitles } from '../../services/displayTitles.js';
 import { sendFirstTimeWelcomeEmail } from '../../services/welcomeEmailService.js';
 import {
+  maskIpAddress,
+  parseBrowserOs,
+  recordFailedSignInAudit,
+  safeWriteAudit,
+} from '../../services/auditService.js';
+import {
   pickPrimaryAssignment,
   getInactivityMinutes,
   signSessionToken,
@@ -26,21 +32,48 @@ async function issueSessionForRecord(
   record,
   {
     googleSubject = null,
+    requestMeta = {},
     deps = {},
   } = {}
 ) {
+  const writeAuditFn = deps.safeWriteAudit || safeWriteAudit;
+  const recordFailedFn = deps.recordFailedSignInAudit || recordFailedSignInAudit;
+  const userCollegeId =
+    record.assignments?.[0]?.college_id ?? record.student?.college_id ?? null;
+
   if (record.user.status === 'SUSPENDED') {
+    await recordFailedFn({
+      actorId: Number(record.user.user_id),
+      collegeId: userCollegeId,
+      reasonCode: ERROR_CODES.ACCOUNT_SUSPENDED,
+      ipAddress: requestMeta.ipAddress,
+      userAgent: requestMeta.userAgent,
+    });
     throw Errors.forbidden(
       ERROR_CODES.ACCOUNT_SUSPENDED,
       'This account has been suspended. Contact the System Administrator.'
     );
   }
   if (record.user.status === 'INACTIVE') {
+    await recordFailedFn({
+      actorId: Number(record.user.user_id),
+      collegeId: userCollegeId,
+      reasonCode: ERROR_CODES.ACCOUNT_INACTIVE,
+      ipAddress: requestMeta.ipAddress,
+      userAgent: requestMeta.userAgent,
+    });
     throw Errors.forbidden(ERROR_CODES.ACCOUNT_INACTIVE, 'This account is inactive.');
   }
 
   const primary = pickPrimaryAssignment(record.assignments);
   if (!primary) {
+    await recordFailedFn({
+      actorId: Number(record.user.user_id),
+      collegeId: userCollegeId,
+      reasonCode: ERROR_CODES.NO_ROLE,
+      ipAddress: requestMeta.ipAddress,
+      userAgent: requestMeta.userAgent,
+    });
     throw Errors.forbidden(ERROR_CODES.NO_ROLE, 'No role is assigned to this account.');
   }
 
@@ -51,6 +84,24 @@ async function issueSessionForRecord(
   const env = deps.env || getEnv();
 
   const signInState = await markSignInFn(record.user.user_id, { googleSubject });
+
+  // Non-blocking sign-in audit record (never fails or blocks sign-in)
+  const maskedIp = maskIpAddress(requestMeta.ipAddress);
+  const browserSummary = parseBrowserOs(requestMeta.userAgent);
+  await writeAuditFn({
+    actorId: Number(record.user.user_id),
+    actorRoleCode: primary.role_code,
+    collegeId: primary.college_id ?? record.student?.college_id ?? null,
+    action: signInState?.isFirstSignIn ? 'AUTH_FIRST_SIGN_IN' : 'AUTH_SIGN_IN',
+    entityType: 'AUTH_SESSION',
+    entityId: Number(record.user.user_id),
+    detail: {
+      outcome: 'SUCCESS',
+      firstSignIn: Boolean(signInState?.isFirstSignIn),
+      browserSummary,
+      ...(maskedIp ? { maskedIp } : {}),
+    },
+  });
 
   const inactivityMinutes = await getInactivityMinutesFn();
   const { token, maxAgeMs, expiresAt } = signSessionToken(
@@ -106,33 +157,76 @@ async function issueSessionForRecord(
   return { token, maxAgeMs, sessionUser, welcomeEmailPromise };
 }
 
-export async function performDevLogin(email, { deps = {} } = {}) {
+export async function performDevLogin(email, { requestMeta = {}, deps = {} } = {}) {
   const findByEmail = deps.findUserSessionByEmail || findUserSessionByEmail;
+  const recordFailedFn = deps.recordFailedSignInAudit || recordFailedSignInAudit;
   const record = await findByEmail(email);
   if (!record) {
+    await recordFailedFn({
+      actorId: null,
+      email,
+      reasonCode: 'USER_NOT_FOUND',
+      ipAddress: requestMeta.ipAddress,
+      userAgent: requestMeta.userAgent,
+    });
     throw Errors.notFound('Seeded user not found.');
   }
-  return issueSessionForRecord(record, { deps });
+  return issueSessionForRecord(record, { requestMeta, deps });
 }
 
-export async function performGoogleSignIn(idToken, { verifyFn = null, deps = {} } = {}) {
+export async function performGoogleSignIn(
+  idToken,
+  { verifyFn = null, requestMeta = {}, deps = {} } = {}
+) {
   const env = deps.env || getEnv();
-  const verified = await verifyGoogleIdToken(idToken, { env, verifyFn });
+  const recordFailedFn = deps.recordFailedSignInAudit || recordFailedSignInAudit;
+  let verified;
+  try {
+    verified = await verifyGoogleIdToken(idToken, { env, verifyFn });
+  } catch (err) {
+    await recordFailedFn({
+      actorId: null,
+      emailDomain: err?.attemptedDomain || null,
+      reasonCode: err?.code || ERROR_CODES.UNAUTHENTICATED,
+      ipAddress: requestMeta.ipAddress,
+      userAgent: requestMeta.userAgent,
+    });
+    throw err;
+  }
+
   const findByEmail = deps.findUserSessionByEmail || findUserSessionByEmail;
   const record = await findByEmail(verified.email);
   if (!record) {
+    await recordFailedFn({
+      actorId: null,
+      email: verified.email,
+      reasonCode: 'USER_NOT_FOUND',
+      ipAddress: requestMeta.ipAddress,
+      userAgent: requestMeta.userAgent,
+    });
     throw Errors.forbidden(ERROR_CODES.NO_ROLE, 'No role is assigned to this account.');
   }
 
   // Enforce Google subject binding for existing accounts (prevents email-reuse takeover)
   if (record.user.google_subject && record.user.google_subject !== verified.googleSubject) {
+    await recordFailedFn({
+      actorId: Number(record.user.user_id),
+      collegeId: record.assignments?.[0]?.college_id ?? record.student?.college_id ?? null,
+      reasonCode: 'GOOGLE_SUBJECT_MISMATCH',
+      ipAddress: requestMeta.ipAddress,
+      userAgent: requestMeta.userAgent,
+    });
     throw Errors.forbidden(
       ERROR_CODES.FORBIDDEN,
       'Google account identity does not match the registered AAU account. Contact the System Administrator.'
     );
   }
 
-  return issueSessionForRecord(record, { googleSubject: verified.googleSubject, deps });
+  return issueSessionForRecord(record, {
+    googleSubject: verified.googleSubject,
+    requestMeta,
+    deps,
+  });
 }
 
 export async function getCurrentSessionUser(auth) {

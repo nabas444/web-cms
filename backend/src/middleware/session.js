@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import { getEnv } from '../config/env.js';
 import {
   verifySessionToken,
@@ -6,6 +7,7 @@ import {
   getInactivityMinutes,
   pickPrimaryAssignment,
 } from '../services/sessionService.js';
+import { recordSessionExpiredAudit } from '../services/auditService.js';
 import { findUserSessionById } from '../modules/auth/repo.js';
 import { Errors, ERROR_CODES } from '../utils/errors.js';
 
@@ -20,7 +22,27 @@ export function createSessionMiddleware({
   return async (req, res, next) => {
     try {
       const rawToken = req.cookies?.[env.SESSION_COOKIE_NAME];
-      const decoded = verifySessionToken(rawToken, { env });
+      let decoded;
+      try {
+        decoded = verifySessionToken(rawToken, { env });
+      } catch (verifyErr) {
+        if (verifyErr?.code === ERROR_CODES.SESSION_EXPIRED && rawToken) {
+          try {
+            const verifiedExpired = jwt.verify(rawToken, env.SESSION_JWT_SECRET, {
+              ignoreExpiration: true,
+            });
+            await recordSessionExpiredAudit({
+              userId: verifiedExpired?.sub,
+              roleCode: verifiedExpired?.role || null,
+              ipAddress: req.ip,
+              userAgent: req.get('user-agent') || '',
+            });
+          } catch {
+            // Ignore tampered tokens
+          }
+        }
+        throw verifyErr;
+      }
       const record = await loadSessionById(decoded.userId);
 
       if (!record) {

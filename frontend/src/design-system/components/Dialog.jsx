@@ -10,6 +10,13 @@ const FOCUSABLE_SELECTOR =
  */
 export function Dialog({ open, title, onClose, dismissible = true, footer = null, children }) {
   const panelRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const dismissibleRef = useRef(dismissible);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    dismissibleRef.current = dismissible;
+  });
 
   useEffect(() => {
     if (!open) return undefined;
@@ -20,13 +27,15 @@ export function Dialog({ open, title, onClose, dismissible = true, footer = null
     document.body.style.overflow = 'hidden';
 
     const panel = panelRef.current;
-    const focusables = panel ? [...panel.querySelectorAll(FOCUSABLE_SELECTOR)] : [];
-    focusables[0]?.focus();
+    if (panel && !panel.contains(document.activeElement)) {
+      const focusables = [...panel.querySelectorAll(FOCUSABLE_SELECTOR)];
+      focusables[0]?.focus();
+    }
 
     function handleKeyDown(e) {
-      if (e.key === 'Escape' && dismissible && onClose) {
+      if (e.key === 'Escape' && dismissibleRef.current && onCloseRef.current) {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === 'Tab' && panel) {
@@ -53,7 +62,7 @@ export function Dialog({ open, title, onClose, dismissible = true, footer = null
         prevFocused.focus();
       }
     };
-  }, [open, dismissible, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

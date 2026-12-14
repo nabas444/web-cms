@@ -29,6 +29,7 @@ export function getNavGroupsForUser(user) {
             ],
           },
           { to: '/student/requests', labelKey: 'nav.statusTracking', icon: 'ListChecks' },
+          { to: '/my-activity', labelKey: 'nav.myActivity', icon: 'Clock' },
         ],
       },
     ];
@@ -40,6 +41,7 @@ export function getNavGroupsForUser(user) {
       { to: '/office', labelKey: 'nav.dashboard', icon: 'LayoutDashboard', end: true },
       { to: '/office/tasks', labelKey: queueLabel, icon: 'Inbox' },
       { to: '/office/decisions', labelKey: 'nav.myDecisions', icon: 'FileCheck2' },
+      { to: '/my-activity', labelKey: 'nav.myActivity', icon: 'Clock' },
       { to: '/announcements', labelKey: 'nav.announcements', icon: 'Megaphone' },
     ];
     if (role === 'ROLE_REGISTRAR_OFFICER') {
@@ -83,6 +85,7 @@ export function getNavGroupsForUser(user) {
           { to: '/college/announcements', labelKey: 'nav.announcements', icon: 'Megaphone' },
           { to: '/college/settings', labelKey: 'nav.collegeSettings', icon: 'Settings' },
           { to: '/college/audit', labelKey: 'nav.auditLog', icon: 'Shield' },
+          { to: '/my-activity', labelKey: 'nav.myActivity', icon: 'Clock' },
         ],
       },
     ];
@@ -128,6 +131,7 @@ export function getNavGroupsForUser(user) {
         labelKey: 'nav.groupOversight',
         items: [
           { to: '/admin/audit', labelKey: 'nav.auditLog', icon: 'BookOpen' },
+          { to: '/my-activity', labelKey: 'nav.myActivity', icon: 'Clock' },
           { to: '/admin/announcements', labelKey: 'nav.announcements', icon: 'Megaphone' },
         ],
       },

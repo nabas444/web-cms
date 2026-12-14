@@ -66,9 +66,14 @@ import {
   listCrossCollegeScopes,
   getPlatformSettings,
   updatePlatformSettings,
-  listGlobalAudit,
   listImports,
 } from './service.js';
+import {
+  getGlobalAuditOverview,
+  listGlobalAuditFiltered,
+  getGlobalAuditDetail,
+  exportGlobalAuditCsv,
+} from '../audit/service.js';
 import {
   listAllUsers,
   exportUsersCsv,
@@ -386,7 +391,20 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
     )
   );
 
-  router.get('/audit', ...guard, wrap((req) => listGlobalAudit(req.query)));
+  // ---- Global Audit Log (System Admin only, append-only) ----
+  router.get('/audit/overview', ...guard, wrap((req) => getGlobalAuditOverview(req.auth)));
+  router.get('/audit/export', ...guard, async (req, res, next) => {
+    try {
+      const { fileName, csv } = await exportGlobalAuditCsv(req.auth, req.query);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.status(200).send(csv);
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get('/audit/:auditId', ...guard, wrap((req) => getGlobalAuditDetail(Number(req.params.auditId))));
+  router.get('/audit', ...guard, wrap((req) => listGlobalAuditFiltered(req.auth, req.query)));
 
   return router;
 }

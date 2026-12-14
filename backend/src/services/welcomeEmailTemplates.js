@@ -545,3 +545,129 @@ export function buildRoleWelcomeEmail({
     roleCode,
   };
 }
+
+/**
+ * Builds the non-blocking "Account Reactivated" email sent when a System Admin
+ * reactivates an INACTIVE or SUSPENDED account to ACTIVE.
+ * Contains zero tokens, secrets, or passwords.
+ */
+export function buildAccountReactivatedEmail({
+  fullName,
+  roleLabel = null,
+  appBaseUrl = 'http://localhost:5173',
+}) {
+  const baseUrl = normalizeBaseUrl(appBaseUrl);
+  const signInUrl = `${baseUrl}/signin`;
+  const displayName = fullName && String(fullName).trim() ? String(fullName).trim() : 'AAU Member';
+  const subject = 'Your AAU Clearance System Account Has Been Reactivated';
+
+  const textLines = [
+    `Hello ${displayName},`,
+    '',
+    'Your Addis Ababa University Student Clearance Management System account has been reactivated and is ready for use.',
+    ...(roleLabel ? [`Assigned Role: ${roleLabel}`] : []),
+    '',
+    `Sign in anytime using your official @aau.edu.et Google account at: ${signInUrl}`,
+    '',
+    'No password or login token is required or sent by email.',
+    '',
+    'Regards,',
+    'Addis Ababa University · Office of the Registrar',
+  ];
+
+  const roleRowHtml = roleLabel
+    ? `
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 20px 0;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;">
+          <tr>
+            <td style="padding:14px 16px;">
+              <p style="margin:0 0 8px 0;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#10479A;">
+                Account Summary
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+                <tr>
+                  <td style="padding:4px 0;font-size:13px;color:#475569;width:38%;vertical-align:top;">Assigned Role</td>
+                  <td style="padding:4px 0 4px 12px;font-size:13px;font-weight:600;color:#0F172A;vertical-align:top;">${escapeHtml(roleLabel)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:6px 0 2px 0;border-top:1px solid #E2E8F0;font-size:13px;color:#475569;vertical-align:top;">Account Status</td>
+                  <td style="padding:6px 0 2px 12px;border-top:1px solid #E2E8F0;font-size:13px;font-weight:600;color:#15803D;vertical-align:top;">Active</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>`
+    : '';
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F1F5F9;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:0 4px 16px rgba(13,44,97,0.06);">
+          <tr>
+            <td style="background:linear-gradient(135deg,#0D2C61 0%,#10479A 60%,#1963CC 100%);background-color:#10479A;padding:28px 28px 24px 28px;color:#FFFFFF;">
+              <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#BFDBFE;">
+                Addis Ababa University
+              </p>
+              <p style="margin:4px 0 0 0;font-size:18px;font-weight:700;line-height:1.3;color:#FFFFFF;">
+                Student Clearance Management System
+              </p>
+              <div style="margin-top:14px;">
+                <span style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.28);font-size:12px;font-weight:600;color:#FFFFFF;">
+                  Account Reactivated
+                </span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <h1 style="margin:0 0 12px 0;font-size:21px;font-weight:700;line-height:1.3;color:#0D2C61;">
+                Your Account Access Has Been Restored
+              </h1>
+              <p style="margin:0 0 14px 0;font-size:15px;line-height:1.6;color:#1E293B;">
+                Hello <strong>${escapeHtml(displayName)}</strong>,
+              </p>
+              <p style="margin:0;font-size:14px;line-height:1.65;color:#334155;">
+                Your Addis Ababa University Student Clearance Management System account has been reactivated by a System Administrator. You can sign in again right away using your official <strong>@aau.edu.et</strong> Google account.
+              </p>
+              ${roleRowHtml}
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 20px 0;">
+                <tr>
+                  <td align="center" style="border-radius:999px;background-color:#10479A;">
+                    <a href="${escapeHtml(signInUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 26px;font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:999px;">
+                      Sign in to AAU Clearance System &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 12px 0;font-size:12.5px;line-height:1.6;color:#475569;padding:12px 14px;border-left:3px solid #1963CC;background-color:#F8FAFC;border-radius:0 8px 8px 0;">
+                No password or login token is required or sent by email. Always verify that you are signing in on the official AAU Clearance System URL.
+              </p>
+              <p style="margin:14px 0 0 0;font-size:12px;line-height:1.5;color:#64748B;">
+                Direct link: <a href="${escapeHtml(signInUrl)}" style="color:#10479A;text-decoration:underline;word-break:break-all;">${escapeHtml(signInUrl)}</a>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 28px;background-color:#F8FAFC;border-top:1px solid #E2E8F0;font-size:12px;line-height:1.5;color:#64748B;">
+              <p style="margin:0;font-weight:600;color:#334155;">Addis Ababa University · Office of the Registrar</p>
+              <p style="margin:4px 0 0 0;">
+                This is an automated account status notification from the AAU Clearance Management System.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return { subject, text: textLines.join('\n'), html, signInUrl };
+}

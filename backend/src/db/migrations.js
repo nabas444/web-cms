@@ -59,6 +59,22 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     );
   }
 
+  // Ensure composite index on audit_log(actor_id, occurred_at) exists for per-user activity queries.
+  // Fresh schemas already define ix_audit_actor(actor_id, occurred_at); create idx_audit_actor_occurred if absent.
+  const [auditActorIdx] = await db.query(
+    `SELECT INDEX_NAME AS idxName
+       FROM INFORMATION_SCHEMA.STATISTICS
+      WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'audit_log'
+        AND INDEX_NAME IN ('ix_audit_actor', 'idx_audit_actor_occurred')
+      LIMIT 1`
+  );
+  if (!auditActorIdx || auditActorIdx.length === 0) {
+    await db.query(
+      'CREATE INDEX idx_audit_actor_occurred ON audit_log (actor_id, occurred_at)'
+    );
+  }
+
   if (includeReferenceSchema) {
     await runReferenceDataMigrations(db);
   }

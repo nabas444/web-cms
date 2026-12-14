@@ -5,6 +5,7 @@ import { SignInPage } from './auth/SignInPage.jsx';
 import { NoRolePage } from './auth/NoRolePage.jsx';
 import { AppShell } from './app-shell/AppShell.jsx';
 import { ProfilePage } from './features/shared/ProfilePage.jsx';
+import { MyActivityPage } from './features/shared/MyActivityPage.jsx';
 import { NotFoundPage } from './features/shared/NotFoundPage.jsx';
 import { ChooseFormPage } from './features/student/ChooseFormPage.jsx';
 import { StudentDashboardPage } from './features/student/StudentDashboardPage.jsx';
@@ -46,8 +47,8 @@ import { AdminAcademicStructurePage } from './features/system-admin/AdminAcademi
 import { AdminUsersPage } from './features/system-admin/AdminUsersPage.jsx';
 import { AdminUserImportPage } from './features/system-admin/AdminUserImportPage.jsx';
 import { AdminUserDetailPage } from './features/system-admin/AdminUserDetailPage.jsx';
+import { AdminAuditPage } from './features/system-admin/AdminAuditPage.jsx';
 import {
-  AdminAuditPage,
   AdminCrossCollegePage,
   AdminRolesPage,
   AdminTitlesPage,
@@ -90,6 +91,7 @@ export function AppRoutes() {
       <Route element={<RoleGuard allowedRoles={['ANY_AUTHENTICATED']} />}>
         <Route element={<AppShell />}>
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/my-activity" element={<MyActivityPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/announcements" element={<AnnouncementsPage />} />
         </Route>

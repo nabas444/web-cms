@@ -2,6 +2,7 @@ import { getEnv } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { homePathForRole } from '../config/constants.js';
 import { sendEmail } from './emailAdapter.js';
+import { safeWriteAudit } from './auditService.js';
 import { buildRoleWelcomeEmail } from './welcomeEmailTemplates.js';
 
 const DEFAULT_RETRY_DELAYS_MS = Object.freeze([1000, 3000]);
@@ -69,6 +70,7 @@ export async function sendFirstTimeWelcomeEmail(
   {
     env = getEnv(),
     sendEmailFn = sendEmail,
+    safeWriteAuditFn = safeWriteAudit,
     retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
   } = {}
 ) {
@@ -116,6 +118,24 @@ export async function sendFirstTimeWelcomeEmail(
         messageId: result?.messageId || null,
       });
 
+      await safeWriteAuditFn({
+        actorId: null,
+        actorRoleCode: null,
+        collegeId: primaryAssignment?.college_id || student?.college_id || null,
+        action: 'EMAIL_DELIVERY_SENT',
+        entityType: 'USER_ACCOUNT',
+        entityId: personalization.userId,
+        detail: {
+          outcome: 'SUCCESS',
+          emailType: 'FIRST_SIGN_IN_WELCOME',
+          roleCode: personalization.roleCode,
+          subject: emailPayload.subject,
+          attempts: attempt,
+          mode: result?.mode || env.EMAIL_MODE,
+          messageId: result?.messageId || null,
+        },
+      }).catch(() => {});
+
       return {
         sent: true,
         attempts: attempt,
@@ -155,6 +175,25 @@ export async function sendFirstTimeWelcomeEmail(
     code: lastError?.code || null,
     responseCode: lastError?.responseCode || null,
   });
+
+  await safeWriteAuditFn({
+    actorId: null,
+    actorRoleCode: null,
+    collegeId: primaryAssignment?.college_id || student?.college_id || null,
+    action: 'EMAIL_DELIVERY_FAILED',
+    entityType: 'USER_ACCOUNT',
+    entityId: personalization.userId,
+    detail: {
+      outcome: 'FAILED',
+      emailType: 'FIRST_SIGN_IN_WELCOME',
+      roleCode: personalization.roleCode,
+      subject: emailPayload.subject,
+      attempts: attemptsMade,
+      mode: env.EMAIL_MODE,
+      errorCode: lastError?.code || 'WELCOME_EMAIL_DELIVERY_FAILED',
+      responseCode: lastError?.responseCode || null,
+    },
+  }).catch(() => {});
 
   return {
     sent: false,

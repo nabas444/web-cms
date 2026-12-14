@@ -7,9 +7,11 @@ import {
 } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
 import { getEnv } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
 import { withTransaction } from '../../db/tx.js';
-import { writeAudit } from '../../services/auditService.js';
+import { safeWriteAudit, writeAudit } from '../../services/auditService.js';
 import { sendEmail } from '../../services/emailAdapter.js';
+import { buildAccountReactivatedEmail } from '../../services/welcomeEmailTemplates.js';
 import { assertNoAdminRegistrarConflict } from '../college/service.js';
 import {
   findAcademicReferenceClassifications,
@@ -95,6 +97,49 @@ async function sendWelcomeInviteEmail({ to, fullName, roleLabel }) {
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function sendAccountReactivatedEmail(
+  { to, fullName, roleLabel = null },
+  { sendEmailFn = sendEmail, env = getEnv() } = {}
+) {
+  const payload = buildAccountReactivatedEmail({
+    fullName,
+    roleLabel,
+    appBaseUrl: env.APP_BASE_URL,
+  });
+  try {
+    const res = await sendEmailFn(
+      {
+        to,
+        subject: payload.subject,
+        text: payload.text,
+        html: payload.html,
+      },
+      { env }
+    );
+    return {
+      delivered: true,
+      subject: payload.subject,
+      mode: res?.mode || env.EMAIL_MODE,
+      messageId: res?.messageId || null,
+      errorCode: null,
+      responseCode: null,
+    };
+  } catch (err) {
+    logger.warn('Account reactivation email delivery failed', {
+      code: err?.code || null,
+      responseCode: err?.responseCode || null,
+    });
+    return {
+      delivered: false,
+      subject: payload.subject,
+      mode: env.EMAIL_MODE,
+      messageId: null,
+      errorCode: err?.code || 'REACTIVATION_EMAIL_DELIVERY_FAILED',
+      responseCode: err?.responseCode || null,
+    };
   }
 }
 
@@ -1113,7 +1158,12 @@ export async function changeUserRole(auth, userId, { roleGroup, collegeId = null
   });
 }
 
-export async function changeUserStatus(auth, userId, { status, reason = null }) {
+export async function changeUserStatus(
+  auth,
+  userId,
+  { status, reason = null },
+  { sendEmailFn = sendEmail, safeWriteAuditFn = safeWriteAudit, env = getEnv() } = {}
+) {
   const nextStatus = String(status || '').toUpperCase();
   const cleanReason = reason ? String(reason).trim() : null;
 
@@ -1126,9 +1176,9 @@ export async function changeUserStatus(auth, userId, { status, reason = null }) 
     ]);
   }
 
-  return withTransaction(async (conn) => {
+  const txResult = await withTransaction(async (conn) => {
     const [[u]] = await conn.query(
-      'SELECT user_id, status FROM user_account WHERE user_id = ? LIMIT 1',
+      'SELECT user_id, status, university_email, full_name FROM user_account WHERE user_id = ? LIMIT 1',
       [userId]
     );
     if (!u) throw Errors.notFound('User not found.');
@@ -1138,6 +1188,7 @@ export async function changeUserStatus(auth, userId, { status, reason = null }) 
       await assertNotLastActiveSystemAdmin(conn, [userId]);
     }
 
+    let roleLabel = null;
     if (nextStatus === 'INACTIVE') {
       await conn.query(
         'UPDATE user_account SET status = ?, deactivated_at = ?, deactivated_reason = ? WHERE user_id = ?',
@@ -1171,6 +1222,18 @@ export async function changeUserStatus(auth, userId, { status, reason = null }) 
           ]);
         }
       }
+      if (u.status === 'INACTIVE' || u.status === 'SUSPENDED') {
+        const [[roleRow]] = await conn.query(
+          `SELECT r.default_title
+             FROM role_assignment ra
+             JOIN role r ON r.role_id = ra.role_id
+            WHERE ra.user_id = ? AND ra.status = 'ACTIVE'
+            ORDER BY ra.assignment_id DESC
+            LIMIT 1`,
+          [userId]
+        );
+        roleLabel = roleRow?.default_title || null;
+      }
     }
 
     await writeAudit(
@@ -1194,8 +1257,49 @@ export async function changeUserStatus(auth, userId, { status, reason = null }) 
       { db: conn }
     );
 
-    return { userId: Number(userId), status: nextStatus };
+    return {
+      userId: Number(userId),
+      status: nextStatus,
+      shouldSendReactivationEmail:
+        nextStatus === 'ACTIVE' &&
+        (u.status === 'INACTIVE' || u.status === 'SUSPENDED') &&
+        Boolean(u.university_email),
+      emailTarget: u.university_email
+        ? { to: u.university_email, fullName: u.full_name, roleLabel }
+        : null,
+    };
   });
+
+  if (txResult.shouldSendReactivationEmail && txResult.emailTarget) {
+    const delivery = await sendAccountReactivatedEmail(txResult.emailTarget, {
+      sendEmailFn,
+      env,
+    });
+    await safeWriteAuditFn({
+      actorId: auth.userId,
+      actorRoleCode: auth.primaryRoleCode,
+      action: delivery.delivered ? 'EMAIL_DELIVERY_SENT' : 'EMAIL_DELIVERY_FAILED',
+      entityType: 'USER_ACCOUNT',
+      entityId: txResult.userId,
+      detail: {
+        outcome: delivery.delivered ? 'SUCCESS' : 'FAILED',
+        emailType: 'ACCOUNT_REACTIVATED',
+        subject: delivery.subject,
+        mode: delivery.mode,
+        messageId: delivery.messageId,
+        ...(delivery.errorCode ? { errorCode: delivery.errorCode } : {}),
+        ...(delivery.responseCode ? { responseCode: delivery.responseCode } : {}),
+      },
+    }).catch(() => {});
+
+    return {
+      userId: txResult.userId,
+      status: txResult.status,
+      reactivationEmailSent: delivery.delivered,
+    };
+  }
+
+  return { userId: txResult.userId, status: txResult.status };
 }
 
 export async function resendUserInvite(auth, userId) {
@@ -1270,7 +1374,11 @@ export async function resetUserAccess(auth, userId, { reason }) {
   });
 }
 
-export async function bulkUserAction(auth, { action, userIds, reason = null, collegeId = null }) {
+export async function bulkUserAction(
+  auth,
+  { action, userIds, reason = null, collegeId = null },
+  { sendEmailFn = sendEmail, safeWriteAuditFn = safeWriteAudit, env = getEnv() } = {}
+) {
   const uniqueIds = [...new Set((userIds || []).map(Number).filter((n) => n > 0))];
   if (uniqueIds.length === 0) {
     throw Errors.validation('Select at least one user.');
@@ -1287,7 +1395,8 @@ export async function bulkUserAction(auth, { action, userIds, reason = null, col
     ]);
   }
 
-  return withTransaction(async (conn) => {
+  const reactivatedTargets = [];
+  const summary = await withTransaction(async (conn) => {
     if (action === 'SUSPEND') {
       if (uniqueIds.includes(Number(auth.userId))) {
         throw Errors.conflict(
@@ -1300,9 +1409,10 @@ export async function bulkUserAction(auth, { action, userIds, reason = null, col
 
     let updated = 0;
     for (const uid of uniqueIds) {
-      const [[u]] = await conn.query('SELECT user_id, status FROM user_account WHERE user_id = ? LIMIT 1', [
-        uid,
-      ]);
+      const [[u]] = await conn.query(
+        'SELECT user_id, status, university_email, full_name FROM user_account WHERE user_id = ? LIMIT 1',
+        [uid]
+      );
       if (!u) continue;
 
       if (action === 'SUSPEND') {
@@ -1341,6 +1451,23 @@ export async function bulkUserAction(auth, { action, userIds, reason = null, col
               latestRa.assignment_id,
             ]);
           }
+        }
+        if ((u.status === 'INACTIVE' || u.status === 'SUSPENDED') && u.university_email) {
+          const [[roleRow]] = await conn.query(
+            `SELECT r.default_title
+               FROM role_assignment ra
+               JOIN role r ON r.role_id = ra.role_id
+              WHERE ra.user_id = ? AND ra.status = 'ACTIVE'
+              ORDER BY ra.assignment_id DESC
+              LIMIT 1`,
+            [uid]
+          );
+          reactivatedTargets.push({
+            userId: Number(uid),
+            to: u.university_email,
+            fullName: u.full_name,
+            roleLabel: roleRow?.default_title || null,
+          });
         }
         await writeAudit(
           {
@@ -1397,4 +1524,29 @@ export async function bulkUserAction(auth, { action, userIds, reason = null, col
 
     return { action, requested: uniqueIds.length, updated };
   });
+
+  if (reactivatedTargets.length > 0) {
+    for (const target of reactivatedTargets) {
+      const delivery = await sendAccountReactivatedEmail(target, { sendEmailFn, env });
+      await safeWriteAuditFn({
+        actorId: auth.userId,
+        actorRoleCode: auth.primaryRoleCode,
+        action: delivery.delivered ? 'EMAIL_DELIVERY_SENT' : 'EMAIL_DELIVERY_FAILED',
+        entityType: 'USER_ACCOUNT',
+        entityId: target.userId,
+        detail: {
+          bulk: true,
+          outcome: delivery.delivered ? 'SUCCESS' : 'FAILED',
+          emailType: 'ACCOUNT_REACTIVATED',
+          subject: delivery.subject,
+          mode: delivery.mode,
+          messageId: delivery.messageId,
+          ...(delivery.errorCode ? { errorCode: delivery.errorCode } : {}),
+          ...(delivery.responseCode ? { responseCode: delivery.responseCode } : {}),
+        },
+      }).catch(() => {});
+    }
+  }
+
+  return summary;
 }
