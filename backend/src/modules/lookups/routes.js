@@ -3,15 +3,29 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
 import { requireSession } from '../../middleware/session.js';
 import { requireRole } from '../../middleware/requireRole.js';
-import { listOfficeTypes, listRoles, listCollegeLookup } from './controller.js';
+import {
+  listOfficeTypes,
+  listRoles,
+  listCollegeLookup,
+  listSchoolLookup,
+  listDepartmentLookup,
+  listProgramLookup,
+  listProgramOfferingLookup,
+  getAcademicReference,
+} from './controller.js';
 
 export function buildLookupsRouter({ sessionMiddleware = requireSession } = {}) {
   const router = Router();
   const adminRoles = [ROLE_CODE.COLLEGE_ADMIN, ROLE_CODE.SYSTEM_ADMIN];
 
+  router.get('/academic-reference', sessionMiddleware, requireRole('ANY_AUTHENTICATED'), getAcademicReference);
   router.get('/office-types', sessionMiddleware, requireRole(...adminRoles), listOfficeTypes);
   router.get('/roles', sessionMiddleware, requireRole(...adminRoles), listRoles);
   router.get('/colleges', sessionMiddleware, requireRole(...adminRoles), listCollegeLookup);
+  router.get('/schools', sessionMiddleware, requireRole(...adminRoles), listSchoolLookup);
+  router.get('/departments', sessionMiddleware, requireRole(...adminRoles), listDepartmentLookup);
+  router.get('/programs', sessionMiddleware, requireRole(...adminRoles), listProgramLookup);
+  router.get('/programs/:programId/offerings', sessionMiddleware, requireRole(...adminRoles), listProgramOfferingLookup);
   router.get('/return-options', sessionMiddleware, requireRole('OFFICE_ROLES'), async (req, res, next) => {
     try {
       const db = getPool();

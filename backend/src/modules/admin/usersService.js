@@ -11,6 +11,12 @@ import { withTransaction } from '../../db/tx.js';
 import { writeAudit } from '../../services/auditService.js';
 import { sendEmail } from '../../services/emailAdapter.js';
 import { assertNoAdminRegistrarConflict } from '../college/service.js';
+import {
+  findAcademicReferenceClassifications,
+  findDepartmentsFiltered,
+  findProgramsFiltered,
+  findSchoolsByCollege,
+} from '../lookups/repo.js';
 import { parsePagination, paginatedResult } from '../../utils/pagination.js';
 import { relativeDate, toMysqlDatetime } from '../../utils/dates.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
@@ -352,14 +358,17 @@ export async function exportUsersCsv(auth, query = {}) {
 export async function getUserLookups() {
   const db = getPool();
   const [colleges] = await db.query(
-    "SELECT college_id, code, name_en, campus FROM college WHERE status = 'ACTIVE' ORDER BY code"
+    `SELECT college_id, code, name_en, campus, unit_type, verification_status
+       FROM college
+      WHERE status = 'ACTIVE'
+      ORDER BY FIELD(unit_type, 'COLLEGE', 'SCHOOL', 'INSTITUTE'), code`
   );
-  const [departments] = await db.query(
-    "SELECT department_id, college_id, name_en FROM department WHERE status = 'ACTIVE' ORDER BY name_en"
-  );
-  const [programs] = await db.query(
-    "SELECT program_id, college_id, department_id, name_en, level, modality FROM program WHERE status = 'ACTIVE' ORDER BY name_en"
-  );
+  const [schools, departments, programs, classifications] = await Promise.all([
+    findSchoolsByCollege(null, db),
+    findDepartmentsFiltered({}, db),
+    findProgramsFiltered({}, db),
+    findAcademicReferenceClassifications(db),
+  ]);
   const [offices] = await db.query(
     `SELECT o.office_id, o.college_id, o.scope_type, o.title_en,
             ot.type_code AS office_type_code, ot.default_role_id,
@@ -380,21 +389,25 @@ export async function getUserLookups() {
       code: c.code,
       name: c.name_en,
       campus: c.campus,
+      unitType: c.unit_type || 'COLLEGE',
+      verificationStatus: c.verification_status || 'OFFICIALLY_VERIFIED',
     })),
     campuses,
+    schools: schools.map((s) => ({
+      schoolUnitId: Number(s.schoolUnitId),
+      collegeId: Number(s.collegeId),
+      name: s.name,
+      campus: s.campus ?? null,
+    })),
     departments: departments.map((d) => ({
-      departmentId: Number(d.department_id),
-      collegeId: Number(d.college_id),
-      name: d.name_en,
+      departmentId: Number(d.departmentId),
+      collegeId: Number(d.collegeId),
+      schoolUnitId: d.schoolUnitId ? Number(d.schoolUnitId) : null,
+      name: d.name,
+      unitType: d.unitType || 'DEPARTMENT',
     })),
-    programs: programs.map((p) => ({
-      programId: Number(p.program_id),
-      collegeId: Number(p.college_id),
-      departmentId: p.department_id ? Number(p.department_id) : null,
-      name: p.name_en,
-      level: p.level,
-      modality: p.modality,
-    })),
+    programs,
+    classifications,
     offices: offices.map((o) => ({
       officeId: Number(o.office_id),
       collegeId: o.college_id ? Number(o.college_id) : null,
@@ -591,7 +604,7 @@ export async function createUser(auth, body) {
       }
 
       const [[prog]] = await conn.query(
-        'SELECT program_id, college_id, department_id, level, modality FROM program WHERE program_id = ? LIMIT 1',
+        'SELECT program_id, college_id, school_unit_id, department_id, level, qualification_code, modality FROM program WHERE program_id = ? LIMIT 1',
         [body.programId]
       );
       if (!prog || Number(prog.college_id) !== Number(body.collegeId)) {
@@ -600,27 +613,51 @@ export async function createUser(auth, body) {
         ]);
       }
 
+      let resolvedLegacyModality = body.modality || prog.modality || MODALITY.REGULAR;
+      if (body.deliveryModalityCode) {
+        const [[refMod]] = await conn.query(
+          'SELECT legacy_modality FROM ref_delivery_modality WHERE code = ? LIMIT 1',
+          [body.deliveryModalityCode]
+        );
+        if (refMod?.legacy_modality) {
+          resolvedLegacyModality = refMod.legacy_modality;
+        }
+      }
+
       const [ins] = await conn.query(
         'INSERT INTO user_account (university_email, full_name, phone, status, language) VALUES (?, ?, ?, ?, ?)',
         [email, fullName, phone, initialStatus, 'en']
       );
       const userId = Number(ins.insertId);
       const sponsorship = body.sponsorshipStatus || SPONSORSHIP_STATUS.GOVERNMENT_SPONSORED;
+      const isInternational =
+        sponsorship === SPONSORSHIP_STATUS.FOREIGN || body.studentPopulationCode === 'INTERNATIONAL';
       await conn.query(
         `INSERT INTO student_profile
-           (user_id, student_number, college_id, program_id, department_id, modality, level,
-            is_foreign, sponsorship_status, academic_status, year_class)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (user_id, student_number, college_id, school_unit_id, program_id, department_id,
+            modality, delivery_modality_code, schedule_code, term_category_code,
+            level, qualification_code, is_foreign, sponsorship_status,
+            student_population_code, admission_pathway_code, program_arrangement_code,
+            academic_status, year_class)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           userId,
           studentNumber,
           Number(body.collegeId),
+          body.schoolUnitId ? Number(body.schoolUnitId) : prog.school_unit_id ?? null,
           Number(prog.program_id),
           body.departmentId ? Number(body.departmentId) : prog.department_id,
-          body.modality || prog.modality || MODALITY.REGULAR,
+          resolvedLegacyModality,
+          body.deliveryModalityCode || (resolvedLegacyModality === 'EVENING' ? 'EXTENSION' : 'REGULAR'),
+          body.scheduleCode || (resolvedLegacyModality === 'EVENING' ? 'EVENING' : 'DAYTIME'),
+          body.termCategoryCode || 'REGULAR_SEMESTER',
           body.level || prog.level || STUDY_LEVEL.UNDERGRADUATE,
-          sponsorship === SPONSORSHIP_STATUS.FOREIGN ? 1 : 0,
+          body.qualificationCode || prog.qualification_code || null,
+          isInternational ? 1 : 0,
           sponsorship,
+          body.studentPopulationCode || (isInternational ? 'INTERNATIONAL' : 'LOCAL_DOMESTIC'),
+          body.admissionPathwayCode || 'STANDARD',
+          body.programArrangementCode || 'SINGLE_MAJOR',
           body.academicStatus || 'ACTIVE',
           body.yearClass ? Number(body.yearClass) : null,
         ]
@@ -854,22 +891,72 @@ export async function updateUser(auth, userId, body) {
             : null
           : beforeStudent.year_class;
 
+      const nextSchoolUnitId =
+        body.schoolUnitId !== undefined
+          ? body.schoolUnitId
+            ? Number(body.schoolUnitId)
+            : null
+          : beforeStudent.school_unit_id ?? null;
+      const nextQualification =
+        body.qualificationCode !== undefined ? body.qualificationCode || null : beforeStudent.qualification_code ?? null;
+      const nextDeliveryModality =
+        body.deliveryModalityCode !== undefined
+          ? body.deliveryModalityCode || null
+          : beforeStudent.delivery_modality_code ?? null;
+      let nextLegacyModality = body.modality || beforeStudent.modality;
+      if (body.deliveryModalityCode) {
+        const [[refMod]] = await conn.query(
+          'SELECT legacy_modality FROM ref_delivery_modality WHERE code = ? LIMIT 1',
+          [body.deliveryModalityCode]
+        );
+        if (refMod?.legacy_modality) nextLegacyModality = refMod.legacy_modality;
+      }
+      const nextSchedule =
+        body.scheduleCode !== undefined ? body.scheduleCode || null : beforeStudent.schedule_code ?? null;
+      const nextTermCategory =
+        body.termCategoryCode !== undefined ? body.termCategoryCode || null : beforeStudent.term_category_code ?? null;
+      const nextPopulation =
+        body.studentPopulationCode !== undefined
+          ? body.studentPopulationCode || null
+          : beforeStudent.student_population_code ?? null;
+      const nextAdmissionPathway =
+        body.admissionPathwayCode !== undefined
+          ? body.admissionPathwayCode || null
+          : beforeStudent.admission_pathway_code ?? null;
+      const nextArrangement =
+        body.programArrangementCode !== undefined
+          ? body.programArrangementCode || null
+          : beforeStudent.program_arrangement_code ?? null;
+      const isInternational =
+        nextSponsorship === SPONSORSHIP_STATUS.FOREIGN || nextPopulation === 'INTERNATIONAL';
+
       await conn.query(
         `UPDATE student_profile
-            SET student_number = ?, college_id = ?, department_id = ?, program_id = ?,
-                level = ?, modality = ?, year_class = ?,
-                sponsorship_status = ?, is_foreign = ?, academic_status = ?
+            SET student_number = ?, college_id = ?, school_unit_id = ?, department_id = ?, program_id = ?,
+                level = ?, qualification_code = ?, modality = ?,
+                delivery_modality_code = ?, schedule_code = ?, term_category_code = ?,
+                year_class = ?, sponsorship_status = ?, is_foreign = ?,
+                student_population_code = ?, admission_pathway_code = ?, program_arrangement_code = ?,
+                academic_status = ?
           WHERE user_id = ?`,
         [
           body.studentNumber ? body.studentNumber.trim() : beforeStudent.student_number,
           nextCollegeId,
+          nextSchoolUnitId,
           nextDeptId,
           nextProgramId,
           body.level || beforeStudent.level,
-          body.modality || beforeStudent.modality,
+          nextQualification,
+          nextLegacyModality,
+          nextDeliveryModality,
+          nextSchedule,
+          nextTermCategory,
           nextYear,
           nextSponsorship,
-          nextSponsorship === SPONSORSHIP_STATUS.FOREIGN ? 1 : 0,
+          isInternational ? 1 : 0,
+          nextPopulation,
+          nextAdmissionPathway,
+          nextArrangement,
           nextAcademic,
           userId,
         ]

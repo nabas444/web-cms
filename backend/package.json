@@ -12,6 +12,7 @@
     "gemini:probe": "node scripts/probeGemini.js",
     "gemini:store": "node scripts/manageFileSearchStore.js",
     "bootstrap:admin": "node scripts/bootstrapSystemAdmin.js",
+    "seed:aau-reference": "node scripts/seedAauReference.js",
     "seed": "node src/seed/run.js",
     "db:setup": "node ../scripts/setup.js"
   },

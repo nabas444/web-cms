@@ -1,4 +1,5 @@
 import { getPool } from './pool.js';
+import { runReferenceDataMigrations } from './referenceSchemaMigrations.js';
 
 /**
  * Idempotent additive schema migrations:
@@ -6,9 +7,10 @@ import { getPool } from './pool.js';
  * - Adds 'USERS' to import_batch.dataset
  * - Adds welcome_email_sent_at to user_account and backfills existing accounts so
  *   pre-existing users never receive retroactive welcome emails.
+ * - Adds AAU academic reference-data tables, academic_unit hierarchy, and program_offering.
  * Safe to run repeatedly on both existing and fresh databases.
  */
-export async function runIdempotentMigrations(db = getPool()) {
+export async function runIdempotentMigrations(db = getPool(), { includeReferenceSchema = true } = {}) {
   const [[userStatusCol]] = await db.query(
     `SELECT COLUMN_TYPE AS colType
        FROM INFORMATION_SCHEMA.COLUMNS
@@ -55,5 +57,9 @@ export async function runIdempotentMigrations(db = getPool()) {
           SET welcome_email_sent_at = COALESCE(last_sign_in_at, created_at)
         WHERE welcome_email_sent_at IS NULL`
     );
+  }
+
+  if (includeReferenceSchema) {
+    await runReferenceDataMigrations(db);
   }
 }

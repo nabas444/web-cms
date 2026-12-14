@@ -103,7 +103,13 @@ export async function listColleges(query = {}) {
   }
 
   const [rows] = await getPool().query(
-    `SELECT c.college_id, c.code, c.name_en, c.campus, c.status,
+    `SELECT c.college_id, c.code, c.name_en, c.campus, c.unit_type, c.verification_status, c.source_url, c.status,
+            (SELECT COUNT(*) FROM academic_unit au
+              WHERE au.college_id = c.college_id AND au.unit_type = 'SCHOOL' AND au.status = 'ACTIVE'
+                AND au.parent_unit_id IS NOT NULL
+                AND au.parent_unit_id <> (SELECT unit_id FROM academic_unit WHERE unit_type = 'UNIVERSITY' LIMIT 1)) AS school_count,
+            (SELECT COUNT(*) FROM department d WHERE d.college_id = c.college_id AND d.status = 'ACTIVE') AS dept_count,
+            (SELECT COUNT(*) FROM program p WHERE p.college_id = c.college_id AND p.status = 'ACTIVE') AS prog_count,
             (SELECT u.full_name
                FROM role_assignment ra
                JOIN role r ON r.role_id = ra.role_id
@@ -112,7 +118,7 @@ export async function listColleges(query = {}) {
               LIMIT 1) AS admin_name
        FROM college c
       WHERE ${where.join(' AND ')}
-      ORDER BY c.code`,
+      ORDER BY FIELD(c.unit_type, 'COLLEGE', 'SCHOOL', 'INSTITUTE'), c.code`,
     params
   );
 
@@ -121,12 +127,18 @@ export async function listColleges(query = {}) {
     code: r.code,
     name: r.name_en,
     campus: r.campus,
+    unitType: r.unit_type || 'COLLEGE',
+    verificationStatus: r.verification_status || 'OFFICIALLY_VERIFIED',
+    sourceUrl: r.source_url ?? null,
+    schoolCount: Number(r.school_count ?? 0),
+    departmentCount: Number(r.dept_count ?? 0),
+    programCount: Number(r.prog_count ?? 0),
     status: r.status,
     collegeAdminName: r.admin_name ?? null,
   }));
 }
 
-export async function createCollege(auth, { code, name, campus }) {
+export async function createCollege(auth, { code, name, campus, unitType = 'COLLEGE' }) {
   const normalizedCode = code.trim().toUpperCase();
   return withTransaction(async (conn) => {
     const [[dup]] = await conn.query('SELECT college_id FROM college WHERE code = ? LIMIT 1', [
@@ -140,8 +152,8 @@ export async function createCollege(auth, { code, name, campus }) {
     }
 
     const [ins] = await conn.query(
-      "INSERT INTO college (code, name_en, campus, status) VALUES (?, ?, ?, 'ACTIVE')",
-      [normalizedCode, name, campus]
+      "INSERT INTO college (code, name_en, campus, unit_type, status) VALUES (?, ?, ?, ?, 'ACTIVE')",
+      [normalizedCode, name, campus, unitType]
     );
     const collegeId = Number(ins.insertId);
     await writeAudit(
@@ -152,11 +164,11 @@ export async function createCollege(auth, { code, name, campus }) {
         action: 'COLLEGE_CREATED',
         entityType: 'COLLEGE',
         entityId: collegeId,
-        detail: { code: normalizedCode, name, campus },
+        detail: { code: normalizedCode, name, campus, unitType },
       },
       { db: conn }
     );
-    return { collegeId, code: normalizedCode, name, campus, status: 'ACTIVE' };
+    return { collegeId, code: normalizedCode, name, campus, unitType, status: 'ACTIVE' };
   });
 }
 

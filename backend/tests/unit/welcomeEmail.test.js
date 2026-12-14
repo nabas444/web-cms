@@ -420,7 +420,7 @@ describe('Role-Based First-Time Welcome Emails', () => {
       },
     };
 
-    await runIdempotentMigrations(migrationDb);
+    await runIdempotentMigrations(migrationDb, { includeReferenceSchema: false });
     expect(executedSql.some((s) => s.includes('ADD COLUMN welcome_email_sent_at'))).toBe(true);
     expect(
       executedSql.some(
