@@ -33,7 +33,7 @@ export function validatePaymentEvidencePayload(paymentCode, body = {}) {
       details.push({ field: 'receiptDate', message: 'Receipt date (YYYY-MM-DD) is required.' });
     }
     if (!body.station || !String(body.station).trim()) {
-      details.push({ field: 'station', message: 'Woreda / Sub-city police station is required (DC-10).' });
+      details.push({ field: 'station', message: 'Woreda / Sub-city police station is required.' });
     }
     const amt = Number(body.amountEntered);
     if (!Number.isFinite(amt) || amt <= 0) {
@@ -47,7 +47,7 @@ export function validatePaymentEvidencePayload(paymentCode, body = {}) {
       });
     }
     if (!body.transactionId || !String(body.transactionId).trim()) {
-      details.push({ field: 'transactionId', message: 'Bank / digital transaction ID is required (BR-044).' });
+      details.push({ field: 'transactionId', message: 'Bank / digital transaction ID is required.' });
     }
     if (!body.paymentDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.paymentDate))) {
       details.push({ field: 'paymentDate', message: 'Payment date (YYYY-MM-DD) is required.' });
@@ -70,13 +70,13 @@ export function assertOfficerMatchesPayment(paymentCode, officeTypeCode) {
   if (paymentCode === PAYMENT_CODE.WOREDA_POLICE && officeTypeCode !== 'CAMPUS_POLICE') {
     throw Errors.forbidden(
       ERROR_CODES.FORBIDDEN,
-      'Only Campus Police may verify the Woreda police receipt (BR-045).'
+      'Only Campus Police may verify the Woreda police receipt.'
     );
   }
   if (paymentCode === PAYMENT_CODE.ID_REPLACEMENT && officeTypeCode !== 'REGISTRAR') {
     throw Errors.forbidden(
       ERROR_CODES.FORBIDDEN,
-      'Only the Registrar Office may verify the ID replacement fee (BR-045).'
+      'Only the Registrar Office may verify the ID replacement fee.'
     );
   }
 }
@@ -100,7 +100,7 @@ export async function loadLostIdConfig(collegeId, db) {
     instructionsEn: String(
       instructionsEn ?? 'Pay the ID replacement fee digitally and upload the receipt with your transaction ID.'
     ),
-    policeFeeHint: String(policeFeeHint ?? '300 ETB (cash, configurable; BR-047)'),
+    policeFeeHint: String(policeFeeHint ?? '300 ETB (cash, configurable)'),
   };
 }
 

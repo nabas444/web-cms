@@ -7,7 +7,6 @@ import {
   DataTable,
   ErrorState,
   FilterBar,
-  InfoBanner,
   KpiCard,
   KpiCardSkeleton,
   LineChartCard,
@@ -159,14 +158,6 @@ export function CollegeDashboardPage() {
           </>
         }
       />
-
-      <InfoBanner
-        tone="info"
-        title="Supervisor role boundary (BR-007, FR-017)"
-        details="College Administrators monitor requests, manage college offices and staff, send reminders, reassign stalled college tasks, and file completed records. You never approve or return clearance requests."
-      >
-        Monitor, remind, reassign, and file — never approve or return.
-      </InfoBanner>
 
       <FilterBar
         ariaLabel="College dashboard period filter"

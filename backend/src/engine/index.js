@@ -54,7 +54,7 @@ export function assertStudentFormEligibility(student, formTypeCode) {
   ) {
     throw Errors.forbidden(
       ERROR_CODES.NOT_ELIGIBLE_FOR_FORM,
-      'Undergraduate regular clearance is restricted to regular undergraduate students (BR-052).'
+      'Undergraduate regular clearance is restricted to regular undergraduate students.'
     );
   }
   if (
@@ -63,7 +63,7 @@ export function assertStudentFormEligibility(student, formTypeCode) {
   ) {
     throw Errors.forbidden(
       ERROR_CODES.NOT_ELIGIBLE_FOR_FORM,
-      'Evening clearance is restricted to evening modality students (BR-052).'
+      'Evening clearance is restricted to evening modality students.'
     );
   }
   if (
@@ -72,7 +72,7 @@ export function assertStudentFormEligibility(student, formTypeCode) {
   ) {
     throw Errors.forbidden(
       ERROR_CODES.NOT_ELIGIBLE_FOR_FORM,
-      'Graduate clearance is restricted to graduate students (BR-052).'
+      'Graduate clearance is restricted to graduate students.'
     );
   }
 }
@@ -367,7 +367,7 @@ export async function approve({
     if (!arePrecedingTasksApproved(allTasks, task.sequence_no)) {
       throw Errors.conflict(
         ERROR_CODES.TASK_NOT_PENDING,
-        'All preceding mandatory offices must approve first (BR-028, BR-050).'
+        'All preceding mandatory offices must approve first.'
       );
     }
 
@@ -558,7 +558,7 @@ export async function returnTask({
   officeTypeCode = null,
 }) {
   if (!reason || !String(reason).trim()) {
-    throw Errors.validation('A written return reason is required (BR-029).', [
+    throw Errors.validation('A written return reason is required.', [
       { field: 'reason', message: 'Required.' },
     ]);
   }
@@ -796,7 +796,7 @@ export async function cancel({ requestId, studentId, cancelReason = null }) {
       if (Number(decided.cnt) > 0) {
         throw Errors.conflict(
           ERROR_CODES.CANCEL_NOT_ALLOWED,
-          'Cannot cancel after an office has recorded a decision (DC-17).'
+          'Cannot cancel after an office has recorded a decision.'
         );
       }
     }

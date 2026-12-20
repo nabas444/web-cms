@@ -93,7 +93,7 @@ export function CollegeSettingsPage() {
       <PageHeader
         title="College Settings"
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'College Settings' }]}
-        subtitle="Configure college-specific Lost ID replacement fee and digital receipt instructions (DC-05, BR-047)."
+        subtitle="Configure college-specific Lost ID replacement fee and digital receipt instructions."
       />
 
       {message && <InfoBanner tone="success">{message}</InfoBanner>}

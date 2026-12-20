@@ -11,7 +11,7 @@ export const saveDraftSchema = z.object({
 
 export const submitRequestSchema = z.object({
   declarationAccepted: z.literal(true, {
-    errorMap: () => ({ message: 'You must accept the declaration before submitting (BR-023).' }),
+    errorMap: () => ({ message: 'You must accept the declaration before submitting.' }),
   }),
 });
 

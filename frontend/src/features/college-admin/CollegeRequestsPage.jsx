@@ -156,7 +156,7 @@ export function CollegeRequestsPage() {
 
       <InfoBanner
         tone="info"
-        title="Read-only monitoring (BR-007, FR-017, DC-14)"
+        title="College monitoring view"
         details="You can inspect progress, send reminders, or reassign stalled tasks within your college, but never approve or return requests."
       >
         Inspect progress, remind, or reassign — no approve or return.

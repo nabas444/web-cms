@@ -3,6 +3,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requireRole } from '../../middleware/requireRole.js';
 import { validateBody } from '../../middleware/validate.js';
+import { Errors, ERROR_CODES } from '../../utils/errors.js';
 import {
   remindOfficeSchema,
   reassignTaskSchema,
@@ -37,7 +38,6 @@ import {
   markRecordFiled,
   getCollegeSettings,
   updateCollegeSettings,
-  listCollegeAudit,
   listCollegeDepartments,
 } from './service.js';
 import {
@@ -214,7 +214,14 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
     validateBody(updateCollegeSettingsSchema),
     wrap((req) => updateCollegeSettings(req.auth, req.body))
   );
-  router.get('/audit', ...guard, wrap((req) => listCollegeAudit(req.auth, req.query)));
+  router.get('/audit', sessionMiddleware, (_req, _res, next) =>
+    next(
+      Errors.forbidden(
+        ERROR_CODES.FORBIDDEN,
+        'Access denied. The audit log is restricted to System Administrators. View your own activity under My Activity.'
+      )
+    )
+  );
 
   return router;
 }

@@ -329,7 +329,7 @@ export function CollegeAcademicStructurePage() {
             Learn more
           </button>
           <Popover open={learnMoreOpen} onClose={() => setLearnMoreOpen(false)} className="w-72 p-3.5">
-            <p className="text-xs font-semibold text-ink">Governance boundary</p>
+            <p className="text-xs font-semibold text-ink">Read-only college view</p>
             <p className="mt-1 text-xs text-ink-muted">
               Colleges, departments, and programs are maintained centrally by the System Administrator.
             </p>
@@ -610,7 +610,7 @@ export function CollegeAcademicStructurePage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <InfoBanner tone="info">
-                  Controlled study modalities mapped to clearance forms (BR-021). Counts reflect your college only.
+                  Controlled study modalities mapped to clearance forms. Counts reflect your college only.
                 </InfoBanner>
               </div>
               <Button variant="secondary" size="sm" onClick={() => triggerExport('modalities')}>
@@ -652,7 +652,7 @@ export function CollegeAcademicStructurePage() {
                     </div>
                     <div className="mt-3">
                       <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                        Mapped clearance forms (BR-021)
+                        Mapped clearance forms
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {(mod.mappedForms || []).map((f) => (

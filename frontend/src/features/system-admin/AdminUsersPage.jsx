@@ -581,7 +581,7 @@ export function AdminUsersPage() {
       <PageHeader
         title="User management"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'User management' }]}
-        subtitle="Register accounts, manage roles and status, and run bulk imports (FR-017)."
+        subtitle="Register accounts, manage roles and status, and run bulk imports."
         actions={
           <>
             <Link
@@ -799,7 +799,7 @@ export function AdminUsersPage() {
       {/* Users Table */}
       <Card
         title="University accounts"
-        subtitle="Account directory only — individual student requests are never visible (FR-017)."
+        subtitle="Search, filter, and manage university user accounts."
         action={
           items.length > 0 ? (
             <button

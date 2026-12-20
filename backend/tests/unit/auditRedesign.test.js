@@ -201,7 +201,7 @@ describe('Part 2: Audit Log Redesign — Privacy, Scoping, Auth Recording, Role 
         findUserSessionByEmail: async () => ({
           user: { user_id: 55, university_email: 'student@aau.edu.et', full_name: 'Abebe', status: 'ACTIVE' },
           assignments: [{ role_code: ROLE_CODE.STUDENT, college_id: 1, status: 'ACTIVE' }],
-          student: { college_id: 1 },
+          student: { student_number: 'UGR/0074/16', college_id: 1, program_id: 1 },
           unreadNotifications: 0,
         }),
         markSignIn: async () => ({ isFirstSignIn: false, welcomeClaimed: false }),

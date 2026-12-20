@@ -117,8 +117,8 @@ export function CollegeRequestDetailPage() {
 
       <InfoBanner
         tone="info"
-        title="Supervisor view (DC-14, BR-007)"
-        details="Approve and Return controls are unavailable to College Administrators. Use Remind or Reassign to unblock delays. Cross-college tasks (Kennedy Library) support Remind only (FR-047)."
+        title="Supervisor view"
+        details="Approve and Return controls are unavailable to College Administrators. Use Remind or Reassign to unblock delays. Cross-college tasks (Kennedy Library) support Remind only."
       >
         Remind or reassign stalled tasks — Approve and Return are unavailable.
       </InfoBanner>

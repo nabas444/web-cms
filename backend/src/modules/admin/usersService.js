@@ -936,7 +936,7 @@ export async function createUser(auth, body) {
       if (existingAdmin) {
         throw Errors.conflict(
           ERROR_CODES.ADMIN_ALREADY_EXISTS,
-          `College ${col.code} already has an active College Administrator (FR-010).`
+          `College ${col.code} already has an active College Administrator.`
         );
       }
 

@@ -55,13 +55,13 @@ export function AccessLogPage() {
       <PageHeader
         title="My Access Log"
         breadcrumbs={[{ label: 'Home', to: '/office' }, { label: 'My Access Log' }]}
-        subtitle="Read-only audit log of opened photos and receipts (FR-113)."
+        subtitle="Read-only view log of opened photos and receipts."
         statusPills={<StatusBadge tone="info" label="Audit trail" />}
       />
 
       <InfoBanner
         tone="info"
-        title="Automatic view logging (FR-113)"
+        title="Automatic view logging"
         details="Every view of a student photo or police receipt is automatically recorded in this read-only audit trail."
       >
         Photo and receipt views are logged automatically.

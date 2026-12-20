@@ -84,7 +84,6 @@ export function getNavGroupsForUser(user) {
         items: [
           { to: '/college/announcements', labelKey: 'nav.announcements', icon: 'Megaphone' },
           { to: '/college/settings', labelKey: 'nav.collegeSettings', icon: 'Settings' },
-          { to: '/college/audit', labelKey: 'nav.auditLog', icon: 'Shield' },
           { to: '/my-activity', labelKey: 'nav.myActivity', icon: 'Clock' },
         ],
       },

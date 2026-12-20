@@ -76,7 +76,7 @@ export function CorrectResubmitPage() {
         <InfoBanner
           tone="danger"
           title={`Returned by ${req.returnInfo.officeTitle}`}
-          details={`After you resubmit, this request returns directly to ${req.returnInfo.officeTitle} without repeating already approved stages (BR-032).`}
+          details={`After you resubmit, this request returns directly to ${req.returnInfo.officeTitle} without repeating already approved stages.`}
         >
           {req.returnInfo.reason}
         </InfoBanner>
@@ -85,7 +85,7 @@ export function CorrectResubmitPage() {
 
       <Card
         title="Requested corrections"
-        subtitle="Only items flagged by the returning office are unlocked (DC-31)."
+        subtitle="Only items flagged by the returning office are unlocked."
       >
         <DynamicForm
           fields={req.fields}

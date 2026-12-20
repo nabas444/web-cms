@@ -50,7 +50,7 @@ export function assertNoAdminRegistrarConflict(existingRoleCodes = [], newRoleCo
   ) {
     throw Errors.conflict(
       ERROR_CODES.ROLE_COMBINATION_NOT_ALLOWED,
-      'College Administrator and Registrar Officer roles cannot be combined (FR-042).'
+      'College Administrator and Registrar Officer roles cannot be combined.'
     );
   }
 }
@@ -573,7 +573,7 @@ export async function reassignCollegeTask(auth, taskId, { officerUserId, note = 
     if (task.office_scope_type === 'CROSS_COLLEGE') {
       throw Errors.forbidden(
         ERROR_CODES.FORBIDDEN,
-        'Cross-college tasks (e.g. Kennedy Library) can only be reminded, not reassigned (FR-047).'
+        'Cross-college tasks (e.g. Kennedy Library) can only be reminded, not reassigned.'
       );
     }
     if (task.task_status !== 'PENDING') {

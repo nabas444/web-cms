@@ -517,7 +517,7 @@ export async function listAcademicModalities({ collegeId = null } = {}, db = get
       code: MODALITY.REGULAR,
       label: 'Regular',
       kind: 'WORKFLOW_MODALITY',
-      description: 'Standard daytime full-time study modality driving clearance form suggestion (BR-021).',
+      description: 'Standard daytime full-time study modality driving clearance form suggestion.',
       legacyModality: MODALITY.REGULAR,
       programCount: progByMod.get(MODALITY.REGULAR)?.active ?? 0,
       studentCount: studByMod.get(MODALITY.REGULAR) ?? 0,
@@ -528,7 +528,7 @@ export async function listAcademicModalities({ collegeId = null } = {}, db = get
       code: MODALITY.EVENING,
       label: 'Evening',
       kind: 'WORKFLOW_MODALITY',
-      description: 'Evening / continuing study modality driving Evening clearance form routing (BR-021).',
+      description: 'Evening / continuing study modality driving Evening clearance form routing.',
       legacyModality: MODALITY.EVENING,
       programCount: progByMod.get(MODALITY.EVENING)?.active ?? 0,
       studentCount: studByMod.get(MODALITY.EVENING) ?? 0,
@@ -572,7 +572,7 @@ export async function listAcademicModalities({ collegeId = null } = {}, db = get
 
   return {
     controlledNotice:
-      'Study modalities are controlled university reference data mapped to clearance forms (BR-021) and cannot be added or renamed here.',
+      'Study modalities are controlled university reference data mapped to clearance forms and cannot be added or renamed here.',
     workflowModalities,
     deliveryModalities,
   };
@@ -1662,7 +1662,7 @@ export async function exportAcademicStructureCsv(auth, query = {}, { db = getPoo
     fileName = 'aau-modalities.csv';
     rowCount = combined.length;
     csv = buildCsv(
-      ['Code', 'Modality', 'Kind', 'Clearance Forms (BR-021)', 'Programs', 'Students'],
+      ['Code', 'Modality', 'Kind', 'Clearance Forms', 'Programs', 'Students'],
       combined.map((m) => [
         m.code,
         m.label,

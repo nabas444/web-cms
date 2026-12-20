@@ -34,7 +34,7 @@ export function validateWorkflowStagesForPublish(stages = []) {
   const issues = [];
   if (last.office_type_code !== 'REGISTRAR' || !last.is_locked_last) {
     issues.push(
-      'The final stage of every active workflow must be the Registrar Office with is_locked_last = 1 (BR-015).'
+      'The final stage of every active workflow must be the Registrar Office with is_locked_last = 1.'
     );
   }
   return { valid: issues.length === 0, issues };
@@ -743,7 +743,7 @@ export async function createCollegeAdministrator(auth, collegeId, { email, fullN
     if (existingAdmin) {
       throw Errors.conflict(
         ERROR_CODES.ADMIN_ALREADY_EXISTS,
-        'This college already has an active College Administrator (FR-010).'
+        'This college already has an active College Administrator.'
       );
     }
 

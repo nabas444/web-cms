@@ -74,7 +74,7 @@ function PersonDetailDrawer({ userId, onClose }) {
       open={Boolean(userId)}
       onClose={onClose}
       title="Person summary"
-      description="Read-only college directory profile (BR-007)."
+      description="Read-only college directory profile."
       size="md"
     >
       {isLoading ? (
@@ -557,7 +557,7 @@ export function CollegePeoplePage() {
       <InfoBanner
         tone="info"
         title="Read-only college roster"
-        details="Per BR-007, College Administrators supervise only their own college. Account creation, role changes, and suspension are managed by System Administration; office assignments remain under Staff & Assignments."
+        details="College Administrators supervise only their own college. Account creation, role changes, and suspension are managed by System Administration; office assignments remain under Staff & Assignments."
       >
         Scoped strictly to {college?.name || 'your college'} — select a student or officer to view details.
       </InfoBanner>

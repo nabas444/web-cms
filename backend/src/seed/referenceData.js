@@ -191,7 +191,7 @@ export async function seedReferenceData(conn, dates, org) {
     ['lost_id.fee_amount', JSON.stringify({ value: 200 })],
     ['lost_id.payment_account', JSON.stringify({ value: 'Sample Bank 1000 0000 0000' })],
     ['lost_id.payment_instructions_en', JSON.stringify({ value: 'Pay 200 ETB digitally and upload the receipt with your transaction ID.' })],
-    ['lost_id.police_fee_hint', JSON.stringify({ value: '300 ETB (cash, configurable; BR-047)' })],
+    ['lost_id.police_fee_hint', JSON.stringify({ value: '300 ETB (cash, configurable)' })],
   ];
   for (const [key, val] of configs) {
     await conn.query(

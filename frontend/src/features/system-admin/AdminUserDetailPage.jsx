@@ -313,15 +313,6 @@ export function AdminUserDetailPage() {
         </div>
       </Card>
 
-      <InfoBanner
-        compact
-        tone="info"
-        title="Account governance boundary (FR-017)"
-        details="System Administrators manage accounts, roles, and access status only. Individual student clearance requests are never visible here."
-      >
-        Account management only — individual student requests are never shown.
-      </InfoBanner>
-
       {user.emailDeliveryStatus && user.emailDeliveryStatus !== 'DELIVERABLE' && (
         <InfoBanner
           tone={user.emailDeliveryStatus === 'FLAGGED_FAKE' ? 'warning' : 'danger'}

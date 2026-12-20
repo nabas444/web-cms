@@ -136,7 +136,7 @@ export function AdminSettingsPage() {
       <PageHeader
         title="Platform Settings"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Platform Settings' }]}
-        subtitle="Academic calendar, reminder/overdue SLA thresholds, Lost ID defaults, and AI limits (SA-16, SA-17, BR-076)."
+        subtitle="Academic calendar, reminder/overdue SLA thresholds, Lost ID defaults, and AI limits."
       />
       {msg && <InfoBanner tone="success">{msg}</InfoBanner>}
       {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
@@ -144,7 +144,7 @@ export function AdminSettingsPage() {
       <form onSubmit={handleSave} className="space-y-6">
         <Card
           title="Academic calendar & Lost ID defaults"
-          subtitle="Applies to new clearance requests and Lost Student ID payment guidance (BR-047)."
+          subtitle="Applies to new clearance requests and Lost Student ID payment guidance."
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
@@ -172,7 +172,7 @@ export function AdminSettingsPage() {
               id="set-fee"
               label="Default Lost ID fee (ETB)"
               type="number"
-              help="Registrar digital replacement fee (BR-047)."
+              help="Registrar digital replacement fee."
               value={form.lostIdFeeAmount}
               onChange={(e) => setForm({ ...form, lostIdFeeAmount: e.target.value })}
             />
@@ -188,7 +188,7 @@ export function AdminSettingsPage() {
         </Card>
 
         <Card
-          title="Reminders, overdue escalation & email retries (BR-066)"
+          title="Reminders, overdue escalation & email retries"
           subtitle="Controls automated officer reminders and email retry backoff."
         >
           <div className="grid gap-4 sm:grid-cols-3">
@@ -222,7 +222,7 @@ export function AdminSettingsPage() {
         </Card>
 
         <Card
-          title="AI Clearance Assistant limits & retention (BR-076)"
+          title="AI Clearance Assistant limits & retention"
           subtitle="Informational assistant guardrails — student records are never sent to Gemini."
         >
           <div className="space-y-4">

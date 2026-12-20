@@ -1404,7 +1404,7 @@ export function AdminAcademicStructurePage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <InfoBanner tone="info">
-                  Controlled university reference data mapped to clearance forms (BR-021). Read-only.
+                  Controlled university reference data mapped to clearance forms. Read-only.
                 </InfoBanner>
               </div>
               <Button variant="secondary" size="sm" onClick={() => triggerExport('modalities')}>
@@ -1447,7 +1447,7 @@ export function AdminAcademicStructurePage() {
                       </div>
                       <div className="mt-3">
                         <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                          Mapped clearance forms (BR-021)
+                          Mapped clearance forms
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                           {(mod.mappedForms || []).map((f) => (

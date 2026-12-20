@@ -3,10 +3,10 @@ import { Link } from 'react-router-dom';
 import {
   BarChartCard,
   CalendarWidget,
+  Card,
   DonutCard,
   ErrorState,
   FilterBar,
-  InfoBanner,
   KpiCard,
   KpiCardSkeleton,
   LineChartCard,
@@ -290,47 +290,43 @@ export function AdminDashboardPage() {
         </div>
       </section>
 
-      {/* Row 3: Governance Boundary (FR-017) + Real Schedule Calendar */}
+      {/* Row 3: Quick actions + Real Schedule Calendar */}
       <section
-        aria-label="Governance and schedule"
+        aria-label="Quick actions and schedule"
         className="grid grid-cols-1 gap-4 xl:grid-cols-12"
       >
         <div className="xl:col-span-8">
-          <InfoBanner
-            tone="info"
-            title="System Governance Boundary (FR-017)"
-            details="System Administrators configure colleges, roles, workflows, settings, imports, and AI knowledge documents using aggregate metrics only — never viewing or deciding individual student clearance requests."
-            actions={
-              <>
-                <Link
-                  to="/admin/colleges"
-                  className="inline-flex min-h-[34px] items-center rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-hover"
-                >
-                  Manage colleges
-                </Link>
-                <Link
-                  to="/admin/users"
-                  className="inline-flex min-h-[34px] items-center rounded-xl border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
-                >
-                  User management
-                </Link>
-                <Link
-                  to="/admin/workflows"
-                  className="inline-flex min-h-[34px] items-center rounded-xl border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
-                >
-                  Form workflows
-                </Link>
-                <Link
-                  to="/admin/ai-knowledge"
-                  className="inline-flex min-h-[34px] items-center rounded-xl border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
-                >
-                  AI Knowledge Docs
-                </Link>
-              </>
-            }
+          <Card
+            title="Quick actions"
+            subtitle="Jump directly to core university configuration and account management."
           >
-            Aggregate-only configuration view — individual student requests are never visible.
-          </InfoBanner>
+            <div className="flex flex-wrap gap-2.5">
+              <Link
+                to="/admin/colleges"
+                className="inline-flex min-h-[38px] items-center rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-hover"
+              >
+                Manage colleges
+              </Link>
+              <Link
+                to="/admin/users"
+                className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
+              >
+                User management
+              </Link>
+              <Link
+                to="/admin/workflows"
+                className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
+              >
+                Form workflows
+              </Link>
+              <Link
+                to="/admin/ai-knowledge"
+                className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
+              >
+                AI Knowledge Docs
+              </Link>
+            </div>
+          </Card>
         </div>
 
         <div className="xl:col-span-4">

@@ -341,7 +341,7 @@ export async function getTaskReview(auth, taskId) {
   let blockedReason = null;
   if (!precedingOk) {
     blockedReason =
-      'Approval is disabled until all mandatory preceding offices approve (BR-028, BR-050).';
+      'Approval is disabled until all mandatory preceding offices approve.';
   } else if (requiresPaymentVerification && !paymentSubmitted) {
     blockedReason =
       'Waiting for the student to upload required payment evidence before this stage can be verified.';

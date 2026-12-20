@@ -228,7 +228,7 @@ export function AiKnowledgePage() {
 
       <InfoBanner
         tone="info"
-        title="Public official documents only (BR-074, BR-075)"
+        title="Public official documents only"
         details="Never upload student records or personal data. Only versions that are both APPROVED and INDEXED are used to answer student questions. Retiring a version removes it from Gemini File Search."
       >
         Only approved &amp; indexed public documents answer student questions.

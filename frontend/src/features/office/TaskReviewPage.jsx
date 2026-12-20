@@ -110,7 +110,7 @@ export function TaskReviewPage() {
 
   async function handleReturn() {
     if (reason.trim().length < 1) {
-      setActionError('A written return reason is required (BR-029).');
+      setActionError('A written return reason is required.');
       return;
     }
     const items = returnOptions?.correctItems || [];
@@ -121,7 +121,7 @@ export function TaskReviewPage() {
           ? [items[0].itemId]
           : [];
     if (chosenIds.length === 0) {
-      setActionError('Select at least one item the student must correct (DC-31).');
+      setActionError('Select at least one item the student must correct.');
       return;
     }
 
@@ -236,7 +236,7 @@ export function TaskReviewPage() {
       {task.requiresPaymentVerification && task.payment && (
         <Card
           title={task.payment.label}
-          subtitle="Verify receipt and payment details (BR-039, BR-045)."
+          subtitle="Verify receipt and payment details."
           actions={
             <StatusBadge
               tone={statusTone(task.payment.verificationStatus)}
@@ -315,7 +315,7 @@ export function TaskReviewPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-ink-muted">
                   Student photo access is restricted to Campus Police and writes a `record_view_log`
-                  entry (FR-113).
+                  entry.
                 </p>
                 <Button
                   type="button"
@@ -345,7 +345,7 @@ export function TaskReviewPage() {
         subtitle={
           isRegistrar
             ? 'Full clearance record for final Registrar sign-off.'
-            : 'Fields required for your office decision (FR-029).'
+            : 'Fields required for your office decision.'
         }
       >
         {fieldEntries.length === 0 ? (
@@ -424,7 +424,7 @@ export function TaskReviewPage() {
       <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-strong bg-surface/95 px-4 py-3 shadow-tooltip backdrop-blur-sm">
         <p className="text-xs font-medium text-ink-muted">
           {task.actions?.blockedReason
-            ? 'Approval locked until earlier stages clear (BR-028).'
+            ? 'Approval locked until earlier stages clear.'
             : 'Verify details before recording your decision.'}
         </p>
         <div className="flex flex-wrap justify-end gap-2.5">

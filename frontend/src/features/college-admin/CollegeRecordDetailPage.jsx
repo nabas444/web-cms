@@ -86,7 +86,7 @@ export function CollegeRecordDetailPage() {
 
       <InfoBanner
         tone="info"
-        title="Archive filing confirmation (BR-053)"
+        title="Archive filing confirmation"
         details={`Filing records receipt in your college archive. The clearance request status remains ${rec.requestStatus}.`}
       >
         Logs college archive receipt — status remains <strong>{rec.requestStatus}</strong>.

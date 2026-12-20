@@ -63,7 +63,7 @@ export function RequestStep1Page() {
       {!data.form.suggested && typeCode !== 'LOST_ID' && (
         <InfoBanner
           tone="warning"
-          title="Form differs from your record (BR-052)"
+          title="Form differs from your record"
           details="Students can only request clearance for their own college and study modality. Check that this clearance form matches your academic record."
         >
           Confirm this form matches your college and modality.

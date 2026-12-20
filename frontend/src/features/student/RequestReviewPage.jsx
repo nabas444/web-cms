@@ -74,7 +74,7 @@ export function RequestReviewPage() {
       <Card title="Declaration (required)">
         <Checkbox
           id="submit-declaration"
-          label="I confirm that the information and documents provided are accurate and complete (BR-023)."
+          label="I confirm that the information and documents provided are accurate and complete."
           checked={declared}
           onChange={(e) => setDeclared(e.target.checked)}
         />

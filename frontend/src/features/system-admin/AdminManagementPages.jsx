@@ -128,7 +128,7 @@ export function AdminTitlesPage() {
     },
     {
       key: 'effectiveTitle',
-      label: 'Display title (FR-119)',
+      label: 'Display title',
       sortable: false,
       render: (r) => {
         const currentVal = drafts[r.roleId] ?? r.effectiveTitle;
@@ -180,7 +180,7 @@ export function AdminTitlesPage() {
       <PageHeader
         title="Display Titles"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Display Titles' }]}
-        subtitle="Update UI labels without altering role permissions or historical audit logs (FR-119, FR-120)."
+        subtitle="Update display labels without altering role permissions or historical audit records."
       />
       {savedMsg && <InfoBanner tone="success">{savedMsg}</InfoBanner>}
       <Card title="Configurable office & role titles">
@@ -222,7 +222,7 @@ export function AdminWorkflowsPage() {
     },
     {
       key: 'formNoLabel',
-      label: 'Official form no. (DC-06)',
+      label: 'Official form no.',
       render: (r) => <span className="text-ink-muted">{r.formNoLabel}</span>,
     },
     {
@@ -248,7 +248,7 @@ export function AdminWorkflowsPage() {
       />
       <InfoBanner
         tone="info"
-        title="Sequential routing policy (BR-015)"
+        title="Sequential routing policy"
         details="Every active workflow runs sequentially and ends with the Registrar Office locked as the final approving stage."
       >
         Sequential routing with Registrar Office locked last.
@@ -307,7 +307,7 @@ export function AdminCrossCollegePage() {
       <PageHeader
         title="Cross-College Offices"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Cross-College Offices' }]}
-        subtitle="Kennedy Library local (6 Kilo) and university-wide (Graduate & Lost ID) routing rules (DC-12, SA-15)."
+        subtitle="Kennedy Library local (6 Kilo) and university-wide (Graduate & Lost ID) routing rules."
       />
       <Card title="Cross-college routing scopes">
         <DataTable
@@ -390,7 +390,7 @@ export function AdminAuditPage() {
       <PageHeader
         title="Global Audit Log"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Audit Log' }]}
-        subtitle="Append-only university-wide governance and clearance audit log (SA-22, BR-067)."
+        subtitle="Append-only university-wide administrative and clearance audit log."
         statusPills={<StatusBadge tone="info" label="Immutable ledger" />}
       />
 

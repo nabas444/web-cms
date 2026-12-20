@@ -79,7 +79,7 @@ export function CollegeRecordsPage() {
       <PageHeader
         title="Completed Records"
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'Completed Records' }]}
-        subtitle="File completed clearance records received from the Registrar Office (BR-053)."
+        subtitle="File completed clearance records received from the Registrar Office."
       />
 
       <FilterBar

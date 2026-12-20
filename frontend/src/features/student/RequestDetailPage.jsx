@@ -303,7 +303,7 @@ export function RequestDetailPage() {
         }
       >
         <p className="text-sm text-ink-muted">
-          Cancelling is allowed only before any office has recorded a decision (DC-17).
+          Cancelling is allowed only before any office has recorded a decision.
         </p>
       </Dialog>
     </div>

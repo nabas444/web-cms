@@ -321,7 +321,7 @@ export function ProfilePage() {
         { icon: 'CreditCard', label: 'Staff ID', value: `AAU-${profile.userId}` },
         { icon: 'Building2', label: 'College', value: user?.college?.name || lookup.get('college') || '—' },
         { icon: 'Globe', label: 'Campus', value: user?.college?.campus || 'Addis Ababa University' },
-        { icon: 'ShieldCheck', label: 'Oversight scope', value: 'Supervision & filing (BR-007)' },
+        { icon: 'ShieldCheck', label: 'Oversight scope', value: 'College supervision & filing' },
       ];
     }
 
@@ -330,7 +330,7 @@ export function ProfilePage() {
         { icon: 'CreditCard', label: 'Admin ID', value: `SYS-${profile.userId}` },
         { icon: 'ShieldCheck', label: 'Access tier', value: scope.roleLabel },
         { icon: 'Globe', label: 'Managed scope', value: 'All AAU campuses' },
-        { icon: 'FileCheck2', label: 'Governance', value: 'Aggregate-only (FR-017)' },
+        { icon: 'FileCheck2', label: 'Access scope', value: 'Platform administration' },
       ];
     }
 
@@ -670,7 +670,7 @@ export function ProfilePage() {
                     {roleGroup === 'STUDENT' ? (
                       <InfoBanner
                         tone="info"
-                        title="Public QR verification (BR-063)"
+                        title="Public QR verification"
                         details="Official AAU completion PDFs carry a unique QR code so employers, registrars, and offices can confirm authenticity without logging in. Only reference number, student name, completion date, and office approval names are shown."
                       >
                         QR verification is always active on official completion records.
@@ -678,7 +678,7 @@ export function ProfilePage() {
                     ) : (
                       <InfoBanner
                         tone="info"
-                        title="Audit trail active (FR-113)"
+                        title="Activity logging active"
                         details="All clearance decisions, administrative actions, and sensitive record views (such as student photos or police receipts) are recorded in an append-only university audit log."
                         actions={
                           <Link

@@ -197,7 +197,7 @@ export function AdminCollegesPage() {
       <PageHeader
         title="Colleges & Schools"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Colleges & Schools' }]}
-        subtitle="Register AAU colleges and assign one active College Administrator per college (FR-010, DC-13)."
+        subtitle="Register AAU colleges and assign one active College Administrator per college."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -332,7 +332,7 @@ export function AdminCollegesPage() {
           />
           <Field
             id="col-campus"
-            label="Campus (drives 6 Kilo Kennedy rule, DC-13)"
+            label="Campus"
             required
             value={campus}
             onChange={(e) => setCampus(e.target.value)}

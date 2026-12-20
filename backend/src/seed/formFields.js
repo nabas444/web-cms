@@ -100,7 +100,7 @@ export async function seedFormFieldsAndChecklists(conn, formIds, org) {
           { value: 'WITHDRAWAL', label: 'Withdrawal from graduate program' },
         ],
         req: 1,
-        help: 'Select whether you are clearing for graduation or program withdrawal (DC-11, DC-30).',
+        help: 'Select whether you are clearing for graduation or program withdrawal.',
       },
       {
         key: 'trigger_date',

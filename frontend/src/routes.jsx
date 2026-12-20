@@ -40,7 +40,6 @@ import { CollegeRecordsPage } from './features/college-admin/CollegeRecordsPage.
 import { CollegeRecordDetailPage } from './features/college-admin/CollegeRecordDetailPage.jsx';
 import { ManagedAnnouncementsPage } from './features/college-admin/ManagedAnnouncementsPage.jsx';
 import { CollegeSettingsPage } from './features/college-admin/CollegeSettingsPage.jsx';
-import { CollegeAuditPage } from './features/college-admin/CollegeAuditPage.jsx';
 import { AdminDashboardPage } from './features/system-admin/AdminDashboardPage.jsx';
 import { AdminClearanceSummaryPage } from './features/system-admin/AdminClearanceSummaryPage.jsx';
 import { AdminCollegesPage } from './features/system-admin/AdminCollegesPage.jsx';
@@ -158,7 +157,7 @@ export function AppRoutes() {
             element={<ManagedAnnouncementsPage scopeTitle="College Announcements" />}
           />
           <Route path="/college/settings" element={<CollegeSettingsPage />} />
-          <Route path="/college/audit" element={<CollegeAuditPage />} />
+          <Route path="/college/audit" element={<Navigate to="/access-denied?reason=FORBIDDEN" replace />} />
         </Route>
       </Route>
 

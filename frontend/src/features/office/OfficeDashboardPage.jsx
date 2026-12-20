@@ -179,7 +179,7 @@ export function OfficeDashboardPage() {
             <InfoBanner
               compact
               tone="info"
-              title="Sequential gating active (BR-028, BR-050)"
+              title="Sequential gating active"
               details={`${counts.waiting} request(s) are still waiting on earlier offices and cannot be approved until every mandatory preceding stage clears.`}
             >
               {counts.waiting} request(s) waiting on earlier offices before approval.
@@ -287,7 +287,7 @@ export function OfficeDashboardPage() {
           {scopeBreakdown && (
             <Card
               title="Dual-scope queue breakdown (KEN-01)"
-              subtitle="Local 6 Kilo vs. cross-college queues (FR-047, FR-048)."
+              subtitle="Local 6 Kilo vs. cross-college queues."
             >
               <div className="space-y-3">
                 <Bar

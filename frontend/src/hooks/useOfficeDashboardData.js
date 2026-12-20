@@ -4,15 +4,15 @@ import { getOfficeDashboard } from '../api/endpoints/office.js';
 
 const OFFICE_PROFILES = {
   REGISTRAR: {
-    subtitle: 'Final sign-off & QR-verified completion PDFs (BR-015).',
+    subtitle: 'Final sign-off & QR-verified completion PDFs.',
     queueTitle: 'Clearance requests awaiting action',
-    queueSubtitle: 'Ready once all preceding offices approve (BR-028, BR-050).',
+    queueSubtitle: 'Ready once all preceding offices approve.',
     pendingLabel: 'Awaiting Final Sign-Off',
     overdueLabel: 'Overdue Final Reviews',
     resubmittedLabel: 'Resubmitted to Registrar',
     fourthMetric: 'waiting',
     waitingLabel: 'Waiting on Earlier Offices',
-    waitingHint: 'Locked until earlier stages approve (BR-028)',
+    waitingHint: 'Locked until earlier stages approve',
     decidedLabel: 'Completed Clearances',
     deadlineBadge: 'Registrar',
   },
@@ -27,7 +27,7 @@ const OFFICE_PROFILES = {
     deadlineBadge: 'Library',
   },
   FINANCIAL_SERVICES: {
-    subtitle: 'Tuition, cost-sharing, and sponsorship clearance (FR-053).',
+    subtitle: 'Tuition, cost-sharing, and sponsorship clearance.',
     queueTitle: 'Clearance requests awaiting action',
     queueSubtitle: 'Self-sponsored & foreign students; government-sponsored auto-skips.',
     pendingLabel: 'Awaiting Fee & Sponsorship Check',
@@ -57,9 +57,9 @@ const OFFICE_PROFILES = {
     deadlineBadge: 'Student Svc',
   },
   CAMPUS_POLICE: {
-    subtitle: 'Woreda Police confirmation & Lost ID receipts (FR-082).',
+    subtitle: 'Woreda Police confirmation & Lost ID receipts.',
     queueTitle: 'Clearance requests awaiting action',
-    queueSubtitle: 'Photo and receipt views are logged automatically (FR-113).',
+    queueSubtitle: 'Photo and receipt views are logged automatically.',
     pendingLabel: 'Awaiting Lost ID Verification',
     overdueLabel: 'Overdue Verifications',
     resubmittedLabel: 'Resubmitted Police Receipts',

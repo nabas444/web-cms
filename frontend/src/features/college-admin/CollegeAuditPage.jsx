@@ -63,7 +63,7 @@ export function CollegeAuditPage() {
       <PageHeader
         title="College Audit Log"
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'Audit Log' }]}
-        subtitle="Append-only operational and administrative history scoped to your college (BR-067, DC-28)."
+        subtitle="Append-only operational and administrative history scoped to your college."
         statusPills={<StatusBadge tone="info" label="Immutable ledger" />}
       />
 

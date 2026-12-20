@@ -91,7 +91,7 @@ export function PaymentEvidenceForm({ requestId, payment, onSaved }) {
       {!isPolice && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-3.5 text-sm">
           <div>
-            <p className="text-xs text-ink-subtle">Configured fee &amp; bank account (DC-05)</p>
+            <p className="text-xs text-ink-subtle">Configured fee &amp; bank account</p>
             <p className="mt-0.5 font-semibold text-ink">
               {payment.expectedAmount} ETB · {payment.expectedAccount}
             </p>
@@ -190,7 +190,7 @@ export function PaymentEvidenceForm({ requestId, payment, onSaved }) {
 
       {payment.files?.length > 0 && (
         <div className="border-t border-border pt-3">
-          <p className="text-xs font-semibold text-ink-muted">Evidence history (FR-071)</p>
+          <p className="text-xs font-semibold text-ink-muted">Evidence history</p>
           <ul className="mt-1.5 divide-y divide-border text-xs">
             {payment.files.map((f) => (
               <li key={f.fileId} className="flex items-center justify-between gap-3 py-2">
