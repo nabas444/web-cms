@@ -3,6 +3,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
 import { requireSession } from '../../middleware/session.js';
 import { requireRole } from '../../middleware/requireRole.js';
+import { requirePermission } from '../../middleware/requirePermission.js';
 import {
   listOfficeTypes,
   listRoles,
@@ -14,7 +15,7 @@ import {
   getAcademicReference,
 } from './controller.js';
 
-export function buildLookupsRouter({ sessionMiddleware = requireSession } = {}) {
+export function buildLookupsRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
   const adminRoles = [ROLE_CODE.COLLEGE_ADMIN, ROLE_CODE.SYSTEM_ADMIN];
 
@@ -26,7 +27,14 @@ export function buildLookupsRouter({ sessionMiddleware = requireSession } = {}) 
   router.get('/departments', sessionMiddleware, requireRole(...adminRoles), listDepartmentLookup);
   router.get('/programs', sessionMiddleware, requireRole(...adminRoles), listProgramLookup);
   router.get('/programs/:programId/offerings', sessionMiddleware, requireRole(...adminRoles), listProgramOfferingLookup);
-  router.get('/return-options', sessionMiddleware, requireRole('OFFICE_ROLES'), async (req, res, next) => {
+  router.get(
+    '/return-options',
+    sessionMiddleware,
+    requirePermission(['VIEW_TASK_QUEUE', 'APPROVE_RETURN_TASK'], {
+      legacyRoles: ['OFFICE_ROLES'],
+      env,
+    }),
+    async (req, res, next) => {
     try {
       const db = getPool();
       const taskId = Number(req.query.taskId);

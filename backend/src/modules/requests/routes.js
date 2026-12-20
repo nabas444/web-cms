@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
-import { requireRole } from '../../middleware/requireRole.js';
+import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
 import { createUploadMiddleware } from '../../middleware/upload.js';
 import {
@@ -30,42 +30,52 @@ import {
   getGateView,
 } from './controller.js';
 
-export function buildRequestsRouter({ sessionMiddleware = requireSession } = {}) {
+export function buildRequestsRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
-  const studentOnly = [sessionMiddleware, requireRole(ROLE_CODE.STUDENT)];
+  const viewOwn = [
+    sessionMiddleware,
+    requirePermission('VIEW_OWN_REQUESTS', { legacyRoles: [ROLE_CODE.STUDENT], env }),
+  ];
+  const submitOwn = [
+    sessionMiddleware,
+    requirePermission('SUBMIT_REQUEST', { legacyRoles: [ROLE_CODE.STUDENT], env }),
+  ];
   const uploadDoc = createUploadMiddleware({ fieldName: 'file' });
 
-  router.get('/', ...studentOnly, listMyRequests);
-  router.post('/', ...studentOnly, validateBody(createRequestSchema), createRequest);
-  router.get('/:requestId', ...studentOnly, getMyRequest);
-  router.delete('/:requestId', ...studentOnly, discardDraft);
-  router.put('/:requestId/draft', ...studentOnly, validateBody(saveDraftSchema), saveDraft);
-  router.post('/:requestId/documents', ...studentOnly, uploadDoc, uploadRequestDocument);
-  router.delete('/:requestId/documents/:fileId', ...studentOnly, removeRequestDocument);
-  router.post('/:requestId/submit', ...studentOnly, validateBody(submitRequestSchema), submitRequest);
-  router.post('/:requestId/cancel', ...studentOnly, validateBody(cancelRequestSchema), cancelRequest);
+  router.get('/', ...viewOwn, listMyRequests);
+  router.post('/', ...submitOwn, validateBody(createRequestSchema), createRequest);
+  router.get('/:requestId', ...viewOwn, getMyRequest);
+  router.delete('/:requestId', ...submitOwn, discardDraft);
+  router.put('/:requestId/draft', ...submitOwn, validateBody(saveDraftSchema), saveDraft);
+  router.post('/:requestId/documents', ...submitOwn, uploadDoc, uploadRequestDocument);
+  router.delete('/:requestId/documents/:fileId', ...submitOwn, removeRequestDocument);
+  router.post('/:requestId/submit', ...submitOwn, validateBody(submitRequestSchema), submitRequest);
+  router.post('/:requestId/cancel', ...submitOwn, validateBody(cancelRequestSchema), cancelRequest);
   router.post(
     '/:requestId/resubmit',
-    ...studentOnly,
+    ...submitOwn,
     validateBody(resubmitRequestSchema),
     resubmitRequest
   );
-  router.get('/:requestId/history', ...studentOnly, getMyRequestHistory);
-  router.get('/:requestId/payments', ...studentOnly, getMyPayments);
+  router.get('/:requestId/history', ...viewOwn, getMyRequestHistory);
+  router.get('/:requestId/payments', ...viewOwn, getMyPayments);
   router.put(
     '/:requestId/payments/:paymentCode/evidence',
-    ...studentOnly,
+    ...submitOwn,
     uploadDoc,
     submitPaymentEvidence
   );
-  router.get('/:requestId/gate', ...studentOnly, getGateView);
+  router.get('/:requestId/gate', ...viewOwn, getGateView);
 
-  const completionRoles = [
+  const completionGuard = [
     sessionMiddleware,
-    requireRole(ROLE_CODE.STUDENT, ROLE_CODE.COLLEGE_ADMIN, ROLE_CODE.REGISTRAR_OFFICER),
+    requirePermission(['VIEW_OWN_REQUESTS', 'VIEW_COMPLETED_RECORDS'], {
+      legacyRoles: [ROLE_CODE.STUDENT, ROLE_CODE.COLLEGE_ADMIN, ROLE_CODE.REGISTRAR_OFFICER],
+      env,
+    }),
   ];
-  router.get('/:requestId/completion', ...completionRoles, getCompletion);
-  router.get('/:requestId/completion/pdf', ...completionRoles, downloadCompletionPdf);
+  router.get('/:requestId/completion', ...completionGuard, getCompletion);
+  router.get('/:requestId/completion/pdf', ...completionGuard, downloadCompletionPdf);
 
   return router;
 }

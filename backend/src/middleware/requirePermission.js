@@ -40,6 +40,7 @@ export function requirePermission(
     legacyRoles = null,
     match = 'any',
     roleResolver = null,
+    env = null,
     getEnforcementMode = null,
     db = null,
   } = {}
@@ -56,7 +57,7 @@ export function requirePermission(
     const mode =
       typeof getEnforcementMode === 'function'
         ? getEnforcementMode()
-        : getPermissionsEnforcementMode();
+        : getPermissionsEnforcementMode(env || getEnv());
 
     if (mode !== 'database') {
       if (!legacyGuard) {
