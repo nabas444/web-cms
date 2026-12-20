@@ -1623,6 +1623,128 @@ export async function removeUserAccount(auth, userId, { reason, confirmEmail }) 
   });
 }
 
+export async function restoreUserAccount(auth, userId, { reason, restorePreviousRole = true }) {
+  const cleanReason = String(reason || '').trim();
+  if (cleanReason.length < 5) {
+    throw Errors.validation('Please provide a reason (at least 5 characters).', [
+      { field: 'reason', message: 'Reason must be at least 5 characters.' },
+    ]);
+  }
+
+  const outcome = await withTransaction(async (conn) => {
+    const [[u]] = await conn.query(
+      'SELECT user_id, university_email, full_name, status, removed_at FROM user_account WHERE user_id = ? LIMIT 1 FOR UPDATE',
+      [userId]
+    );
+    if (!u) throw Errors.notFound('User not found.');
+    if (u.status !== 'REMOVED' && !u.removed_at) {
+      throw Errors.conflict(
+        ERROR_CODES.VALIDATION_FAILED,
+        'Only soft-removed accounts can be restored.'
+      );
+    }
+
+    await conn.query(
+      `UPDATE user_account
+          SET status = 'ACTIVE',
+              removed_at = NULL,
+              removed_by = NULL,
+              removed_reason = NULL,
+              deactivated_at = NULL,
+              deactivated_reason = NULL,
+              sessions_revoked_before = NULL
+        WHERE user_id = ?`,
+      [userId]
+    );
+
+    let restoredRoleCode = null;
+    let restoredRoleTitle = null;
+    let auditCollegeId = null;
+    let skippedRoleReason = null;
+
+    if (restorePreviousRole) {
+      const [[latestRa]] = await conn.query(
+        `SELECT ra.assignment_id, ra.college_id, ra.office_id, r.role_code, r.default_title,
+                o.status AS office_status
+           FROM role_assignment ra
+           JOIN role r ON r.role_id = ra.role_id
+           LEFT JOIN office o ON o.office_id = ra.office_id
+          WHERE ra.user_id = ?
+          ORDER BY ra.assignment_id DESC
+          LIMIT 1`,
+        [userId]
+      );
+
+      if (latestRa) {
+        let canReactivate = true;
+        if (latestRa.role_code === ROLE_CODE.COLLEGE_ADMIN && latestRa.college_id) {
+          const [[existingCa]] = await conn.query(
+            `SELECT ra.assignment_id
+               FROM role_assignment ra
+               JOIN role r ON r.role_id = ra.role_id
+              WHERE ra.college_id = ? AND r.role_code = 'ROLE_COLLEGE_ADMIN'
+                AND ra.status = 'ACTIVE' AND ra.user_id <> ?
+              LIMIT 1`,
+            [latestRa.college_id, userId]
+          );
+          if (existingCa) {
+            canReactivate = false;
+            skippedRoleReason = 'College already has another active College Administrator.';
+          }
+        } else if (latestRa.office_id && latestRa.office_status !== 'ACTIVE') {
+          canReactivate = false;
+          skippedRoleReason = 'Previous clearing office is no longer active.';
+        }
+
+        if (canReactivate) {
+          await conn.query(
+            "UPDATE role_assignment SET status = 'ACTIVE' WHERE assignment_id = ?",
+            [latestRa.assignment_id]
+          );
+          restoredRoleCode = latestRa.role_code;
+          restoredRoleTitle = latestRa.default_title;
+          auditCollegeId = latestRa.college_id ? Number(latestRa.college_id) : null;
+        }
+      }
+    }
+
+    await writeAudit(
+      {
+        actorId: auth.userId,
+        actorRoleCode: auth.primaryRoleCode,
+        collegeId: auditCollegeId,
+        action: 'USER_RESTORED',
+        entityType: 'USER_ACCOUNT',
+        entityId: Number(userId),
+        detail: {
+          before: { status: 'REMOVED' },
+          after: {
+            status: 'ACTIVE',
+            restoredRoleCode,
+            needsRoleAssignment: !restoredRoleCode,
+            ...(skippedRoleReason ? { skippedRoleReason } : {}),
+          },
+          reason: cleanReason,
+        },
+      },
+      { db: conn }
+    );
+
+    return {
+      userId: Number(userId),
+      email: u.university_email,
+      fullName: u.full_name,
+      status: 'ACTIVE',
+      restoredRoleCode,
+      restoredRoleTitle,
+      needsRoleAssignment: !restoredRoleCode,
+      skippedRoleReason,
+    };
+  });
+
+  return outcome;
+}
+
 export async function changeUserStatus(
   auth,
   userId,

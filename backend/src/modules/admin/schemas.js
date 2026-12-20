@@ -235,6 +235,11 @@ export const removeUserAccountSchema = z.object({
   confirmEmail: z.string().trim().email().max(160),
 });
 
+export const restoreUserAccountSchema = z.object({
+  reason: z.string().trim().min(5, 'Please provide a reason (at least 5 characters).').max(500),
+  restorePreviousRole: z.boolean().optional().default(true),
+});
+
 export const changeUserStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED', 'INACTIVE']),
   reason: z.string().trim().max(500).optional().nullable(),

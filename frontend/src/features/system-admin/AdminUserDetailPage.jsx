@@ -94,10 +94,11 @@ export function AdminUserDetailPage() {
   const [savingEmailFlag, setSavingEmailFlag] = useState(false);
 
   const { user, isLoading, error, refetch } = useAdminUserDetail(userId);
-  const { changeStatus, removeAccount, resendInvite, resetAccess, isMutating } = useUsersAdmin({
-    page: 1,
-    pageSize: 1,
-  });
+  const { changeStatus, removeAccount, restoreAccount, resendInvite, resetAccess, isMutating } =
+    useUsersAdmin({
+      page: 1,
+      pageSize: 1,
+    });
 
   if (isLoading) {
     return (
@@ -152,6 +153,21 @@ export function AdminUserDetailPage() {
           payload: { reason: reason.trim(), confirmEmail: confirmEmail.trim().toLowerCase() },
         });
         setToast({ tone: 'success', message: 'Account removed. History preserved and email reserved.' });
+      } else if (modal === 'restore') {
+        if (reason.trim().length < 5) {
+          setModalErr('A reason (at least 5 characters) is required to restore an account.');
+          return;
+        }
+        const res = await restoreAccount({
+          userId: user.userId,
+          payload: { reason: reason.trim(), restorePreviousRole: true },
+        });
+        setToast({
+          tone: res?.needsRoleAssignment ? 'warning' : 'success',
+          message: res?.needsRoleAssignment
+            ? `Account restored. Assign a role via Change role (${res.skippedRoleReason || 'previous role unavailable'}).`
+            : `Account restored${res?.restoredRoleTitle ? ` (${res.restoredRoleTitle})` : ''}.`,
+        });
       } else if (modal === 'flag-email' || modal === 'restore-email') {
         setSavingEmailFlag(true);
         try {
@@ -224,6 +240,21 @@ export function AdminUserDetailPage() {
             </div>
           </div>
 
+          {user.status === 'REMOVED' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setReason('');
+                  setModalErr(null);
+                  setModal('restore');
+                }}
+              >
+                Restore account
+              </Button>
+            </div>
+          )}
           {user.status !== 'REMOVED' && (
             <div className="flex flex-wrap items-center gap-2">
               {user.status !== 'INACTIVE' && user.status !== 'SUSPENDED' && (
@@ -584,7 +615,9 @@ export function AdminUserDetailPage() {
               ? `Deactivate ${user.fullName}?`
               : modal === 'remove'
                 ? `Remove account: ${user.fullName}?`
-                : modal === 'reset'
+                : modal === 'restore'
+                  ? `Restore account: ${user.fullName}?`
+                  : modal === 'reset'
                   ? `Reset Google access for ${user.fullName}?`
                   : modal === 'flag-email'
                     ? `Disable outbound email for ${user.fullName}?`
@@ -603,14 +636,33 @@ export function AdminUserDetailPage() {
               loading={isMutating || savingEmailFlag}
               onClick={handleConfirm}
             >
-              {modal === 'remove' ? 'Remove account' : 'Confirm'}
+              {modal === 'remove'
+                ? 'Remove account'
+                : modal === 'restore'
+                  ? 'Restore account'
+                  : 'Confirm'}
             </Button>
           </>
         }
       >
         <div className="space-y-3">
           {modalErr && <InfoBanner tone="danger">{modalErr}</InfoBanner>}
-          {modal === 'remove' ? (
+          {modal === 'restore' ? (
+            <>
+              <InfoBanner tone="info">
+                Restoring this account sets it back to Active and reactivates the previous role
+                assignment if still valid. Google sign-in re-links automatically on next login.
+              </InfoBanner>
+              <Textarea
+                id="detail-action-reason"
+                label="Reason (required, at least 5 characters)"
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={3}
+              />
+            </>
+          ) : modal === 'remove' ? (
             <>
               <InfoBanner tone="danger">
                 This permanently removes sign-in access. Clearance and audit history remain preserved,

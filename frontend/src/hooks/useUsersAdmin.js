@@ -8,6 +8,7 @@ import {
   getUserLookups,
   listUsers,
   removeAdminUserAccount,
+  restoreAdminUserAccount,
   resendAdminUserInvite,
   resetAdminUserAccess,
   updateAdminUser,
@@ -57,6 +58,11 @@ export function useUsersAdmin(filters = {}) {
     onSuccess: invalidate,
   });
 
+  const restoreMutation = useMutation({
+    mutationFn: ({ userId, payload }) => restoreAdminUserAccount(userId, payload),
+    onSuccess: invalidate,
+  });
+
   const resendInviteMutation = useMutation({
     mutationFn: (userId) => resendAdminUserInvite(userId),
     onSuccess: invalidate,
@@ -86,6 +92,7 @@ export function useUsersAdmin(filters = {}) {
     changeRole: roleMutation.mutateAsync,
     changeStatus: statusMutation.mutateAsync,
     removeAccount: removeMutation.mutateAsync,
+    restoreAccount: restoreMutation.mutateAsync,
     resendInvite: resendInviteMutation.mutateAsync,
     resetAccess: resetAccessMutation.mutateAsync,
     runBulkAction: bulkMutation.mutateAsync,
@@ -95,6 +102,7 @@ export function useUsersAdmin(filters = {}) {
       roleMutation.isPending ||
       statusMutation.isPending ||
       removeMutation.isPending ||
+      restoreMutation.isPending ||
       resendInviteMutation.isPending ||
       resetAccessMutation.isPending ||
       bulkMutation.isPending,

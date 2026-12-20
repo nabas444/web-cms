@@ -270,5 +270,42 @@ describe.skipIf(!dbReady)('Fix 7: Role Change, Access Denial & Remove Account (l
       [nolawiId]
     );
     expect(auditRow?.action).toBe('USER_REMOVED');
+
+    // Restore account requires reason >= 5 chars
+    const shortReason = await request(app)
+      .post(`/api/v1/admin/users/${nolawiId}/restore`)
+      .set('Cookie', adminCookie)
+      .set('X-Requested-With', 'aau-clearance')
+      .send({ reason: 'ok' });
+    expect(shortReason.status).toBe(422);
+
+    // Valid restore reactivates account and previous Campus Police role
+    const restored = await request(app)
+      .post(`/api/v1/admin/users/${nolawiId}/restore`)
+      .set('Cookie', adminCookie)
+      .set('X-Requested-With', 'aau-clearance')
+      .send({ reason: 'Restoring accidentally removed officer account', restorePreviousRole: true });
+    expect(restored.status).toBe(200);
+    expect(restored.body.status).toBe('ACTIVE');
+    expect(restored.body.restoredRoleCode).toBe('ROLE_CAMPUS_POLICE_OFFICER');
+
+    // Restored user can sign in again
+    const relogin = await loginAs(app, 'nolawi.ugr-2438-16@aau.edu.et');
+    expect(relogin.status).toBe(200);
+    expect(relogin.body.primaryRoleCode).toBe('ROLE_CAMPUS_POLICE_OFFICER');
+
+    // Restoring an already-active user is rejected (409)
+    const doubleRestore = await request(app)
+      .post(`/api/v1/admin/users/${nolawiId}/restore`)
+      .set('Cookie', adminCookie)
+      .set('X-Requested-With', 'aau-clearance')
+      .send({ reason: 'Second restore attempt should fail' });
+    expect(doubleRestore.status).toBe(409);
+
+    const [[restoreAudit]] = await db.query(
+      "SELECT action FROM audit_log WHERE entity_type = 'USER_ACCOUNT' AND entity_id = ? AND action = 'USER_RESTORED' LIMIT 1",
+      [nolawiId]
+    );
+    expect(restoreAudit?.action).toBe('USER_RESTORED');
   });
 });

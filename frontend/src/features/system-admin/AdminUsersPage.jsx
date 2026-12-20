@@ -103,6 +103,17 @@ function UserRowActions({ row, isSelf, onAction }) {
             <Icons.User aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
             View profile
           </Link>
+          {row.status === 'REMOVED' && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => trigger('restore')}
+              className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-success-text hover:bg-status-success-bg"
+            >
+              <Icons.RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+              Restore account
+            </button>
+          )}
           {row.status !== 'REMOVED' && (
             <>
               <button
@@ -250,6 +261,7 @@ export function AdminUsersPage() {
     changeRole,
     changeStatus,
     removeAccount,
+    restoreAccount,
     resendInvite,
     resetAccess,
     runBulkAction,
@@ -415,6 +427,21 @@ export function AdminUsersPage() {
         setToast({
           tone: 'success',
           message: `Removed account ${modal.row.fullName}. History preserved and email reserved.`,
+        });
+      } else if (modal.type === 'restore') {
+        if (reason.trim().length < 5) {
+          setModalErr('Please enter a reason (at least 5 characters) to restore this account.');
+          return;
+        }
+        const res = await restoreAccount({
+          userId: modal.row.userId,
+          payload: { reason: reason.trim(), restorePreviousRole: true },
+        });
+        setToast({
+          tone: res?.needsRoleAssignment ? 'warning' : 'success',
+          message: res?.needsRoleAssignment
+            ? `Restored ${modal.row.fullName}. Previous role could not be restored (${res.skippedRoleReason || 'assign a role via Change role'}).`
+            : `Restored ${modal.row.fullName}${res?.restoredRoleTitle ? ` (${res.restoredRoleTitle})` : ''}.`,
         });
       } else if (modal.type === 'bulk-suspend') {
         if (reason.trim().length < 3) {
@@ -871,7 +898,9 @@ export function AdminUsersPage() {
               ? `Deactivate ${modal.row.fullName}?`
               : modal?.type === 'remove'
                 ? `Remove account: ${modal.row.fullName}?`
-                : modal?.type === 'reactivate'
+                : modal?.type === 'restore'
+                  ? `Restore account: ${modal.row.fullName}?`
+                  : modal?.type === 'reactivate'
                   ? `Reactivate ${modal.row.fullName}?`
                   : modal?.type === 'reset'
                     ? `Reset Google access for ${modal.row.fullName}?`
@@ -901,7 +930,11 @@ export function AdminUsersPage() {
               loading={isMutating}
               onClick={handleConfirmModal}
             >
-              {modal?.type === 'remove' ? 'Remove account' : 'Confirm'}
+              {modal?.type === 'remove'
+                ? 'Remove account'
+                : modal?.type === 'restore'
+                  ? 'Restore account'
+                  : 'Confirm'}
             </Button>
           </>
         }
@@ -951,6 +984,25 @@ export function AdminUsersPage() {
                 label="Phone number"
                 value={editForm.phone}
                 onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+              />
+            </div>
+          )}
+
+          {modal?.type === 'restore' && (
+            <div className="space-y-3">
+              <InfoBanner tone="info">
+                Restoring <strong>{modal.row.fullName}</strong> sets the account back to Active and
+                reactivates their previous role assignment (if still valid). Google OAuth will re-link
+                automatically on their next sign-in.
+              </InfoBanner>
+              <Textarea
+                id="restore-user-reason"
+                label="Reason (required, at least 5 characters — recorded in Audit Log)"
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Account was removed by mistake during testing…"
+                rows={3}
               />
             </div>
           )}

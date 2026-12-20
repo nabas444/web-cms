@@ -83,6 +83,10 @@ export function removeAdminUserAccount(userId, payload) {
   return apiRequest(`/admin/users/${userId}/remove`, { method: 'POST', body: payload });
 }
 
+export function restoreAdminUserAccount(userId, payload) {
+  return apiRequest(`/admin/users/${userId}/restore`, { method: 'POST', body: payload });
+}
+
 export function resendAdminUserInvite(userId) {
   return apiRequest(`/admin/users/${userId}/resend-invite`, { method: 'POST' });
 }
