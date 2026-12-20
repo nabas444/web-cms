@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  cleanupOrphanedStorage,
   commitImportBatch,
   getPlatformSettings,
+  getStorageSummary,
   listImports,
   updatePlatformSettings,
   uploadImportCsv,
@@ -48,6 +50,11 @@ export function AdminSettingsPage() {
     queryKey: ['admin-settings'],
     queryFn: getPlatformSettings,
   });
+  const storageQ = useQuery({
+    queryKey: ['admin-storage-summary'],
+    queryFn: getStorageSummary,
+  });
+  const [cleaningOrphans, setCleaningOrphans] = useState(false);
 
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -253,6 +260,73 @@ export function AdminSettingsPage() {
               />
             </div>
           </div>
+        </Card>
+
+        <Card
+          title="File storage & usage"
+          subtitle="Tracks active stored files and orphaned bucket objects."
+          action={
+            storageQ.data?.bucketChecked && storageQ.data?.orphanCount > 0 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={cleaningOrphans}
+                onClick={async () => {
+                  setCleaningOrphans(true);
+                  setErrMsg(null);
+                  try {
+                    const out = await cleanupOrphanedStorage();
+                    setMsg(
+                      `Cleaned ${out.deletedCount} orphaned object(s)${
+                        out.skippedRecentCount ? ` (${out.skippedRecentCount} recent skipped)` : ''
+                      }.`
+                    );
+                    await storageQ.refetch();
+                  } catch (e) {
+                    setErrMsg(e.message || 'Could not clean up orphaned objects.');
+                  } finally {
+                    setCleaningOrphans(false);
+                  }
+                }}
+              >
+                Clean up orphans ({storageQ.data.orphanCount})
+              </Button>
+            ) : null
+          }
+        >
+          {storageQ.isLoading ? (
+            <Skeleton className="h-14 w-full" />
+          ) : storageQ.data ? (
+            <div className="space-y-3 text-sm">
+              {storageQ.data.nearQuota && (
+                <InfoBanner tone="warning" title="Storage usage above 80%">
+                  Storage usage is at {storageQ.data.usedPct}% of the configured{' '}
+                  {storageQ.data.quotaMb} MB allowance.
+                </InfoBanner>
+              )}
+              <div className="flex flex-wrap items-center gap-3">
+                <StatusBadge
+                  tone={storageQ.data.activeDriver === 's3' ? 'success' : 'info'}
+                  label={`Driver: ${storageQ.data.activeDriver}`}
+                />
+                <span className="font-semibold text-ink tabular-nums">
+                  {(storageQ.data.totalBytes / (1024 * 1024)).toFixed(2)} MB /{' '}
+                  {storageQ.data.quotaMb} MB ({storageQ.data.usedPct}%)
+                </span>
+                <span className="text-xs text-ink-muted tabular-nums">
+                  · {storageQ.data.totalFiles} active file(s)
+                </span>
+                {storageQ.data.bucketChecked && (
+                  <span className="text-xs text-ink-muted tabular-nums">
+                    · {storageQ.data.orphanCount} orphan(s)
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-ink-subtle">Storage summary unavailable.</p>
+          )}
         </Card>
 
         <StickyFormBar

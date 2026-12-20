@@ -59,6 +59,5 @@ Track phase status, decisions, open items, changes to existing docs, and contrac
 - **Bugs:** Fixed MySQL 8 `caching_sha2_password` (`allowPublicKeyRetrieval: true`) and parallel DB test collision (`fileParallelism: false` in `backend/vitest.config.js`).
 
 ## 6. Next step
-1. Start local full-stack dev server (`npm run dev`) for interactive browser walkthrough across all roles.
-2. Plug in external credentials from `docs/MANUAL_SETUP_AND_ENV_GUIDE.md` (Google OAuth Client ID, Resend SMTP, Gemini API + File Search store) and wire live Google Identity Services on `SignInPage.jsx`.
-3. Complete Phase 11 final checks (Playwright E2E + axe-core WCAG 2.2 AA, load/backup check, 10-minute demo rehearsal) and commit to `main`.
+1. **Fix 1** (`926c655`), **Fix 2** (`85e9291`), and **Fix 3** (`b15fd5a`, `51f76a5`, `c51927a`) are live on Railway (`https://web-cms.app`).
+2. **Fix 5** (Profile photo upload/replace/remove for all 4 roles, magic-byte + sharp resize to 512x512 WebP < 300 KB, private S3-compatible bucket driver with `local` Railway Volume fallback, photo visibility policy, and System Admin storage usage + orphan cleanup) is built and verified locally on branch `fix/5-profile-photos-s3`.

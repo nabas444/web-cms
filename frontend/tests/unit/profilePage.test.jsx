@@ -8,6 +8,7 @@ const mockMeApi = vi.hoisted(() => ({
   getMyProfile: vi.fn(),
   updateMyProfile: vi.fn(),
   uploadMyPhoto: vi.fn(),
+  deleteMyPhoto: vi.fn(),
 }));
 
 const mockAuth = vi.hoisted(() => ({
@@ -47,7 +48,7 @@ describe('ProfilePage & PhotoEditDialog (Part A)', () => {
       fullName: 'Natnael Girma Dessie',
       email: 'natnael.girma@aau.edu.et',
       photoUrl: null,
-      canUploadPhoto: false,
+      canUploadPhoto: true,
       lockedFields: [
         { key: 'student_number', label: 'I.D. No.', value: 'UGR/0774/14' },
         { key: 'college', label: 'College', value: 'College of Natural and Computational Sciences' },
@@ -86,7 +87,7 @@ describe('ProfilePage & PhotoEditDialog (Part A)', () => {
     expect(phoneInput.value).toBe('+251911000000');
   });
 
-  it('enforces role-based sections: Student has no photo edit or staff audit/events', async () => {
+  it('enforces role-based sections: Student can edit photo, has no staff audit/events', async () => {
     mockAuth.user = {
       userId: 5,
       fullName: 'Natnael Girma Dessie',
@@ -101,12 +102,13 @@ describe('ProfilePage & PhotoEditDialog (Part A)', () => {
       userId: 5,
       fullName: 'Natnael Girma Dessie',
       email: 'natnael.girma@aau.edu.et',
-      photoUrl: null,
-      canUploadPhoto: false,
+      photoUrl: '/api/v1/files/42',
+      canUploadPhoto: true,
       lockedFields: [],
       settings: { phone: null, notifyInApp: true, notifyEmail: true, digestMode: 'NONE', digestTime: null },
       lastSignInAt: '2026-12-13T09:00:00Z',
     });
+    mockMeApi.deleteMyPhoto.mockResolvedValue({ photoUrl: null, removed: true });
 
     render(
       <MemoryRouter initialEntries={['/profile#security']}>
@@ -115,9 +117,17 @@ describe('ProfilePage & PhotoEditDialog (Part A)', () => {
     );
 
     expect((await screen.findAllByText(/Managed by AAU Google/i)).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: /Edit profile photo/i })).toBeNull();
+    const editBtn = screen.getByRole('button', { name: /Edit profile photo/i });
+    expect(editBtn).toBeTruthy();
     expect(screen.getByText(/Public QR verification \(BR-063\)/i)).toBeTruthy();
     expect(screen.queryByText(/Audit trail active/i)).toBeNull();
+
+    // Open photo dialog and verify Remove photo action
+    fireEvent.click(editBtn);
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+    const removeBtn = screen.getByRole('button', { name: /Remove photo/i });
+    fireEvent.click(removeBtn);
+    await waitFor(() => expect(mockMeApi.deleteMyPhoto).toHaveBeenCalledTimes(1));
 
     // Switch to Notifications tab
     fireEvent.click(screen.getAllByRole('button', { name: /Notifications/i })[0]);
@@ -160,16 +170,19 @@ describe('ProfilePage & PhotoEditDialog (Part A)', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
   });
 
-  it('validates photo file type and 5 MB size limit in PhotoEditDialog', () => {
+  it('validates photo file type and 2 MB size limit in PhotoEditDialog', () => {
     const badType = new File(['abc'], 'doc.pdf', { type: 'application/pdf' });
     expect(validatePhotoFile(badType)).toMatch(/Unsupported format/i);
 
-    const oversized = new File([new Uint8Array(5 * 1024 * 1024 + 10)], 'huge.png', {
+    const oversized = new File([new Uint8Array(2 * 1024 * 1024 + 10)], 'huge.png', {
       type: 'image/png',
     });
-    expect(validatePhotoFile(oversized)).toMatch(/larger than 5 MB/i);
+    expect(validatePhotoFile(oversized)).toMatch(/larger than 2 MB/i);
 
-    const valid = new File(['img'], 'avatar.jpg', { type: 'image/jpeg' });
-    expect(validatePhotoFile(valid)).toBeNull();
+    const validJpg = new File(['img'], 'avatar.jpg', { type: 'image/jpeg' });
+    expect(validatePhotoFile(validJpg)).toBeNull();
+
+    const validWebp = new File(['img'], 'avatar.webp', { type: 'image/webp' });
+    expect(validatePhotoFile(validWebp)).toBeNull();
   });
 });

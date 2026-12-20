@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { getMyProfile, updateMyProfile, uploadMyPhoto } from '../../api/endpoints/me.js';
+import { deleteMyPhoto, getMyProfile, updateMyProfile, uploadMyPhoto } from '../../api/endpoints/me.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { getUserRoleScope } from '../../app-shell/roleScope.js';
 import { Icons } from '../../design-system/icons.js';
@@ -285,6 +285,13 @@ export function ProfilePage() {
     setToast({ tone: 'success', message: 'Profile photo updated.' });
   }
 
+  async function handleRemovePhoto() {
+    await deleteMyPhoto();
+    setProfile((prev) => (prev ? { ...prev, photoUrl: null } : prev));
+    await refreshSession();
+    setToast({ tone: 'success', message: 'Profile photo removed.' });
+  }
+
   // Build role-tailored read-only identity tiles from real backend fields
   const identityTiles = useMemo(() => {
     if (!profile) return [];
@@ -395,31 +402,20 @@ export function ProfilePage() {
         <div className="px-5 pb-5">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div className="-mt-10 flex flex-col gap-4 sm:flex-row sm:items-end">
-              {/* Avatar with staff-only Camera button (DC-33) */}
+              {/* Avatar with upload/replace/remove Camera button (all roles) */}
               <div className="relative w-fit shrink-0">
                 <div className="rounded-full ring-4 ring-surface">
                   <Avatar name={profile.fullName} photoUrl={profile.photoUrl} size="lg" />
                 </div>
-                {profile.canUploadPhoto ? (
-                  <button
-                    type="button"
-                    onClick={() => setPhotoDialogOpen(true)}
-                    aria-label="Edit profile photo"
-                    title="Edit profile photo"
-                    className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-brand text-white shadow-sm transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand/40"
-                  >
-                    <Icons.Camera aria-hidden="true" className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <span
-                    tabIndex={0}
-                    title="Student photos come from the university record (DC-33)"
-                    aria-label="Student photos come from the university record (DC-33)"
-                    className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface-subtle text-ink-muted shadow-sm focus:outline-none focus:ring-2 focus:ring-brand/40"
-                  >
-                    <Icons.Lock aria-hidden="true" className="h-3.5 w-3.5" />
-                  </span>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setPhotoDialogOpen(true)}
+                  aria-label="Edit profile photo"
+                  title="Edit profile photo"
+                  className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-brand text-white shadow-sm transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand/40"
+                >
+                  <Icons.Camera aria-hidden="true" className="h-4 w-4" />
+                </button>
               </div>
 
               <div className="min-w-0 space-y-1.5 pb-0.5">
@@ -873,13 +869,13 @@ export function ProfilePage() {
         />
       </form>
 
-      {profile.canUploadPhoto && (
-        <PhotoEditDialog
-          open={photoDialogOpen}
-          onClose={() => setPhotoDialogOpen(false)}
-          onApply={handleApplyPhoto}
-        />
-      )}
+      <PhotoEditDialog
+        open={photoDialogOpen}
+        onClose={() => setPhotoDialogOpen(false)}
+        onApply={handleApplyPhoto}
+        hasCurrentPhoto={Boolean(profile.photoUrl)}
+        onRemove={handleRemovePhoto}
+      />
 
       <Toast
         message={toast?.message}

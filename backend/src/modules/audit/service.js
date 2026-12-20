@@ -76,6 +76,8 @@ const EVENT_CATALOG = {
   OFFICE_UPDATED: { label: 'Updated clearing office', category: 'ADMIN', tone: 'info' },
   OFFICE_DEACTIVATED: { label: 'Deactivated clearing office', category: 'ADMIN', tone: 'warning' },
   ANNOUNCEMENT_PUBLISHED: { label: 'Published announcement', category: 'ADMIN', tone: 'info' },
+  PROFILE_PHOTO_REMOVED: { label: 'Removed profile photo', category: 'PROFILE', tone: 'neutral' },
+  STORAGE_ORPHANS_CLEANED: { label: 'Cleaned orphaned storage objects', category: 'ADMIN', tone: 'warning' },
 };
 
 const REASON_LABELS = {

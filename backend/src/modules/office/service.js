@@ -612,7 +612,11 @@ export async function getStudentPhotoForTask(auth, taskId) {
     throw Errors.notFound('Student has no photo on file.');
   }
 
-  const bytes = await readStoredFileBytes({ stored_path: row.stored_path });
+  const bytes = await readStoredFileBytes({
+    file_id: row.photo_file_id,
+    stored_path: row.stored_path,
+    storage_driver: row.storage_driver,
+  });
   return {
     bytes,
     mimeType: row.mime_type || 'image/jpeg',

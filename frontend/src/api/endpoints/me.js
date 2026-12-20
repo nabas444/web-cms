@@ -13,3 +13,7 @@ export function uploadMyPhoto(file) {
   form.append('file', file);
   return apiRequest('/me/photo', { method: 'POST', body: form });
 }
+
+export function deleteMyPhoto() {
+  return apiRequest('/me/photo', { method: 'DELETE' });
+}

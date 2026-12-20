@@ -320,7 +320,7 @@ export async function findRegistrarRecordById(collegeId, requestId, db = getPool
 export async function findStudentPhotoFileForTask(taskId, officeId, db = getPool()) {
   const [[row]] = await db.query(
     `SELECT ct.request_id, cr.student_id, u.photo_file_id,
-            uf.stored_path, uf.mime_type, uf.original_name
+            uf.stored_path, uf.storage_driver, uf.mime_type, uf.original_name
        FROM clearance_task ct
        JOIN clearance_request cr ON cr.request_id = ct.request_id
        JOIN user_account u ON u.user_id = cr.student_id

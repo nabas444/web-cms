@@ -10,6 +10,11 @@ import {
   commitImportBatch,
 } from '../../services/importService.js';
 import {
+  cleanupOrphanedBucketObjects,
+  getStorageSummaryAndOrphans,
+} from '../../services/fileStorage.js';
+import { safeWriteAudit } from '../../services/auditService.js';
+import {
   createCollegeSchema,
   updateCollegeSchema,
   createCollegeAdminSchema,
@@ -117,6 +122,26 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
 
   router.get('/dashboard', ...guard, wrap((req) => getAdminDashboard(req.query)));
   router.get('/clearance-summary', ...guard, wrap((req) => getAdminClearanceSummary(req.query)));
+  router.get('/storage/summary', ...guard, wrap(() => getStorageSummaryAndOrphans()));
+  router.post(
+    '/storage/cleanup-orphans',
+    ...guard,
+    wrap(async (req) => {
+      const result = await cleanupOrphanedBucketObjects();
+      await safeWriteAudit({
+        actorId: req.auth.userId,
+        actorRoleCode: req.auth.primaryRoleCode,
+        action: 'STORAGE_ORPHANS_CLEANED',
+        entityType: 'SYSTEM_CONFIG',
+        entityId: null,
+        detail: {
+          deletedCount: result.deletedCount,
+          skippedRecentCount: result.skippedRecentCount,
+        },
+      });
+      return result;
+    })
+  );
 
   router.get('/colleges', ...guard, wrap((req) => listColleges(req.query)));
   router.post(

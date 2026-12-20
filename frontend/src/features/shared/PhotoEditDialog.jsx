@@ -3,15 +3,15 @@ import { Icons } from '../../design-system/icons.js';
 import { Button, Dialog, InfoBanner } from '../../design-system/components/index.js';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024;
 
 export function validatePhotoFile(file) {
   if (!file) return 'Choose an image file to upload.';
   if (!ALLOWED_TYPES.includes(file.type)) {
-    return 'Unsupported format. Please choose a JPG, PNG, or WEBP image.';
+    return 'Unsupported format. Please choose a JPEG, PNG, or WebP image.';
   }
   if (file.size > MAX_BYTES) {
-    return 'File is larger than 5 MB. Please choose a smaller image.';
+    return 'File is larger than 2 MB. Please choose a smaller image.';
   }
   return null;
 }
@@ -50,10 +50,10 @@ async function renderCroppedBlob(imageUrl, zoom) {
 }
 
 /**
- * Staff-only profile photo upload & circular crop dialog (DC-33).
- * Supports drag-and-drop, JPG/PNG/WEBP validation (max 5 MB), zoom slider, Reset, and Apply.
+ * Profile photo upload, circular crop, replace, and remove dialog for all roles.
+ * Supports drag-and-drop, JPEG/PNG/WebP validation (max 2 MB), zoom slider, Reset, Remove, and Apply.
  */
-export function PhotoEditDialog({ open, onClose, onApply }) {
+export function PhotoEditDialog({ open, onClose, onApply, hasCurrentPhoto = false, onRemove = null }) {
   const inputRef = useRef(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -61,6 +61,7 @@ export function PhotoEditDialog({ open, onClose, onApply }) {
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -132,6 +133,20 @@ export function PhotoEditDialog({ open, onClose, onApply }) {
     }
   }
 
+  async function handleRemove() {
+    if (!onRemove) return;
+    setRemoving(true);
+    setError(null);
+    try {
+      await onRemove();
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Failed to remove photo.');
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   return (
     <Dialog
       open={open}
@@ -139,13 +154,23 @@ export function PhotoEditDialog({ open, onClose, onApply }) {
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={handleReset} disabled={!selectedFile || uploading}>
+          {hasCurrentPhoto && onRemove && (
+            <Button
+              variant="danger-outline"
+              loading={removing}
+              disabled={uploading}
+              onClick={handleRemove}
+            >
+              Remove photo
+            </Button>
+          )}
+          <Button variant="secondary" onClick={handleReset} disabled={!selectedFile || uploading || removing}>
             Reset
           </Button>
-          <Button variant="secondary" onClick={onClose} disabled={uploading}>
+          <Button variant="secondary" onClick={onClose} disabled={uploading || removing}>
             Cancel
           </Button>
-          <Button variant="primary" loading={uploading} disabled={!selectedFile} onClick={handleApply}>
+          <Button variant="primary" loading={uploading} disabled={!selectedFile || removing} onClick={handleApply}>
             Apply
           </Button>
         </>
@@ -153,7 +178,7 @@ export function PhotoEditDialog({ open, onClose, onApply }) {
     >
       <div className="space-y-4">
         <p className="text-xs text-ink-muted">
-          Upload a JPG, PNG, or WEBP photo up to 5 MB (staff accounts only, DC-33).
+          Upload a JPEG, PNG, or WebP photo up to 2 MB. Photos are resized automatically.
         </p>
 
         {error && <InfoBanner tone="danger">{error}</InfoBanner>}

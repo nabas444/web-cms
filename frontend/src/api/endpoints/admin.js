@@ -16,6 +16,14 @@ export function getAdminClearanceSummary(params = {}, { signal } = {}) {
   return apiRequest(`/admin/clearance-summary${toQuery(params)}`, { signal });
 }
 
+export function getStorageSummary() {
+  return apiRequest('/admin/storage/summary');
+}
+
+export function cleanupOrphanedStorage() {
+  return apiRequest('/admin/storage/cleanup-orphans', { method: 'POST' });
+}
+
 export function listColleges(params = {}) {
   return apiRequest(`/admin/colleges${toQuery(params)}`);
 }

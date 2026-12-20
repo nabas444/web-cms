@@ -114,6 +114,36 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     }
   }
 
+  // Fix 5: additive storage_driver and deleted_at columns on uploaded_file
+  // so local volume files and S3-compatible bucket objects coexist cleanly.
+  const storageCols = [
+    {
+      table: 'uploaded_file',
+      column: 'storage_driver',
+      ddl: "ALTER TABLE uploaded_file ADD COLUMN storage_driver VARCHAR(16) NOT NULL DEFAULT 'local' AFTER stored_path",
+    },
+    {
+      table: 'uploaded_file',
+      column: 'deleted_at',
+      ddl: 'ALTER TABLE uploaded_file ADD COLUMN deleted_at DATETIME(3) NULL AFTER is_current',
+    },
+  ];
+  for (const col of storageCols) {
+    const [foundRows] = await db.query(
+      `SELECT COLUMN_NAME AS colName
+         FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = ?
+          AND COLUMN_NAME = ?
+        LIMIT 1`,
+      [col.table, col.column]
+    );
+    const found = Array.isArray(foundRows) ? foundRows[0] : null;
+    if (!found) {
+      await db.query(col.ddl);
+    }
+  }
+
   if (includeReferenceSchema) {
     await runReferenceDataMigrations(db);
   }

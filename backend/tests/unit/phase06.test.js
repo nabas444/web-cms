@@ -112,7 +112,7 @@ describe('Phase 06: PDF/QR integrity, data minimisation, return validation, and 
     }
   });
 
-  it('restricts GET /office/records to ROLE_REGISTRAR_OFFICER and POST /me/photo to staff (DC-33)', async () => {
+  it('restricts GET /office/records to ROLE_REGISTRAR_OFFICER and allows authenticated students on POST /me/photo', async () => {
     const env = loadEnv({ NODE_ENV: 'test', DEV_LOGIN_ENABLED: 'false' });
 
     const deptSession = (req, _res, next) => {
@@ -131,6 +131,6 @@ describe('Phase 06: PDF/QR integrity, data minimisation, return validation, and 
     const photoRes = await request(studentApp)
       .post('/api/v1/me/photo')
       .set('X-Requested-With', 'aau-clearance');
-    expect(photoRes.status).toBe(403);
+    expect(photoRes.status).toBe(422);
   });
 });
