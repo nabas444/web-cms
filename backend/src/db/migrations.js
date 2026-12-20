@@ -1,5 +1,6 @@
 import { getPool } from './pool.js';
 import { runReferenceDataMigrations } from './referenceSchemaMigrations.js';
+import { ensureCoreFormWorkflowCatalog } from './coreFormCatalogMigration.js';
 
 /**
  * Idempotent additive schema migrations:
@@ -341,6 +342,8 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
       CONSTRAINT fk_gp_decided_by FOREIGN KEY (decided_by) REFERENCES user_account (user_id)
     ) ENGINE=InnoDB
   `);
+
+  await ensureCoreFormWorkflowCatalog(db);
 
   if (includeReferenceSchema) {
     await runReferenceDataMigrations(db);
