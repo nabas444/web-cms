@@ -279,7 +279,7 @@ export async function createCollegeProposal(
   try {
     const typeLabel = PROPOSAL_TYPE_LABELS[proposalType] || proposalType;
     await notifySystemAdmins({
-      type: 'GOVERNANCE_PROPOSAL',
+      type: 'SYSTEM',
       title: `New ${typeLabel.toLowerCase()}: ${targetSummary}`,
       body: `${created.proposedByName || 'A College Administrator'} (${created.collegeCode || 'College'}) submitted a ${typeLabel.toLowerCase()} for ${targetSummary}. Reason: ${created.reason}`,
       linkPath: '/admin/proposals',
@@ -673,7 +673,7 @@ export async function decideAdminProposal(auth, proposalId, { decision, note = n
       result.targetUserName || result.targetOfficeTitle || `#${result.proposalId}`;
     await notifyUser({
       userId: result.proposedBy,
-      type: 'GOVERNANCE_PROPOSAL_DECIDED',
+      type: 'SYSTEM',
       title: `${typeLabel} ${statusWord}: ${targetName}`,
       body: cleanNote
         ? `Your ${typeLabel.toLowerCase()} for ${targetName} was ${statusWord}. Note: ${cleanNote}`

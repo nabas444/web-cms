@@ -224,6 +224,15 @@ export async function submit({ requestId, studentId }) {
       crossCollegeScopes: ccs,
     });
 
+    const missingOffices = resolvedRoute.filter((step) => step.applies && !step.officeId);
+    if (missingOffices.length > 0) {
+      const names = missingOffices.map((s) => s.officeTitle || s.officeTypeCode).join(', ');
+      throw Errors.conflict(
+        ERROR_CODES.WORKFLOW_INVALID,
+        `Cannot submit yet — the following clearing office(s) are not configured for your college: ${names}. Ask your College or System Administrator to create or activate them in Offices.`
+      );
+    }
+
     const referenceNo = await nextRequestReference(conn, {
       formTypeId: reqRow.form_type_id,
       refCode: reqRow.ref_code,

@@ -54,8 +54,22 @@ export function resolveStageOffice({ stage, formTypeId, student, offices, crossC
       Number(o.office_type_id) === Number(stage.office_type_id) &&
       o.department_id === null
   );
+  if (localOffice) {
+    return { office: localOffice, isCrossCollege: false };
+  }
 
-  return { office: localOffice ?? null, isCrossCollege: false };
+  // Fallback: match an active university-wide (CROSS_COLLEGE) office of the same office type
+  const globalOffice = offices.find(
+    (o) =>
+      o.status === 'ACTIVE' &&
+      o.scope_type === 'CROSS_COLLEGE' &&
+      Number(o.office_type_id) === Number(stage.office_type_id)
+  );
+  if (globalOffice) {
+    return { office: globalOffice, isCrossCollege: true };
+  }
+
+  return { office: null, isCrossCollege: false };
 }
 
 export function resolveWorkflowRoute({ stages, formTypeId, student, offices, crossCollegeScopes }) {
