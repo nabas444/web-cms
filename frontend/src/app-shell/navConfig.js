@@ -1,8 +1,34 @@
 import { OFFICE_ROLE_CODES } from '../auth/RoleGuard.jsx';
 
+export function isNavItemActive(item, pathname) {
+  if (!item || !pathname) return false;
+  if (Array.isArray(item.children) && item.children.length > 0) {
+    if (item.children.some((sub) => pathname === sub.to || pathname.startsWith(`${sub.to}/`))) {
+      return true;
+    }
+  }
+  if (item.end) {
+    return pathname === item.to;
+  }
+  return pathname === item.to || pathname.startsWith(`${item.to}/`);
+}
+
+export function isGroupCollapsible(group) {
+  return Boolean(group?.labelKey && Array.isArray(group.items) && group.items.length > 1);
+}
+
+export function findActiveGroupId(groups, pathname) {
+  if (!Array.isArray(groups) || !pathname) return null;
+  for (const group of groups) {
+    if ((group.items || []).some((item) => isNavItemActive(item, pathname))) {
+      return group.id;
+    }
+  }
+  return null;
+}
+
 /**
- * Role navigation definition matching docs/02_ROLES_AND_ROUTES.md section 4.
- * Post-pilot items are intentionally omitted (never rendered in pilot).
+ * Shared role navigation definition (groups with items).
  */
 export function getNavGroupsForUser(user) {
   if (!user) return [];

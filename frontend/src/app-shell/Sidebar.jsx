@@ -1,29 +1,340 @@
-import { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Icons } from '../design-system/icons.js';
 import { Avatar } from '../design-system/components/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { getAdminProposalsSummary } from '../api/endpoints/admin.js';
-import { getNavGroupsForUser } from './navConfig.js';
+import {
+  findActiveGroupId,
+  getNavGroupsForUser,
+  isGroupCollapsible,
+  isNavItemActive,
+} from './navConfig.js';
+
+const STORAGE_PREFIX = 'aau-nav-groups-v1:';
+
+function getStorageKey(user) {
+  const idPart = user?.userId ?? user?.email ?? 'guest';
+  const rolePart = user?.primaryRoleCode ?? 'unknown';
+  return `${STORAGE_PREFIX}${idPart}:${rolePart}`;
+}
+
+function readSavedOpenGroups(storageKey) {
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedOpenGroups(storageKey, map) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(map));
+  } catch {
+    // Storage may be unavailable or full; fail safely without crashing UI
+  }
+}
+
+function buildInitialOpenMap(groups, activeGroupId, savedMap) {
+  const next = {};
+  for (const group of groups) {
+    if (!isGroupCollapsible(group)) continue;
+    if (group.id === activeGroupId) {
+      // Active page's group always opens on load, regardless of saved state
+      next[group.id] = true;
+    } else if (savedMap && typeof savedMap[group.id] === 'boolean') {
+      next[group.id] = savedMap[group.id];
+    } else {
+      next[group.id] = false;
+    }
+  }
+  return next;
+}
 
 function RailTooltip({ label }) {
   return (
     <span
       role="tooltip"
-      className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-lg border border-border bg-navy-dark px-2.5 py-1.5 text-xs font-semibold text-white opacity-0 shadow-tooltip transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+      className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-lg border border-border bg-navy-dark px-2.5 py-1.5 text-xs font-semibold text-white opacity-0 shadow-tooltip transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
     >
       {label}
     </span>
   );
 }
 
+function NavItemRow({
+  item,
+  collapsed,
+  badgeCount,
+  indented = false,
+  isHidden = false,
+  onNavigate,
+  pathname,
+  t,
+}) {
+  const Icon = Icons[item.icon] || Icons.FileText;
+  const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+  const labelText = t(item.labelKey);
+  const childActive = hasChildren && isNavItemActive(item, pathname);
+  const [subOpen, setSubOpen] = useState(childActive);
+  const prevPathRef = useRef(pathname);
+
+  useEffect(() => {
+    if (prevPathRef.current !== pathname) {
+      prevPathRef.current = pathname;
+      if (childActive) {
+        setSubOpen(true);
+      }
+    }
+  }, [pathname, childActive]);
+
+  if (hasChildren && !collapsed) {
+    const subListId = `nav-sub-${item.to.replace(/[^a-z0-9]/gi, '-')}`;
+    return (
+      <li>
+        <button
+          type="button"
+          aria-expanded={subOpen}
+          aria-controls={subListId}
+          tabIndex={isHidden ? -1 : undefined}
+          onClick={() => setSubOpen((v) => !v)}
+          className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 lg:min-h-[40px] ${
+            childActive
+              ? 'border-l-2 border-brand bg-brand-soft/60 font-semibold text-brand-text'
+              : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
+          }`}
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
+            <span className="truncate">{labelText}</span>
+          </span>
+          <Icons.ChevronRight
+            aria-hidden="true"
+            className={`h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-200 motion-reduce:transition-none ${
+              subOpen ? 'rotate-90' : ''
+            }`}
+          />
+        </button>
+        <div
+          className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${
+            subOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+          }`}
+        >
+          <div
+            className={`overflow-hidden transition-opacity duration-150 motion-reduce:transition-none ${
+              subOpen ? 'visible opacity-100' : 'invisible opacity-0'
+            }`}
+          >
+            <ul id={subListId} aria-hidden={!subOpen} className="mt-1 space-y-0.5 pl-7">
+              {item.children.map((sub) => (
+                <li key={sub.to}>
+                  <NavLink
+                    to={sub.to}
+                    tabIndex={isHidden || !subOpen ? -1 : undefined}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      `flex min-h-[44px] items-center rounded-xl px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 lg:min-h-[36px] ${
+                        isActive
+                          ? 'bg-brand-soft font-semibold text-brand-text'
+                          : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
+                      }`
+                    }
+                  >
+                    {t(sub.labelKey)}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <li>
+      <NavLink
+        to={item.to}
+        end={item.end}
+        tabIndex={isHidden ? -1 : undefined}
+        onClick={onNavigate}
+        title={labelText}
+        aria-label={collapsed ? labelText : undefined}
+        className={({ isActive }) =>
+          `group relative flex min-h-[44px] items-center gap-2.5 rounded-xl text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 lg:min-h-[38px] ${
+            collapsed ? 'justify-center px-0' : indented ? 'px-2.5' : 'px-2.5'
+          } ${
+            isActive
+              ? 'bg-brand text-white shadow-sm'
+              : 'text-ink-muted hover:bg-surface-subtle hover:text-brand-text'
+          }`
+        }
+      >
+        <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
+        {!collapsed && <span className="min-w-0 flex-1 truncate">{labelText}</span>}
+        {badgeCount > 0 && !collapsed && (
+          <span
+            aria-label={`${badgeCount} pending`}
+            className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-status-warning-bg px-1.5 py-0.5 text-[11px] font-bold text-status-warning-text tabular-nums"
+          >
+            {badgeCount > 99 ? '99+' : badgeCount}
+          </span>
+        )}
+        {badgeCount > 0 && collapsed && (
+          <span
+            aria-label={`${badgeCount} pending`}
+            className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-status-warning"
+          />
+        )}
+        {collapsed && (
+          <RailTooltip label={badgeCount > 0 ? `${labelText} (${badgeCount})` : labelText} />
+        )}
+      </NavLink>
+    </li>
+  );
+}
+
+function CollapsibleNavGroup({
+  group,
+  isOpen,
+  hasActiveItem,
+  groupBadgeTotal,
+  badgeCounts,
+  onToggle,
+  onNavigate,
+  pathname,
+  t,
+}) {
+  const listId = `nav-group-list-${group.id}`;
+  const headingText = t(group.labelKey);
+
+  return (
+    <div className="mb-1.5 last:mb-0">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls={listId}
+        data-active-section={hasActiveItem ? 'true' : 'false'}
+        onClick={() => onToggle(group.id)}
+        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-left text-xs font-semibold tracking-wide transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 lg:min-h-[38px] ${
+          hasActiveItem
+            ? 'border-l-2 border-brand bg-brand-soft/60 text-brand-text'
+            : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate">{headingText}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          {!isOpen && groupBadgeTotal > 0 && (
+            <span
+              data-testid={`group-badge-dot-${group.id}`}
+              aria-label={`${groupBadgeTotal} pending`}
+              className="h-2 w-2 rounded-full bg-status-warning"
+            />
+          )}
+          <Icons.ChevronRight
+            aria-hidden="true"
+            className={`h-4 w-4 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${
+              hasActiveItem ? 'text-brand-text' : 'text-ink-subtle'
+            } ${isOpen ? 'rotate-90' : ''}`}
+          />
+        </span>
+      </button>
+
+      <div
+        className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${
+          isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+        }`}
+      >
+        <div
+          className={`overflow-hidden transition-opacity duration-150 motion-reduce:transition-none ${
+            isOpen ? 'visible opacity-100' : 'invisible opacity-0'
+          }`}
+        >
+          <ul
+            id={listId}
+            aria-hidden={!isOpen}
+            className="mt-1 space-y-0.5 border-l border-border/70 pl-2.5 ml-2.5"
+          >
+            {group.items.map((item) => (
+              <NavItemRow
+                key={item.to}
+                item={item}
+                collapsed={false}
+                indented
+                isHidden={!isOpen}
+                badgeCount={item.badgeKey ? badgeCounts[item.badgeKey] || 0 : 0}
+                onNavigate={onNavigate}
+                pathname={pathname}
+                t={t}
+              />
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function NavContent({ collapsed, onNavigate }) {
   const { user, signOut } = useAuth();
   const { t } = useTranslation();
-  const groups = getNavGroupsForUser(user);
-  const [expandedKey, setExpandedKey] = useState('nav.request');
+  const location = useLocation();
+  const groups = useMemo(() => getNavGroupsForUser(user), [user]);
+  const storageKey = useMemo(() => getStorageKey(user), [user]);
+  const activeGroupId = useMemo(
+    () => findActiveGroupId(groups, location.pathname),
+    [groups, location.pathname]
+  );
+
+  const [openGroups, setOpenGroups] = useState(() =>
+    buildInitialOpenMap(groups, activeGroupId, readSavedOpenGroups(storageKey))
+  );
+
+  const prevStorageKeyRef = useRef(storageKey);
+  const prevPathnameRef = useRef(location.pathname);
+
+  // Re-initialize saved state if the signed-in user/role changes
+  useEffect(() => {
+    if (prevStorageKeyRef.current !== storageKey) {
+      prevStorageKeyRef.current = storageKey;
+      setOpenGroups(buildInitialOpenMap(groups, activeGroupId, readSavedOpenGroups(storageKey)));
+    }
+  }, [storageKey, groups, activeGroupId]);
+
+  // Auto-open the active page's group whenever navigation moves to a page in a closed group
+  useEffect(() => {
+    if (prevPathnameRef.current !== location.pathname) {
+      prevPathnameRef.current = location.pathname;
+      if (activeGroupId) {
+        setOpenGroups((prev) => {
+          if (prev[activeGroupId]) return prev;
+          const next = { ...prev, [activeGroupId]: true };
+          writeSavedOpenGroups(storageKey, next);
+          return next;
+        });
+      }
+    }
+  }, [location.pathname, activeGroupId, storageKey]);
+
+  const handleToggleGroup = useCallback(
+    (groupId) => {
+      setOpenGroups((prev) => {
+        const next = { ...prev, [groupId]: !prev[groupId] };
+        writeSavedOpenGroups(storageKey, next);
+        return next;
+      });
+    },
+    [storageKey]
+  );
+
   const isSystemAdmin = user?.primaryRoleCode === 'ROLE_SYSTEM_ADMIN';
   const { data: proposalsSummary } = useQuery({
     queryKey: ['admin-proposals-summary'],
@@ -39,111 +350,79 @@ function NavContent({ collapsed, onNavigate }) {
   return (
     <div className="flex h-full flex-col bg-surface text-ink">
       <div className={`flex-1 px-2.5 py-3 ${collapsed ? 'overflow-visible' : 'overflow-y-auto'}`}>
-        {groups.map((group) => (
-          <div key={group.id} className={collapsed ? 'mb-2 last:mb-0' : 'mb-4 last:mb-0'}>
-            {group.labelKey && !collapsed && (
-              <p className="mb-1.5 px-2.5 text-[10.5px] font-bold uppercase tracking-wider text-ink-subtle">
-                {t(group.labelKey)}
-              </p>
-            )}
-            <ul className="space-y-1">
-              {group.items.map((item) => {
-                const Icon = Icons[item.icon] || Icons.FileText;
-                const hasChildren = Array.isArray(item.children) && item.children.length > 0;
-                const isOpen = expandedKey === item.labelKey;
-                const labelText = t(item.labelKey);
-                const badgeCount = item.badgeKey ? badgeCounts[item.badgeKey] || 0 : 0;
+        {groups.map((group) => {
+          // Collapsed desktop icon-rail fallback: flat icon links with tooltips and badge dots
+          if (collapsed) {
+            return (
+              <div key={group.id} className="mb-2 last:mb-0">
+                <ul className="space-y-1">
+                  {group.items.map((item) => (
+                    <NavItemRow
+                      key={item.to}
+                      item={item}
+                      collapsed
+                      badgeCount={item.badgeKey ? badgeCounts[item.badgeKey] || 0 : 0}
+                      onNavigate={onNavigate}
+                      pathname={location.pathname}
+                      t={t}
+                    />
+                  ))}
+                </ul>
+              </div>
+            );
+          }
 
-                return (
-                  <li key={item.to}>
-                    {hasChildren && !collapsed ? (
-                      <>
-                        <button
-                          type="button"
-                          aria-expanded={isOpen}
-                          onClick={() => setExpandedKey(isOpen ? null : item.labelKey)}
-                          className="flex min-h-[42px] w-full items-center justify-between rounded-xl px-2.5 text-sm font-medium text-ink-muted transition hover:bg-surface-subtle hover:text-ink"
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
-                            <span className="truncate">{labelText}</span>
-                          </span>
-                          <Icons.ChevronDown
-                            aria-hidden="true"
-                            className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                          />
-                        </button>
-                        {isOpen && (
-                          <ul className="mt-1 space-y-0.5 pl-8">
-                            {item.children.map((sub) => (
-                              <li key={sub.to}>
-                                <NavLink
-                                  to={sub.to}
-                                  onClick={onNavigate}
-                                  className={({ isActive }) =>
-                                    `flex min-h-[38px] items-center rounded-xl px-2.5 text-xs font-medium transition ${
-                                      isActive
-                                        ? 'bg-brand-soft font-semibold text-brand-text'
-                                        : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
-                                    }`
-                                  }
-                                >
-                                  {t(sub.labelKey)}
-                                </NavLink>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </>
-                    ) : (
-                      <NavLink
-                        to={item.to}
-                        end={item.end}
-                        onClick={onNavigate}
-                        title={labelText}
-                        aria-label={collapsed ? labelText : undefined}
-                        className={({ isActive }) =>
-                          `group relative flex min-h-[40px] items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium transition-all ${
-                            isActive
-                              ? 'bg-brand text-white shadow-sm'
-                              : 'text-ink-muted hover:bg-surface-subtle hover:text-brand-text'
-                          } ${collapsed ? 'justify-center px-0' : ''}`
-                        }
-                      >
-                        <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
-                        {!collapsed && <span className="min-w-0 flex-1 truncate">{labelText}</span>}
-                        {badgeCount > 0 && !collapsed && (
-                          <span
-                            aria-label={`${badgeCount} pending`}
-                            className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-status-warning-bg px-1.5 py-0.5 text-[11px] font-bold text-status-warning tabular-nums"
-                          >
-                            {badgeCount > 99 ? '99+' : badgeCount}
-                          </span>
-                        )}
-                        {badgeCount > 0 && collapsed && (
-                          <span
-                            aria-label={`${badgeCount} pending`}
-                            className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-status-warning"
-                          />
-                        )}
-                        {collapsed && <RailTooltip label={badgeCount > 0 ? `${labelText} (${badgeCount})` : labelText} />}
-                      </NavLink>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+          // Multi-page labelled section -> collapsible group
+          if (isGroupCollapsible(group)) {
+            const hasActiveItem = activeGroupId === group.id;
+            const groupBadgeTotal = group.items.reduce(
+              (sum, item) => sum + (item.badgeKey ? badgeCounts[item.badgeKey] || 0 : 0),
+              0
+            );
+            return (
+              <CollapsibleNavGroup
+                key={group.id}
+                group={group}
+                isOpen={Boolean(openGroups[group.id])}
+                hasActiveItem={hasActiveItem}
+                groupBadgeTotal={groupBadgeTotal}
+                badgeCounts={badgeCounts}
+                onToggle={handleToggleGroup}
+                onNavigate={onNavigate}
+                pathname={location.pathname}
+                t={t}
+              />
+            );
+          }
+
+          // Single-page section or flat role section -> plain links with no chevron
+          return (
+            <div key={group.id} className="mb-1.5 last:mb-0">
+              <ul className="space-y-1">
+                {group.items.map((item) => (
+                  <NavItemRow
+                    key={item.to}
+                    item={item}
+                    collapsed={false}
+                    badgeCount={item.badgeKey ? badgeCounts[item.badgeKey] || 0 : 0}
+                    onNavigate={onNavigate}
+                    pathname={location.pathname}
+                    t={t}
+                  />
+                ))}
+              </ul>
+            </div>
+          );
+        })}
       </div>
 
-      <div className="space-y-1 border-t border-border p-2.5">
+      <div className="shrink-0 space-y-1 border-t border-border p-2.5">
         <Link
           to="/help"
           onClick={onNavigate}
           title={collapsed ? t('shell.helpAndGuide') : undefined}
           aria-label={collapsed ? t('shell.helpAndGuide') : undefined}
-          className={`group relative flex min-h-[40px] items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-ink-muted transition hover:bg-surface-subtle hover:text-brand-text ${
+          className={`group relative flex min-h-[44px] items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-ink-muted transition hover:bg-surface-subtle hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 lg:min-h-[40px] ${
             collapsed ? 'justify-center px-0' : ''
           }`}
         >
@@ -159,7 +438,7 @@ function NavContent({ collapsed, onNavigate }) {
           }}
           title={collapsed ? t('shell.signOut') : undefined}
           aria-label={collapsed ? t('shell.signOut') : undefined}
-          className={`group relative flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-status-danger transition hover:bg-status-danger-bg ${
+          className={`group relative flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-status-danger transition hover:bg-status-danger-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 lg:min-h-[40px] ${
             collapsed ? 'justify-center px-0' : ''
           }`}
         >
@@ -181,11 +460,13 @@ export function Sidebar({ collapsed, onToggleCollapse, drawerOpen, onCloseDrawer
       {/* Desktop collapsible sidebar / icon rail (>= 1024px) */}
       <aside
         aria-label="Primary navigation"
-        className={`relative z-20 hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 lg:flex ${
-          collapsed ? 'w-[68px]' : 'w-64'
+        className={`z-20 hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 motion-reduce:transition-none lg:flex ${
+          collapsed
+            ? 'relative w-[68px]'
+            : 'sticky top-[var(--header-height-desktop)] h-[calc(100vh-var(--header-height-desktop))] w-64'
         }`}
       >
-        <div className={`flex-1 ${collapsed ? 'overflow-visible' : 'overflow-hidden'}`}>
+        <div className={`min-h-0 flex-1 ${collapsed ? 'overflow-visible' : 'overflow-hidden'}`}>
           <NavContent collapsed={collapsed} />
         </div>
         <button
@@ -193,7 +474,7 @@ export function Sidebar({ collapsed, onToggleCollapse, drawerOpen, onCloseDrawer
           onClick={onToggleCollapse}
           aria-label={collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
           title={collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
-          className="flex min-h-[44px] items-center justify-center border-t border-border text-ink-muted transition hover:bg-surface-subtle hover:text-brand-text"
+          className="flex min-h-[44px] shrink-0 items-center justify-center border-t border-border text-ink-muted transition hover:bg-surface-subtle hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
         >
           {collapsed ? (
             <Icons.ChevronsRight aria-hidden="true" className="h-4 w-4" />
@@ -207,8 +488,11 @@ export function Sidebar({ collapsed, onToggleCollapse, drawerOpen, onCloseDrawer
       {drawerOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden" role="dialog" aria-modal="true">
           <div className="fixed inset-0 bg-navy-dark/50 backdrop-blur-[1px]" onClick={onCloseDrawer} />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3 text-ink">
+          <aside
+            aria-label="Mobile navigation"
+            className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 text-ink">
               <div className="flex min-w-0 items-center gap-2.5">
                 <Avatar name={user?.fullName} photoUrl={user?.photoUrl} size="sm" />
                 <div className="min-w-0">
@@ -220,12 +504,12 @@ export function Sidebar({ collapsed, onToggleCollapse, drawerOpen, onCloseDrawer
                 type="button"
                 onClick={onCloseDrawer}
                 aria-label={t('shell.closeMenu')}
-                className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted transition hover:bg-surface-subtle hover:text-ink"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-ink-muted transition hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               >
                 <Icons.X aria-hidden="true" className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-hidden">
               <NavContent collapsed={false} onNavigate={onCloseDrawer} />
             </div>
           </aside>
