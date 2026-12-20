@@ -157,6 +157,21 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
       column: 'edited_at',
       ddl: 'ALTER TABLE announcement ADD COLUMN edited_at DATETIME(3) NULL AFTER publish_at',
     },
+    {
+      table: 'office',
+      column: 'is_locked_by_admin',
+      ddl: 'ALTER TABLE office ADD COLUMN is_locked_by_admin TINYINT(1) NOT NULL DEFAULT 0 AFTER status',
+    },
+    {
+      table: 'office',
+      column: 'deactivated_by',
+      ddl: 'ALTER TABLE office ADD COLUMN deactivated_by BIGINT UNSIGNED NULL AFTER is_locked_by_admin',
+    },
+    {
+      table: 'office',
+      column: 'deactivated_reason',
+      ddl: 'ALTER TABLE office ADD COLUMN deactivated_reason VARCHAR(255) NULL AFTER deactivated_by',
+    },
   ];
   for (const col of additiveCols) {
     const [foundRows] = await db.query(

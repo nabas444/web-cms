@@ -233,3 +233,34 @@ export const updateEmailDeliverabilitySchema = z.object({
   status: z.enum(['DELIVERABLE', 'FLAGGED_FAKE', 'BOUNCED', 'COMPLAINED']),
   note: z.string().trim().max(255).optional().nullable(),
 });
+
+export const createAdminOfficeSchema = z.object({
+  collegeId: z.number().int().positive(),
+  officeTypeId: z.number().int().positive(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  title: z.string().trim().min(2, 'Office title must be at least 2 characters.').max(160),
+  isLockedByAdmin: z.boolean().optional().default(true),
+});
+
+export const updateAdminOfficeSchema = z.object({
+  title: z.string().trim().min(2).max(160).optional(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  isLockedByAdmin: z.boolean().optional(),
+});
+
+export const deactivateAdminOfficeSchema = z.object({
+  reason: z.string().trim().min(5, 'Please provide a deactivation reason (at least 5 characters).').max(255),
+});
+
+export const assignAdminOfficeOfficerSchema = z.object({
+  userId: z.number().int().positive(),
+  validUntil: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .nullable(),
+});
+
+export const removeAdminOfficeOfficerSchema = z.object({
+  reason: z.string().trim().max(255).optional().nullable(),
+});

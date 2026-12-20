@@ -44,6 +44,7 @@ import { CollegeAuditPage } from './features/college-admin/CollegeAuditPage.jsx'
 import { AdminDashboardPage } from './features/system-admin/AdminDashboardPage.jsx';
 import { AdminClearanceSummaryPage } from './features/system-admin/AdminClearanceSummaryPage.jsx';
 import { AdminCollegesPage } from './features/system-admin/AdminCollegesPage.jsx';
+import { AdminOfficesPage } from './features/system-admin/AdminOfficesPage.jsx';
 import { AdminAcademicStructurePage } from './features/system-admin/AdminAcademicStructurePage.jsx';
 import { AdminUsersPage } from './features/system-admin/AdminUsersPage.jsx';
 import { AdminUserImportPage } from './features/system-admin/AdminUserImportPage.jsx';
@@ -74,6 +75,14 @@ function HomeRedirect() {
   if (loading) return null;
   if (!user) return <Navigate to="/signin" replace />;
   return <Navigate to={user.homePath || '/access-denied?reason=NO_ROLE'} replace />;
+}
+
+function OfficesRouteSwitch() {
+  const { user } = useAuth();
+  if (user?.primaryRoleCode === 'ROLE_SYSTEM_ADMIN') {
+    return <AdminOfficesPage />;
+  }
+  return <CollegeOfficesPage />;
 }
 
 export function AppRoutes() {
@@ -153,11 +162,18 @@ export function AppRoutes() {
         </Route>
       </Route>
 
+      <Route element={<RoleGuard allowedRoles={['ROLE_SYSTEM_ADMIN', 'ROLE_COLLEGE_ADMIN']} />}>
+        <Route element={<AppShell />}>
+          <Route path="/offices" element={<OfficesRouteSwitch />} />
+        </Route>
+      </Route>
+
       <Route element={<RoleGuard allowedRoles={['ROLE_SYSTEM_ADMIN']} />}>
         <Route element={<AppShell />}>
           <Route path="/admin" element={<AdminDashboardPage />} />
           <Route path="/admin/clearance-summary" element={<AdminClearanceSummaryPage />} />
           <Route path="/admin/colleges" element={<AdminCollegesPage />} />
+          <Route path="/admin/offices" element={<AdminOfficesPage />} />
           <Route path="/admin/academic-structure" element={<AdminAcademicStructurePage />} />
           <Route path="/admin/users" element={<AdminUsersPage />} />
           <Route path="/admin/users/import" element={<AdminUserImportPage />} />

@@ -55,12 +55,34 @@ export function updateCollegeOffice(officeId, payload) {
   return apiRequest(`/college/offices/${officeId}`, { method: 'PATCH', body: payload });
 }
 
-export function deactivateCollegeOffice(officeId) {
-  return apiRequest(`/college/offices/${officeId}/deactivate`, { method: 'POST' });
+export function deactivateCollegeOffice(officeId, reason) {
+  return apiRequest(`/college/offices/${officeId}/deactivate`, {
+    method: 'POST',
+    body: { reason },
+  });
+}
+
+export function reactivateCollegeOffice(officeId) {
+  return apiRequest(`/college/offices/${officeId}/reactivate`, { method: 'POST' });
 }
 
 export function listCollegeStaff() {
   return apiRequest('/college/staff');
+}
+
+export function listEligibleCollegeOfficers() {
+  return apiRequest('/college/staff/eligible-officers');
+}
+
+export function assignExistingCollegeOfficer(payload) {
+  return apiRequest('/college/staff/assignments', { method: 'POST', body: payload });
+}
+
+export function removeCollegeOfficerAssignment(assignmentId, reason = null) {
+  return apiRequest(`/college/staff/assignments/${assignmentId}/remove`, {
+    method: 'POST',
+    body: { reason },
+  });
 }
 
 export function createCollegeOfficer(payload) {

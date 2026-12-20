@@ -8,7 +8,9 @@ import {
   reassignTaskSchema,
   createOfficeSchema,
   updateOfficeSchema,
-  createOfficerSchema,
+  deactivateOfficeSchema,
+  assignExistingOfficerSchema,
+  removeOfficerAssignmentSchema,
   updateCollegeSettingsSchema,
 } from './schemas.js';
 import {
@@ -23,7 +25,11 @@ import {
   createCollegeOffice,
   updateCollegeOffice,
   deactivateCollegeOffice,
+  reactivateCollegeOffice,
   listCollegeStaff,
+  listEligibleCollegeOfficers,
+  assignExistingCollegeOfficer,
+  removeCollegeOfficerAssignment,
   createCollegeOfficer,
   deactivateCollegeOfficer,
   listCollegeRecords,
@@ -141,7 +147,13 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
   router.post(
     '/offices/:officeId/deactivate',
     ...guard,
-    wrap((req) => deactivateCollegeOffice(req.auth, Number(req.params.officeId)))
+    validateBody(deactivateOfficeSchema),
+    wrap((req) => deactivateCollegeOffice(req.auth, Number(req.params.officeId), req.body))
+  );
+  router.post(
+    '/offices/:officeId/reactivate',
+    ...guard,
+    wrap((req) => reactivateCollegeOffice(req.auth, Number(req.params.officeId)))
   );
 
   router.get('/people', ...guard, wrap((req) => getCollegePeople(req.auth, req.query)));
@@ -161,11 +173,29 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
   router.get('/people/:userId', ...guard, wrap((req) => getCollegePersonDetail(req.auth, Number(req.params.userId))));
 
   router.get('/staff', ...guard, wrap((req) => listCollegeStaff(req.auth)));
+  router.get('/staff/eligible-officers', ...guard, wrap((req) => listEligibleCollegeOfficers(req.auth)));
+  router.post(
+    '/staff/assignments',
+    ...guard,
+    validateBody(assignExistingOfficerSchema),
+    wrap(async (req) => ({
+      __status: 201,
+      __data: await assignExistingCollegeOfficer(req.auth, req.body),
+    }))
+  );
+  router.post(
+    '/staff/assignments/:assignmentId/remove',
+    ...guard,
+    validateBody(removeOfficerAssignmentSchema),
+    wrap((req) =>
+      removeCollegeOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
+    )
+  );
+  // Blocked server-side per BR-007 amendment: College Admin can never create officer accounts
   router.post(
     '/staff',
     ...guard,
-    validateBody(createOfficerSchema),
-    wrap(async (req) => ({ __status: 201, __data: await createCollegeOfficer(req.auth, req.body) }))
+    wrap(() => createCollegeOfficer())
   );
   router.post(
     '/staff/:userId/deactivate',

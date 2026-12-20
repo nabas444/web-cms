@@ -6,6 +6,8 @@ import {
   listCollegeDepartments,
   listCollegeOffices,
   listOfficeTypesLookup,
+  reactivateCollegeOffice,
+  updateCollegeOffice,
 } from '../../api/endpoints/college.js';
 import {
   Button,
@@ -19,13 +21,21 @@ import {
   PageHeader,
   Select,
   StatusBadge,
+  Textarea,
 } from '../../design-system/components/index.js';
 
 export function CollegeOfficesPage() {
-  const [createOpen, setCreateOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingOffice, setEditingOffice] = useState(null);
   const [officeTypeId, setOfficeTypeId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const [title, setTitle] = useState('');
+  const [formError, setFormError] = useState(null);
+
+  const [deactivateTarget, setDeactivateTarget] = useState(null);
+  const [deactivateReason, setDeactivateReason] = useState('');
+  const [deactivateError, setDeactivateError] = useState(null);
+
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [errMsg, setErrMsg] = useState(null);
@@ -37,12 +47,12 @@ export function CollegeOfficesPage() {
   const { data: officeTypes } = useQuery({
     queryKey: ['office-types'],
     queryFn: listOfficeTypesLookup,
-    enabled: createOpen,
+    enabled: formOpen && !editingOffice,
   });
   const { data: departments } = useQuery({
     queryKey: ['college-departments'],
     queryFn: listCollegeDepartments,
-    enabled: createOpen,
+    enabled: formOpen,
   });
 
   const rows = useMemo(() => offices || [], [offices]);
@@ -53,38 +63,107 @@ export function CollegeOfficesPage() {
     return { active, officers, openTasks };
   }, [rows]);
 
-  async function handleCreate(e) {
-    e.preventDefault();
+  function openCreateDialog() {
+    setEditingOffice(null);
+    setOfficeTypeId('');
+    setDepartmentId('');
+    setTitle('');
+    setFormError(null);
+    setFormOpen(true);
+  }
+
+  function openEditDialog(row) {
+    setEditingOffice(row);
+    setOfficeTypeId(String(row.officeTypeId || ''));
+    setDepartmentId(row.departmentId ? String(row.departmentId) : '');
+    setTitle(row.title || '');
+    setFormError(null);
+    setFormOpen(true);
+  }
+
+  function closeFormDialog() {
+    setFormOpen(false);
+    setEditingOffice(null);
+    setFormError(null);
+  }
+
+  async function handleSaveOffice(e) {
+    if (e) e.preventDefault();
+    setFormError(null);
+    const trimmed = title.trim();
+    if (!editingOffice && !officeTypeId) {
+      setFormError('Select an office type.');
+      return;
+    }
+    if (trimmed.length < 2) {
+      setFormError('Office title must be at least 2 characters.');
+      return;
+    }
+
     setSaving(true);
     setErrMsg(null);
     try {
-      await createCollegeOffice({
-        officeTypeId: Number(officeTypeId),
-        departmentId: departmentId ? Number(departmentId) : null,
-        title: title.trim(),
-      });
-      setCreateOpen(false);
-      setTitle('');
-      setOfficeTypeId('');
-      setDepartmentId('');
-      setFeedback('College office created.');
+      if (editingOffice) {
+        await updateCollegeOffice(editingOffice.officeId, {
+          title: trimmed,
+          departmentId: departmentId ? Number(departmentId) : null,
+        });
+        setFeedback('Office updated.');
+      } else {
+        await createCollegeOffice({
+          officeTypeId: Number(officeTypeId),
+          departmentId: departmentId ? Number(departmentId) : null,
+          title: trimmed,
+        });
+        setFeedback('College office created.');
+      }
+      closeFormDialog();
       await refetch();
     } catch (err) {
-      setErrMsg(err.message);
+      setFormError(err?.message || 'Unable to save office.');
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDeactivate(officeId) {
+  function openDeactivateDialog(row) {
+    setDeactivateTarget(row);
+    setDeactivateReason('');
+    setDeactivateError(null);
+  }
+
+  async function handleConfirmDeactivate(e) {
+    if (e) e.preventDefault();
+    setDeactivateError(null);
+    const reason = deactivateReason.trim();
+    if (reason.length < 5) {
+      setDeactivateError('Enter a reason (at least 5 characters).');
+      return;
+    }
+    setSaving(true);
     setErrMsg(null);
-    setFeedback(null);
     try {
-      await deactivateCollegeOffice(officeId);
+      await deactivateCollegeOffice(deactivateTarget.officeId, reason);
+      setDeactivateTarget(null);
+      setDeactivateReason('');
       setFeedback('Office deactivated.');
       await refetch();
     } catch (err) {
-      setErrMsg(err.message);
+      setDeactivateError(err?.message || 'Unable to deactivate office.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleReactivate(officeId) {
+    setErrMsg(null);
+    setFeedback(null);
+    try {
+      await reactivateCollegeOffice(officeId);
+      setFeedback('Office reactivated.');
+      await refetch();
+    } catch (err) {
+      setErrMsg(err?.message || 'Unable to reactivate office.');
     }
   }
 
@@ -92,7 +171,23 @@ export function CollegeOfficesPage() {
     {
       key: 'title',
       label: 'Office title',
-      render: (r) => <span className="font-semibold text-ink">{r.title}</span>,
+      render: (r) => (
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-ink">{r.title}</span>
+            {r.isLockedByAdmin && (
+              <StatusBadge
+                tone="warning"
+                label="Managed by System Admin"
+                title="Created, locked, or deactivated by the System Administrator."
+              />
+            )}
+          </div>
+          {r.status === 'INACTIVE' && r.deactivatedReason && (
+            <p className="mt-0.5 text-[11px] text-ink-subtle">Reason: {r.deactivatedReason}</p>
+          )}
+        </div>
+      ),
     },
     {
       key: 'officeTypeCode',
@@ -118,12 +213,31 @@ export function CollegeOfficesPage() {
       label: 'Actions',
       align: 'right',
       render: (r) =>
-        r.status === 'ACTIVE' ? (
-          <Button variant="danger-outline" size="sm" onClick={() => handleDeactivate(r.officeId)}>
-            Deactivate
-          </Button>
+        r.isLockedByAdmin ? (
+          <span className="text-xs text-ink-subtle">Locked</span>
         ) : (
-          <span className="text-xs text-ink-subtle">—</span>
+          <div className="inline-flex flex-wrap justify-end gap-1.5">
+            <Button variant="secondary" size="sm" onClick={() => openEditDialog(r)}>
+              Edit
+            </Button>
+            {r.status === 'ACTIVE' ? (
+              <Button
+                variant="danger-outline"
+                size="sm"
+                onClick={() => openDeactivateDialog(r)}
+              >
+                Deactivate
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleReactivate(r.officeId)}
+              >
+                Reactivate
+              </Button>
+            )}
+          </div>
         ),
     },
   ];
@@ -133,9 +247,9 @@ export function CollegeOfficesPage() {
       <PageHeader
         title="College Offices"
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'College Offices' }]}
-        subtitle="Manage all clearing offices owned by your college (DC-12)."
+        subtitle="Create, edit, and deactivate clearing offices owned by your college."
         actions={
-          <Button variant="primary" onClick={() => setCreateOpen(true)}>
+          <Button variant="primary" onClick={openCreateDialog}>
             Add college office
           </Button>
         }
@@ -205,35 +319,38 @@ export function CollegeOfficesPage() {
       </Card>
 
       <Dialog
-        open={createOpen}
-        title="Create college office"
-        onClose={() => setCreateOpen(false)}
+        open={formOpen}
+        title={editingOffice ? 'Edit college office' : 'Create college office'}
+        onClose={closeFormDialog}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+            <Button variant="secondary" onClick={closeFormDialog}>
               Cancel
             </Button>
-            <Button variant="primary" loading={saving} onClick={handleCreate}>
-              Create office
+            <Button variant="primary" loading={saving} onClick={handleSaveOffice}>
+              {editingOffice ? 'Save changes' : 'Create office'}
             </Button>
           </>
         }
       >
-        <form onSubmit={handleCreate} className="space-y-3">
-          <Select
-            id="office-type"
-            label="Office type"
-            required
-            value={officeTypeId}
-            onChange={(e) => setOfficeTypeId(e.target.value)}
-            options={[
-              { value: '', label: 'Select office type…' },
-              ...(officeTypes || []).map((ot) => ({
-                value: String(ot.officeTypeId),
-                label: ot.defaultTitle,
-              })),
-            ]}
-          />
+        <form onSubmit={handleSaveOffice} className="space-y-3">
+          {formError && <InfoBanner tone="danger">{formError}</InfoBanner>}
+          {!editingOffice && (
+            <Select
+              id="office-type"
+              label="Office type"
+              required
+              value={officeTypeId}
+              onChange={(e) => setOfficeTypeId(e.target.value)}
+              options={[
+                { value: '', label: 'Select office type…' },
+                ...(officeTypes || []).map((ot) => ({
+                  value: String(ot.officeTypeId),
+                  label: ot.defaultTitle,
+                })),
+              ]}
+            />
+          )}
           <Select
             id="office-dept"
             label="Department (optional — for department offices)"
@@ -253,7 +370,40 @@ export function CollegeOfficesPage() {
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. CNCS Library Office"
+            placeholder="e.g. Information Science Department Office"
+          />
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deactivateTarget)}
+        title="Deactivate college office"
+        onClose={() => setDeactivateTarget(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeactivateTarget(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" loading={saving} onClick={handleConfirmDeactivate}>
+              Confirm deactivate
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleConfirmDeactivate} className="space-y-3">
+          {deactivateError && <InfoBanner tone="danger">{deactivateError}</InfoBanner>}
+          <p className="text-sm text-ink-muted">
+            Deactivating <strong className="text-ink">{deactivateTarget?.title}</strong> prevents new
+            tasks from routing to it. Historical records stay preserved.
+          </p>
+          <Textarea
+            id="deactivate-office-reason"
+            label="Reason for deactivation"
+            required
+            rows={3}
+            value={deactivateReason}
+            onChange={(e) => setDeactivateReason(e.target.value)}
+            placeholder="Explain why this office is being deactivated…"
           />
         </form>
       </Dialog>

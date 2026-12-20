@@ -231,9 +231,12 @@ export function validateMappedUserRows({
     programsByCollege.set(keyWithMod, p);
   }
   const officesByLookup = new Map();
+  const officeMatchesByTitle = new Map();
   for (const o of lookups.offices || []) {
-    officesByLookup.set(`${o.collegeId || 0}:${String(o.title).toLowerCase()}`, o);
-    officesByLookup.set(`ANY:${String(o.title).toLowerCase()}`, o);
+    const titleKey = String(o.title).toLowerCase();
+    officesByLookup.set(`${o.collegeId || 0}:${titleKey}`, o);
+    if (!officeMatchesByTitle.has(titleKey)) officeMatchesByTitle.set(titleKey, []);
+    officeMatchesByTitle.get(titleKey).push(o);
   }
 
   const getField = (raw, field) => {
@@ -351,16 +354,39 @@ export function validateMappedUserRows({
       if (!officeTitle) {
         errors.push('Office title is required for Officer rows.');
       } else {
-        const scopedKey = resolvedCollege
-          ? `${resolvedCollege.collegeId}:${officeTitle.toLowerCase()}`
-          : null;
-        resolvedOffice =
-          (scopedKey && officesByLookup.get(scopedKey)) ||
-          officesByLookup.get(`0:${officeTitle.toLowerCase()}`) ||
-          officesByLookup.get(`ANY:${officeTitle.toLowerCase()}`) ||
-          null;
-        if (!resolvedOffice) {
-          errors.push(`Unknown active office "${officeTitle}".`);
+        const titleKey = officeTitle.toLowerCase();
+        if (resolvedCollege) {
+          // Strict college scoping: accept ONLY an office belonging to the specified college
+          // or a truly cross-college office (collegeId === null / 0). Never resolve another college's office.
+          resolvedOffice =
+            officesByLookup.get(`${resolvedCollege.collegeId}:${titleKey}`) ||
+            officesByLookup.get(`0:${titleKey}`) ||
+            null;
+          if (!resolvedOffice) {
+            const existsElsewhere = (officeMatchesByTitle.get(titleKey) || []).length > 0;
+            errors.push(
+              existsElsewhere
+                ? `Office "${officeTitle}" does not belong to college ${resolvedCollege.code}.`
+                : `Unknown active office "${officeTitle}".`
+            );
+          }
+        } else if (!collegeCode) {
+          // No college_code provided: allow cross-college office or unambiguous single match only
+          const cross = officesByLookup.get(`0:${titleKey}`) || null;
+          if (cross) {
+            resolvedOffice = cross;
+          } else {
+            const candidates = officeMatchesByTitle.get(titleKey) || [];
+            if (candidates.length === 1) {
+              resolvedOffice = candidates[0];
+            } else if (candidates.length > 1) {
+              errors.push(
+                `Office "${officeTitle}" exists in multiple colleges — specify college_code.`
+              );
+            } else {
+              errors.push(`Unknown active office "${officeTitle}".`);
+            }
+          }
         }
       }
     }

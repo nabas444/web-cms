@@ -36,7 +36,22 @@ import {
   bulkUserActionSchema,
   commitUserImportSchema,
   updateEmailDeliverabilitySchema,
+  createAdminOfficeSchema,
+  updateAdminOfficeSchema,
+  deactivateAdminOfficeSchema,
+  assignAdminOfficeOfficerSchema,
+  removeAdminOfficeOfficerSchema,
 } from './schemas.js';
+import {
+  listAdminOffices,
+  getAdminOfficeLookups,
+  createAdminOffice,
+  updateAdminOffice,
+  deactivateAdminOffice,
+  reactivateAdminOffice,
+  assignOfficerToAdminOffice,
+  removeAdminOfficerAssignment,
+} from './officeService.js';
 import {
   getAcademicStructureOverview,
   listAcademicColleges,
@@ -398,6 +413,50 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
   );
 
   router.get('/cross-college-scopes', ...guard, wrap(() => listCrossCollegeScopes()));
+
+  // ---- Office Management & Officer Assignment (System Admin — all colleges) ----
+  router.get('/offices', ...guard, wrap((req) => listAdminOffices(req.query)));
+  router.get('/offices/lookups', ...guard, wrap(() => getAdminOfficeLookups()));
+  router.post(
+    '/offices',
+    ...guard,
+    validateBody(createAdminOfficeSchema),
+    wrap(async (req) => ({ __status: 201, __data: await createAdminOffice(req.auth, req.body) }))
+  );
+  router.patch(
+    '/offices/:officeId',
+    ...guard,
+    validateBody(updateAdminOfficeSchema),
+    wrap((req) => updateAdminOffice(req.auth, Number(req.params.officeId), req.body))
+  );
+  router.post(
+    '/offices/:officeId/deactivate',
+    ...guard,
+    validateBody(deactivateAdminOfficeSchema),
+    wrap((req) => deactivateAdminOffice(req.auth, Number(req.params.officeId), req.body))
+  );
+  router.post(
+    '/offices/:officeId/reactivate',
+    ...guard,
+    wrap((req) => reactivateAdminOffice(req.auth, Number(req.params.officeId)))
+  );
+  router.post(
+    '/offices/:officeId/assignments',
+    ...guard,
+    validateBody(assignAdminOfficeOfficerSchema),
+    wrap(async (req) => ({
+      __status: 201,
+      __data: await assignOfficerToAdminOffice(req.auth, Number(req.params.officeId), req.body),
+    }))
+  );
+  router.post(
+    '/offices/assignments/:assignmentId/remove',
+    ...guard,
+    validateBody(removeAdminOfficeOfficerSchema),
+    wrap((req) =>
+      removeAdminOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
+    )
+  );
 
   router.get('/settings', ...guard, wrap(() => getPlatformSettings()));
   router.patch(

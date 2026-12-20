@@ -159,6 +159,47 @@ export function listCrossCollegeScopes() {
   return apiRequest('/admin/cross-college-scopes');
 }
 
+export function listAdminOffices(params = {}) {
+  return apiRequest(`/admin/offices${toQuery(params)}`);
+}
+
+export function getAdminOfficeLookups() {
+  return apiRequest('/admin/offices/lookups');
+}
+
+export function createAdminOffice(payload) {
+  return apiRequest('/admin/offices', { method: 'POST', body: payload });
+}
+
+export function updateAdminOffice(officeId, payload) {
+  return apiRequest(`/admin/offices/${officeId}`, { method: 'PATCH', body: payload });
+}
+
+export function deactivateAdminOffice(officeId, reason) {
+  return apiRequest(`/admin/offices/${officeId}/deactivate`, {
+    method: 'POST',
+    body: { reason },
+  });
+}
+
+export function reactivateAdminOffice(officeId) {
+  return apiRequest(`/admin/offices/${officeId}/reactivate`, { method: 'POST' });
+}
+
+export function assignOfficerToAdminOffice(officeId, payload) {
+  return apiRequest(`/admin/offices/${officeId}/assignments`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function removeAdminOfficerAssignment(assignmentId, reason = null) {
+  return apiRequest(`/admin/offices/assignments/${assignmentId}/remove`, {
+    method: 'POST',
+    body: { reason },
+  });
+}
+
 export function getPlatformSettings() {
   return apiRequest('/admin/settings');
 }

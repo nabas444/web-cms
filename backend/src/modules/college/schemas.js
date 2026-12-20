@@ -12,11 +12,30 @@ export const reassignTaskSchema = z.object({
 export const createOfficeSchema = z.object({
   officeTypeId: z.number().int().positive(),
   departmentId: z.number().int().positive().optional().nullable(),
-  title: z.string().trim().min(2).max(160),
+  title: z.string().trim().min(2, 'Office title must be at least 2 characters.').max(160),
 });
 
 export const updateOfficeSchema = z.object({
-  title: z.string().trim().min(2).max(160),
+  title: z.string().trim().min(2, 'Office title must be at least 2 characters.').max(160),
+  departmentId: z.number().int().positive().optional().nullable(),
+});
+
+export const deactivateOfficeSchema = z.object({
+  reason: z.string().trim().min(5, 'Please provide a deactivation reason (at least 5 characters).').max(255),
+});
+
+export const assignExistingOfficerSchema = z.object({
+  userId: z.number().int().positive(),
+  officeId: z.number().int().positive(),
+  validUntil: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .nullable(),
+});
+
+export const removeOfficerAssignmentSchema = z.object({
+  reason: z.string().trim().max(255).optional().nullable(),
 });
 
 export const createOfficerSchema = z.object({

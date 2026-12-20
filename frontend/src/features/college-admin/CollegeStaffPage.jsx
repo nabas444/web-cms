@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  createCollegeOfficer,
-  deactivateCollegeOfficer,
+  assignExistingCollegeOfficer,
   listCollegeOffices,
   listCollegeStaff,
+  listEligibleCollegeOfficers,
+  removeCollegeOfficerAssignment,
 } from '../../api/endpoints/college.js';
 import {
+  Avatar,
   Button,
   Card,
   DataTable,
@@ -16,14 +18,20 @@ import {
   PageHeader,
   Select,
   StatusBadge,
+  Textarea,
 } from '../../design-system/components/index.js';
 
 export function CollegeStaffPage() {
-  const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState('');
-  const [fullName, setFullName] = useState('');
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState('');
   const [officeId, setOfficeId] = useState('');
   const [validUntil, setValidUntil] = useState('');
+  const [assignError, setAssignError] = useState(null);
+
+  const [removeTarget, setRemoveTarget] = useState(null);
+  const [removeReason, setRemoveReason] = useState('');
+  const [removeError, setRemoveError] = useState(null);
+
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [errMsg, setErrMsg] = useState(null);
@@ -35,42 +43,70 @@ export function CollegeStaffPage() {
   const { data: offices } = useQuery({
     queryKey: ['college-offices'],
     queryFn: listCollegeOffices,
-    enabled: open,
+    enabled: assignOpen,
+  });
+  const { data: eligibleOfficers } = useQuery({
+    queryKey: ['college-eligible-officers'],
+    queryFn: listEligibleCollegeOfficers,
+    enabled: assignOpen,
   });
 
-  async function handleCreate(e) {
-    e.preventDefault();
+  function openAssignDialog() {
+    setSelectedUserId('');
+    setOfficeId('');
+    setValidUntil('');
+    setAssignError(null);
+    setAssignOpen(true);
+  }
+
+  async function handleAssign(e) {
+    if (e) e.preventDefault();
+    setAssignError(null);
+    if (!selectedUserId) {
+      setAssignError('Select an existing college officer.');
+      return;
+    }
+    if (!officeId) {
+      setAssignError('Select an active office.');
+      return;
+    }
+
     setSaving(true);
     setErrMsg(null);
     try {
-      await createCollegeOfficer({
-        email: email.trim(),
-        fullName: fullName.trim(),
+      await assignExistingCollegeOfficer({
+        userId: Number(selectedUserId),
         officeId: Number(officeId),
         validUntil: validUntil || null,
       });
-      setOpen(false);
-      setEmail('');
-      setFullName('');
-      setOfficeId('');
-      setValidUntil('');
+      setAssignOpen(false);
       setFeedback('Officer assigned to office.');
       await refetch();
     } catch (err) {
-      setErrMsg(err.message);
+      setAssignError(err?.message || 'Unable to assign officer.');
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDeactivate(userId) {
+  async function handleConfirmRemove(e) {
+    if (e) e.preventDefault();
+    setRemoveError(null);
+    setSaving(true);
     setErrMsg(null);
     try {
-      await deactivateCollegeOfficer(userId);
-      setFeedback('Officer assignment deactivated.');
+      await removeCollegeOfficerAssignment(
+        removeTarget.assignmentId,
+        removeReason.trim() || null
+      );
+      setRemoveTarget(null);
+      setRemoveReason('');
+      setFeedback('Officer assignment removed.');
       await refetch();
     } catch (err) {
-      setErrMsg(err.message);
+      setRemoveError(err?.message || 'Unable to remove officer assignment.');
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -79,9 +115,12 @@ export function CollegeStaffPage() {
       key: 'fullName',
       label: 'Officer',
       render: (r) => (
-        <div>
-          <p className="font-semibold text-ink">{r.fullName}</p>
-          <p className="text-xs text-ink-subtle">{r.email}</p>
+        <div className="flex items-center gap-2.5">
+          <Avatar name={r.fullName} photoUrl={r.photoUrl} size="sm" />
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-ink">{r.fullName}</p>
+            <p className="truncate text-xs text-ink-subtle">{r.email}</p>
+          </div>
         </div>
       ),
     },
@@ -94,7 +133,9 @@ export function CollegeStaffPage() {
     {
       key: 'validUntil',
       label: 'Valid until',
-      render: (r) => <span className="text-xs text-ink-muted">{r.validUntil || 'No expiry'}</span>,
+      render: (r) => (
+        <span className="text-xs text-ink-muted tabular-nums">{r.validUntil || 'No expiry'}</span>
+      ),
     },
     {
       key: 'status',
@@ -109,8 +150,16 @@ export function CollegeStaffPage() {
       align: 'right',
       render: (r) =>
         r.status === 'ACTIVE' ? (
-          <Button variant="danger-outline" size="sm" onClick={() => handleDeactivate(r.userId)}>
-            Deactivate
+          <Button
+            variant="danger-outline"
+            size="sm"
+            onClick={() => {
+              setRemoveTarget(r);
+              setRemoveReason('');
+              setRemoveError(null);
+            }}
+          >
+            Remove
           </Button>
         ) : (
           <span className="text-xs text-ink-subtle">—</span>
@@ -122,19 +171,24 @@ export function CollegeStaffPage() {
     <div className="space-y-6">
       <PageHeader
         title="Staff & Assignments"
-        breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'Staff Assignments' }]}
-        subtitle="Assign @aau.edu.et officers and substitute approvers to your college offices (FR-035, FR-042)."
+        breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'Staff & Assignments' }]}
+        subtitle="Assign existing college officers to active offices or remove assignments."
         actions={
-          <Button variant="primary" onClick={() => setOpen(true)}>
-            Add officer
+          <Button variant="primary" onClick={openAssignDialog}>
+            Assign existing officer
           </Button>
         }
       />
 
+      <InfoBanner tone="info">
+        Officer accounts are created by the System Administrator. You can assign existing officers of
+        your college to offices here.
+      </InfoBanner>
+
       {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}
       {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
 
-      <Card title="Assigned college officers">
+      <Card title="College office assignments">
         <DataTable
           columns={columns}
           rows={staff || []}
@@ -156,47 +210,44 @@ export function CollegeStaffPage() {
           pageSize={10}
           exportFilename="college-staff.csv"
           emptyTitle="No staff assigned"
-          emptyDescription="Add college officers above."
+          emptyDescription="Assign an existing college officer above."
         />
       </Card>
 
       <Dialog
-        open={open}
-        title="Add college officer"
-        onClose={() => setOpen(false)}
+        open={assignOpen}
+        title="Assign existing officer"
+        onClose={() => setAssignOpen(false)}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>
+            <Button variant="secondary" onClick={() => setAssignOpen(false)}>
               Cancel
             </Button>
-            <Button variant="primary" loading={saving} onClick={handleCreate}>
+            <Button variant="primary" loading={saving} onClick={handleAssign}>
               Assign officer
             </Button>
           </>
         }
       >
-        <form onSubmit={handleCreate} className="space-y-3">
-          {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
-          <Field
-            id="staff-email"
-            label="AAU institutional email (@aau.edu.et)"
-            type="email"
+        <form onSubmit={handleAssign} className="space-y-3">
+          {assignError && <InfoBanner tone="danger">{assignError}</InfoBanner>}
+          <Select
+            id="staff-existing-officer"
+            label="Existing officer (your college)"
             required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@aau.edu.et"
-          />
-          <Field
-            id="staff-name"
-            label="Full name"
-            required
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="Officer full name"
+            value={selectedUserId}
+            onChange={(e) => setSelectedUserId(e.target.value)}
+            options={[
+              { value: '', label: 'Select an existing officer…' },
+              ...(eligibleOfficers || []).map((u) => ({
+                value: String(u.userId),
+                label: `${u.fullName} (${u.email})`,
+              })),
+            ]}
           />
           <Select
             id="staff-office"
-            label="Office (determines role automatically)"
+            label="Active office (determines role automatically)"
             required
             value={officeId}
             onChange={(e) => setOfficeId(e.target.value)}
@@ -213,6 +264,39 @@ export function CollegeStaffPage() {
             type="date"
             value={validUntil}
             onChange={(e) => setValidUntil(e.target.value)}
+          />
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(removeTarget)}
+        title="Remove officer assignment"
+        onClose={() => setRemoveTarget(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRemoveTarget(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" loading={saving} onClick={handleConfirmRemove}>
+              Remove assignment
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleConfirmRemove} className="space-y-3">
+          {removeError && <InfoBanner tone="danger">{removeError}</InfoBanner>}
+          <p className="text-sm text-ink-muted">
+            Remove <strong className="text-ink">{removeTarget?.fullName}</strong> from{' '}
+            <strong className="text-ink">{removeTarget?.officeTitle}</strong>? Their user account
+            remains intact.
+          </p>
+          <Textarea
+            id="remove-assignment-reason"
+            label="Reason (optional)"
+            rows={2}
+            value={removeReason}
+            onChange={(e) => setRemoveReason(e.target.value)}
+            placeholder="Optional note for the audit log…"
           />
         </form>
       </Dialog>

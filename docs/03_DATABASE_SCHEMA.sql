@@ -125,7 +125,10 @@ CREATE TABLE office (
   title_en        VARCHAR(160) NOT NULL,                -- display titles (DC-08)
   title_am        VARCHAR(160) NULL,
   title_om        VARCHAR(160) NULL,
-  status          ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+  status            ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+  is_locked_by_admin TINYINT(1) NOT NULL DEFAULT 0,
+  deactivated_by    BIGINT UNSIGNED NULL,
+  deactivated_reason VARCHAR(255) NULL,
   effective_from  DATE NOT NULL,
   created_by      BIGINT UNSIGNED NULL,
   created_at      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

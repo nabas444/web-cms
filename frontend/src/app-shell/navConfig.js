@@ -103,6 +103,7 @@ export function getNavGroupsForUser(user) {
         labelKey: 'nav.groupOrganisation',
         items: [
           { to: '/admin/colleges', labelKey: 'nav.colleges', icon: 'Building2' },
+          { to: '/offices', labelKey: 'nav.offices', icon: 'Building2' },
           { to: '/admin/academic-structure', labelKey: 'nav.academicStructure', icon: 'GraduationCap' },
           { to: '/admin/users', labelKey: 'nav.usersRoles', icon: 'Users' },
           { to: '/admin/roles', labelKey: 'nav.rolesPermissions', icon: 'Shield' },
