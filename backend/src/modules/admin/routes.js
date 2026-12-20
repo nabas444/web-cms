@@ -30,6 +30,7 @@ import {
   resetUserAccessSchema,
   bulkUserActionSchema,
   commitUserImportSchema,
+  updateEmailDeliverabilitySchema,
 } from './schemas.js';
 import {
   getAcademicStructureOverview,
@@ -87,6 +88,9 @@ import {
   resendUserInvite,
   resetUserAccess,
   bulkUserAction,
+  listUserEmailLogs,
+  updateUserEmailDeliverability,
+  resendEmailLog,
 } from './usersService.js';
 import {
   MAX_IMPORT_FILE_BYTES,
@@ -332,6 +336,23 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
     ...guard,
     validateBody(resetUserAccessSchema),
     wrap((req) => resetUserAccess(req.auth, Number(req.params.userId), req.body))
+  );
+  router.post(
+    '/users/:userId/email-deliverability',
+    ...guard,
+    validateBody(updateEmailDeliverabilitySchema),
+    wrap((req) => updateUserEmailDeliverability(req.auth, Number(req.params.userId), req.body))
+  );
+  router.get(
+    '/users/:userId/email-logs',
+    ...guard,
+    wrap((req) => listUserEmailLogs(Number(req.params.userId)))
+  );
+  router.post(
+    '/email-logs/:emailLogId/resend',
+    ...guard,
+    inviteLimiter,
+    wrap((req) => resendEmailLog(req.auth, Number(req.params.emailLogId)))
   );
 
   router.get('/roles', ...guard, wrap(() => getRolePermissionMatrix()));

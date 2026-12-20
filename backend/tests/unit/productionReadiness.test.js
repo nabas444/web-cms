@@ -299,6 +299,8 @@ describe('Production Readiness: Google GIS, Gemini File Search & Railway Option 
         NODE_ENV: 'production',
         DEV_LOGIN_ENABLED: 'false',
         SESSION_JWT_SECRET: PROD_SECRET,
+        EMAIL_MODE: 'resend',
+        RESEND_API_KEY: 're_prod_test_key_123456',
         DB_HOST: '',
         DB_PORT: '',
         DB_USER: '',
@@ -324,6 +326,8 @@ describe('Production Readiness: Google GIS, Gemini File Search & Railway Option 
           NODE_ENV: 'production',
           DEV_LOGIN_ENABLED: 'false',
           SESSION_JWT_SECRET: PROD_SECRET,
+          EMAIL_MODE: 'resend',
+          RESEND_API_KEY: 're_prod_test_key_123456',
           APP_BASE_URL: 'https://web-cms.app',
         });
         const app = createApp(env, { frontendDistDir: tmpDir });

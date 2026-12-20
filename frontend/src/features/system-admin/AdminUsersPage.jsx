@@ -37,6 +37,32 @@ const STATUS_BADGE = {
   INACTIVE: { tone: 'neutral', label: 'Deactivated' },
 };
 
+const EMAIL_DELIVERY_BADGE = {
+  FLAGGED_FAKE: { tone: 'warning', label: 'Email flagged' },
+  BOUNCED: { tone: 'danger', label: 'Bounced' },
+  COMPLAINED: { tone: 'danger', label: 'Complained' },
+};
+
+function formatEmailToast(baseMessage, delivery) {
+  if (!delivery) return { tone: 'success', message: baseMessage };
+  if (delivery.delivered && delivery.messageId) {
+    return {
+      tone: 'success',
+      message: `${baseMessage} Email sent (ID: ${delivery.messageId}).`,
+    };
+  }
+  if (delivery.skipped) {
+    return {
+      tone: 'warning',
+      message: `${baseMessage} No email sent — address is marked undeliverable (${delivery.skippedReason}).`,
+    };
+  }
+  return {
+    tone: 'warning',
+    message: `${baseMessage} Email was not sent (${delivery.errorMessage || delivery.errorCode || 'delivery failed'}). Retry from User detail.`,
+  };
+}
+
 function UserRowActions({ row, isSelf, onAction }) {
   const [open, setOpen] = useState(false);
 
@@ -293,7 +319,9 @@ export function AdminUsersPage() {
     setReason('');
     if (type === 'invite') {
       resendInvite(row.userId)
-        .then(() => setToast({ tone: 'success', message: `Invite sent to ${row.email}.` }))
+        .then((res) =>
+          setToast(formatEmailToast(`Invite processed for ${row.email}.`, res?.emailDelivery))
+        )
         .catch((err) => setToast({ tone: 'danger', message: err.message }));
       return;
     }
@@ -324,11 +352,16 @@ export function AdminUsersPage() {
           setModalErr('Please enter a short reason (at least 3 characters).');
           return;
         }
-        await changeStatus({
+        const res = await changeStatus({
           userId: modal.row.userId,
           payload: { status: nextStatus, reason: reason.trim() || null },
         });
-        setToast({ tone: 'success', message: `Updated ${modal.row.fullName} to ${nextStatus}.` });
+        setToast(
+          formatEmailToast(
+            `Updated ${modal.row.fullName} to ${nextStatus}.`,
+            res?.emailDelivery
+          )
+        );
       } else if (modal.type === 'reset') {
         if (reason.trim().length < 3) {
           setModalErr('A short reason is required to reset access.');
@@ -388,7 +421,15 @@ export function AdminUsersPage() {
     try {
       const res = await runBulkAction({ action: 'REACTIVATE', userIds: selectedIds });
       setSelectedIds([]);
-      setToast({ tone: 'success', message: `Reactivated ${res.updated} user(s).` });
+      const es = res?.emailSummary;
+      if (es && (es.failed > 0 || es.skipped > 0)) {
+        setToast({
+          tone: 'warning',
+          message: `Reactivated ${res.updated} user(s). Emails: ${es.sent} sent, ${es.skipped} skipped (undeliverable), ${es.failed} failed.`,
+        });
+      } else {
+        setToast({ tone: 'success', message: `Reactivated ${res.updated} user(s).` });
+      }
     } catch (err) {
       setToast({ tone: 'danger', message: err.message });
     }
@@ -435,7 +476,15 @@ export function AdminUsersPage() {
             >
               {r.fullName}
             </Link>
-            <p className="truncate text-xs text-ink-subtle">{r.email}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="truncate text-xs text-ink-subtle">{r.email}</p>
+              {r.emailDeliveryStatus && EMAIL_DELIVERY_BADGE[r.emailDeliveryStatus] && (
+                <StatusBadge
+                  tone={EMAIL_DELIVERY_BADGE[r.emailDeliveryStatus].tone}
+                  label={EMAIL_DELIVERY_BADGE[r.emailDeliveryStatus].label}
+                />
+              )}
+            </div>
           </div>
         </div>
       ),
@@ -757,10 +806,7 @@ export function AdminUsersPage() {
         lookups={lookups}
         onCreate={async (payload) => {
           const res = await createUser(payload);
-          setToast({
-            tone: 'success',
-            message: `Created ${res.fullName} (${res.status === 'INVITED' ? 'invite sent' : 'active'}).`,
-          });
+          setToast(formatEmailToast(`Created ${res.fullName}.`, res?.emailDelivery));
         }}
       />
 

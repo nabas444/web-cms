@@ -1,7 +1,8 @@
 import { getEnv } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { homePathForRole } from '../config/constants.js';
-import { sendEmail } from './emailAdapter.js';
+import { sendEmail, isTransientEmailError } from './emailAdapter.js';
+import { checkRecipientDeliverability, recordEmailDeliveryLog } from './emailDeliveryService.js';
 import { safeWriteAudit } from './auditService.js';
 import { buildRoleWelcomeEmail } from './welcomeEmailTemplates.js';
 
@@ -14,10 +15,12 @@ function sleep(ms) {
 function isPermanentEmailError(err) {
   if (!err) return false;
   if (err.code === 'EMAIL_RECIPIENT_DOMAIN_NOT_ALLOWED') return true;
-  const code = Number(err.responseCode);
-  // 5xx SMTP responses are permanent rejections (4xx like 421/450/451/452 are transient)
-  if (Number.isInteger(code) && code >= 500 && code < 600) return true;
-  return false;
+  if (err.code === 'EMAIL_CONFIG_MISSING' || err.code === 'EMAIL_CONFIG_INVALID') return true;
+  if (isTransientEmailError(err)) return false;
+  const code = Number(err.statusCode ?? err.responseCode);
+  if (Number.isInteger(code) && code >= 400 && code < 500 && code !== 429) return true;
+  if (Number.isInteger(code) && code >= 500 && code < 600) return false;
+  return true;
 }
 
 /**
@@ -60,15 +63,18 @@ export function buildWelcomePersonalization({
 }
 
 /**
- * Sends a role-specific first-time welcome email using the centralized Resend/SMTP adapter.
+ * Sends a role-specific first-time welcome email using the Resend HTTPS API adapter.
+ * - Checks user_account.email_delivery_status before sending (skips flagged/bounced/complained).
  * - Never throws to the caller (email failure must never prevent login).
- * - Performs bounded safe retries with backoff on transient SMTP failures.
+ * - Never records success without a provider message ID.
+ * - Uses deterministic idempotencyKey (`welcome-${userId}`) to prevent duplicates on retry.
  * - Never logs credentials or recipient email addresses.
  */
 export async function sendFirstTimeWelcomeEmail(
   { user, primaryAssignment, student = null, roleTitles = new Map() },
   {
     env = getEnv(),
+    db = undefined,
     sendEmailFn = sendEmail,
     safeWriteAuditFn = safeWriteAudit,
     retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
@@ -93,6 +99,70 @@ export async function sendFirstTimeWelcomeEmail(
   });
 
   const emailPayload = buildRoleWelcomeEmail(personalization);
+  const idempotencyKey = `welcome-${personalization.userId || 'anon'}`;
+
+  // Check deliverability status (from passed user row or DB when available)
+  let deliverability = { deliverable: true, status: 'DELIVERABLE', note: null };
+  if (user.email_delivery_status && user.email_delivery_status !== 'DELIVERABLE') {
+    deliverability = {
+      deliverable: false,
+      status: user.email_delivery_status,
+      note: user.email_delivery_note || 'Address is flagged or undeliverable.',
+    };
+  } else if (db) {
+    deliverability = await checkRecipientDeliverability(
+      { userId: personalization.userId, email: personalization.to },
+      { db }
+    );
+  }
+
+  if (!deliverability.deliverable) {
+    const emailLogId = db
+      ? await recordEmailDeliveryLog(
+          {
+            userId: personalization.userId,
+            emailType: 'FIRST_SIGN_IN_WELCOME',
+            recipientEmail: personalization.to,
+            subject: emailPayload.subject,
+            status: 'SKIPPED_SUPPRESSED',
+            errorCode: `SUPPRESSED_${deliverability.status}`,
+            errorMessage: deliverability.note,
+            attempts: 0,
+            idempotencyKey,
+          },
+          { db }
+        )
+      : null;
+
+    await safeWriteAuditFn({
+      actorId: null,
+      actorRoleCode: null,
+      collegeId: primaryAssignment?.college_id || student?.college_id || null,
+      action: 'EMAIL_DELIVERY_SKIPPED',
+      entityType: 'USER_ACCOUNT',
+      entityId: personalization.userId,
+      detail: {
+        outcome: 'SKIPPED',
+        emailType: 'FIRST_SIGN_IN_WELCOME',
+        roleCode: personalization.roleCode,
+        subject: emailPayload.subject,
+        reason: deliverability.status,
+        note: deliverability.note,
+        emailLogId,
+      },
+    }).catch(() => {});
+
+    return {
+      sent: false,
+      skipped: true,
+      reason: deliverability.status,
+      attempts: 0,
+      roleCode: personalization.roleCode,
+      subject: emailPayload.subject,
+      messageId: null,
+    };
+  }
+
   const maxAttempts = 1 + retryDelaysMs.length;
   let attemptsMade = 0;
   let lastError = null;
@@ -106,17 +176,44 @@ export async function sendFirstTimeWelcomeEmail(
           subject: emailPayload.subject,
           text: emailPayload.text,
           html: emailPayload.html,
+          idempotencyKey,
         },
-        { env }
+        { env, retryDelaysMs: [] }
       );
+
+      const messageId =
+        typeof result?.messageId === 'string' && result.messageId.trim()
+          ? result.messageId.trim()
+          : null;
+      if (!messageId) {
+        const missingErr = new Error('Email provider returned success without a message ID.');
+        missingErr.code = 'EMAIL_MISSING_MESSAGE_ID';
+        throw missingErr;
+      }
 
       logger.info('First-time welcome email delivered', {
         userId: personalization.userId,
         roleCode: personalization.roleCode,
         attempt,
         mode: result?.mode || env.EMAIL_MODE,
-        messageId: result?.messageId || null,
+        messageId,
       });
+
+      const emailLogId = db
+        ? await recordEmailDeliveryLog(
+            {
+              userId: personalization.userId,
+              emailType: 'FIRST_SIGN_IN_WELCOME',
+              recipientEmail: personalization.to,
+              subject: emailPayload.subject,
+              status: 'SENT',
+              providerMessageId: messageId,
+              attempts: attempt,
+              idempotencyKey,
+            },
+            { db }
+          )
+        : null;
 
       await safeWriteAuditFn({
         actorId: null,
@@ -132,7 +229,8 @@ export async function sendFirstTimeWelcomeEmail(
           subject: emailPayload.subject,
           attempts: attempt,
           mode: result?.mode || env.EMAIL_MODE,
-          messageId: result?.messageId || null,
+          messageId,
+          emailLogId,
         },
       }).catch(() => {});
 
@@ -141,7 +239,7 @@ export async function sendFirstTimeWelcomeEmail(
         attempts: attempt,
         roleCode: personalization.roleCode,
         subject: emailPayload.subject,
-        messageId: result?.messageId || null,
+        messageId,
       };
     } catch (err) {
       lastError = err;
@@ -154,7 +252,7 @@ export async function sendFirstTimeWelcomeEmail(
         maxAttempts,
         permanent,
         code: err?.code || null,
-        responseCode: err?.responseCode || null,
+        statusCode: err?.statusCode ?? err?.responseCode ?? null,
       });
 
       if (permanent || attempt >= maxAttempts) {
@@ -173,8 +271,25 @@ export async function sendFirstTimeWelcomeEmail(
     roleCode: personalization.roleCode,
     attempts: attemptsMade,
     code: lastError?.code || null,
-    responseCode: lastError?.responseCode || null,
+    statusCode: lastError?.statusCode ?? lastError?.responseCode ?? null,
   });
+
+  const emailLogId = db
+    ? await recordEmailDeliveryLog(
+        {
+          userId: personalization.userId,
+          emailType: 'FIRST_SIGN_IN_WELCOME',
+          recipientEmail: personalization.to,
+          subject: emailPayload.subject,
+          status: 'FAILED',
+          errorCode: lastError?.code || 'WELCOME_EMAIL_DELIVERY_FAILED',
+          errorMessage: lastError?.message || 'Welcome email delivery failed.',
+          attempts: attemptsMade,
+          idempotencyKey,
+        },
+        { db }
+      )
+    : null;
 
   await safeWriteAuditFn({
     actorId: null,
@@ -191,7 +306,8 @@ export async function sendFirstTimeWelcomeEmail(
       attempts: attemptsMade,
       mode: env.EMAIL_MODE,
       errorCode: lastError?.code || 'WELCOME_EMAIL_DELIVERY_FAILED',
-      responseCode: lastError?.responseCode || null,
+      statusCode: lastError?.statusCode ?? lastError?.responseCode ?? null,
+      emailLogId,
     },
   }).catch(() => {});
 

@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext.jsx';
+import {
+  resendAdminEmailLog,
+  updateAdminUserEmailDeliverability,
+} from '../../api/endpoints/admin.js';
 import { useAdminUserDetail, useUsersAdmin } from '../../hooks/useUsersAdmin.js';
 import { Icons } from '../../design-system/icons.js';
 import {
@@ -30,8 +34,39 @@ const STATUS_BADGE = {
 const DETAIL_TABS = [
   { key: 'profile', label: 'Profile' },
   { key: 'access', label: 'Access' },
+  { key: 'email', label: 'Email delivery' },
   { key: 'activity', label: 'Activity' },
 ];
+
+const DELIVERABILITY_META = {
+  DELIVERABLE: { tone: 'success', label: 'Deliverable' },
+  FLAGGED_FAKE: { tone: 'warning', label: 'Flagged (non-real)' },
+  BOUNCED: { tone: 'danger', label: 'Bounced (undeliverable)' },
+  COMPLAINED: { tone: 'danger', label: 'Complained (blocked)' },
+};
+
+const EMAIL_LOG_STATUS_BADGE = {
+  SENT: { tone: 'success', label: 'Sent' },
+  FAILED: { tone: 'danger', label: 'Failed' },
+  SKIPPED_SUPPRESSED: { tone: 'warning', label: 'Skipped' },
+};
+
+function formatEmailOutcomeToast(base, delivery) {
+  if (!delivery) return { tone: 'success', message: base };
+  if (delivery.delivered && delivery.messageId) {
+    return { tone: 'success', message: `${base} Email sent (ID: ${delivery.messageId}).` };
+  }
+  if (delivery.skipped) {
+    return {
+      tone: 'warning',
+      message: `${base} No email sent — address is marked undeliverable (${delivery.skippedReason}).`,
+    };
+  }
+  return {
+    tone: 'warning',
+    message: `${base} Email failed: ${delivery.errorMessage || delivery.errorCode || 'delivery error'}.`,
+  };
+}
 
 /**
  * System Admin User Detail (/admin/users/:userId).
@@ -41,10 +76,12 @@ export function AdminUserDetailPage() {
   const { userId } = useParams();
   const { user: currentUser } = useAuth();
   const [tab, setTab] = useState('profile');
-  const [modal, setModal] = useState(null); // 'suspend' | 'deactivate' | 'reactivate' | 'reset'
+  const [modal, setModal] = useState(null); // 'suspend' | 'deactivate' | 'reactivate' | 'reset' | 'flag-email' | 'restore-email'
   const [reason, setReason] = useState('');
   const [modalErr, setModalErr] = useState(null);
   const [toast, setToast] = useState(null);
+  const [resendingLogId, setResendingLogId] = useState(null);
+  const [savingEmailFlag, setSavingEmailFlag] = useState(false);
 
   const { user, isLoading, error, refetch } = useAdminUserDetail(userId);
   const { changeStatus, resendInvite, resetAccess, isMutating } = useUsersAdmin({ page: 1, pageSize: 1 });
@@ -74,11 +111,13 @@ export function AdminUserDetailPage() {
           setModalErr('A short reason (at least 3 characters) is required.');
           return;
         }
-        await changeStatus({
+        const res = await changeStatus({
           userId: user.userId,
           payload: { status: nextStatus, reason: reason.trim() || null },
         });
-        setToast({ tone: 'success', message: `Account status updated to ${nextStatus}.` });
+        setToast(
+          formatEmailOutcomeToast(`Account status updated to ${nextStatus}.`, res?.emailDelivery)
+        );
       } else if (modal === 'reset') {
         if (reason.trim().length < 3) {
           setModalErr('A short reason is required to reset Google sign-in.');
@@ -86,6 +125,26 @@ export function AdminUserDetailPage() {
         }
         await resetAccess({ userId: user.userId, reason: reason.trim() });
         setToast({ tone: 'success', message: 'Google sign-in link reset.' });
+      } else if (modal === 'flag-email' || modal === 'restore-email') {
+        setSavingEmailFlag(true);
+        try {
+          const nextEmailStatus = modal === 'flag-email' ? 'FLAGGED_FAKE' : 'DELIVERABLE';
+          await updateAdminUserEmailDeliverability(user.userId, {
+            status: nextEmailStatus,
+            note:
+              reason.trim() ||
+              (modal === 'flag-email' ? 'Flagged by System Admin — email disabled.' : null),
+          });
+          setToast({
+            tone: modal === 'flag-email' ? 'warning' : 'success',
+            message:
+              modal === 'flag-email'
+                ? 'Account email flagged. Outbound emails to this address are disabled.'
+                : 'Email deliverability restored for this account.',
+          });
+        } finally {
+          setSavingEmailFlag(false);
+        }
       }
       setModal(null);
       setReason('');
@@ -146,7 +205,10 @@ export function AdminUserDetailPage() {
                 loading={isMutating}
                 onClick={() =>
                   resendInvite(user.userId)
-                    .then(() => setToast({ tone: 'success', message: `Invite sent to ${user.email}.` }))
+                    .then((res) => {
+                      setToast(formatEmailOutcomeToast('Invite processed.', res?.emailDelivery));
+                      refetch();
+                    })
                     .catch((err) => setToast({ tone: 'danger', message: err.message }))
                 }
               >
@@ -217,6 +279,16 @@ export function AdminUserDetailPage() {
       >
         Account management only — individual student requests are never shown.
       </InfoBanner>
+
+      {user.emailDeliveryStatus && user.emailDeliveryStatus !== 'DELIVERABLE' && (
+        <InfoBanner
+          tone={user.emailDeliveryStatus === 'FLAGGED_FAKE' ? 'warning' : 'danger'}
+          title={`Outbound email disabled (${DELIVERABILITY_META[user.emailDeliveryStatus]?.label || user.emailDeliveryStatus})`}
+        >
+          {user.emailDeliveryNote ||
+            'No emails will be sent to this address until deliverability is restored.'}
+        </InfoBanner>
+      )}
 
       <Tabs ariaLabel="User detail tabs" items={DETAIL_TABS} activeKey={tab} onChange={setTab} />
 
@@ -329,6 +401,119 @@ export function AdminUserDetailPage() {
         </div>
       )}
 
+      {tab === 'email' && (
+        <div className="space-y-5">
+          <Card
+            title="Email deliverability"
+            subtitle="Controls whether the system sends email to this account."
+            action={
+              user.emailDeliveryStatus === 'DELIVERABLE' ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setReason('');
+                    setModalErr(null);
+                    setModal('flag-email');
+                  }}
+                >
+                  Flag as non-real / disable email
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setReason('');
+                    setModalErr(null);
+                    setModal('restore-email');
+                  }}
+                >
+                  Restore deliverability
+                </Button>
+              )
+            }
+          >
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <StatusBadge
+                tone={
+                  DELIVERABILITY_META[user.emailDeliveryStatus]?.tone || 'success'
+                }
+                label={
+                  DELIVERABILITY_META[user.emailDeliveryStatus]?.label || 'Deliverable'
+                }
+              />
+              <span className="font-mono text-xs text-ink">{user.email}</span>
+              {user.emailDeliveryNote && (
+                <span className="text-xs text-ink-muted">· {user.emailDeliveryNote}</span>
+              )}
+            </div>
+          </Card>
+
+          <Card
+            title="Recent email deliveries"
+            subtitle="Metadata only (status, message ID, and error). Retry failed messages below."
+          >
+            {!user.emailLogs || user.emailLogs.length === 0 ? (
+              <p className="text-xs text-ink-subtle">No email delivery attempts recorded yet.</p>
+            ) : (
+              <ul className="divide-y divide-border text-sm">
+                {user.emailLogs.map((log) => {
+                  const st = EMAIL_LOG_STATUS_BADGE[log.status] || {
+                    tone: 'neutral',
+                    label: log.status,
+                  };
+                  return (
+                    <li
+                      key={log.emailLogId}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusBadge tone={st.tone} label={st.label} />
+                          <span className="font-semibold text-ink">{log.subject}</span>
+                          <span className="text-xs text-ink-subtle">
+                            ({log.emailType.replace(/_/g, ' ')})
+                          </span>
+                        </div>
+                        <p className="text-xs text-ink-muted">
+                          {formatDateTime(log.createdAt)} · Attempts: {log.attempts}
+                          {log.providerMessageId ? ` · Message ID: ${log.providerMessageId}` : ''}
+                          {log.errorMessage ? ` · ${log.errorMessage}` : ''}
+                        </p>
+                      </div>
+                      {log.status === 'FAILED' && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={resendingLogId === log.emailLogId}
+                          onClick={async () => {
+                            setResendingLogId(log.emailLogId);
+                            try {
+                              const res = await resendAdminEmailLog(log.emailLogId);
+                              setToast(
+                                formatEmailOutcomeToast('Resend attempt finished.', res?.emailDelivery)
+                              );
+                              await refetch();
+                            } catch (err) {
+                              setToast({ tone: 'danger', message: err.message });
+                            } finally {
+                              setResendingLogId(null);
+                            }
+                          }}
+                        >
+                          Resend email
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        </div>
+      )}
+
       {tab === 'activity' && (
         <Card title="Account audit activity" subtitle="Append-only audit trail for this account.">
           {user.activity.length === 0 ? (
@@ -355,7 +540,11 @@ export function AdminUserDetailPage() {
               ? `Deactivate ${user.fullName}?`
               : modal === 'reset'
                 ? `Reset Google access for ${user.fullName}?`
-                : `Reactivate ${user.fullName}?`
+                : modal === 'flag-email'
+                  ? `Disable outbound email for ${user.fullName}?`
+                  : modal === 'restore-email'
+                    ? `Restore email deliverability for ${user.fullName}?`
+                    : `Reactivate ${user.fullName}?`
         }
         onClose={() => setModal(null)}
         footer={
@@ -365,7 +554,7 @@ export function AdminUserDetailPage() {
             </Button>
             <Button
               variant={modal === 'suspend' || modal === 'deactivate' ? 'danger' : 'primary'}
-              loading={isMutating}
+              loading={isMutating || savingEmailFlag}
               onClick={handleConfirm}
             >
               Confirm
@@ -375,17 +564,21 @@ export function AdminUserDetailPage() {
       >
         <div className="space-y-3">
           {modalErr && <InfoBanner tone="danger">{modalErr}</InfoBanner>}
-          {modal !== 'reactivate' ? (
+          {modal === 'reactivate' ? (
+            <p className="text-sm text-ink-muted">Restore active sign-in access for this account.</p>
+          ) : modal === 'restore-email' ? (
+            <p className="text-sm text-ink-muted">
+              Confirm this address is a real, active mailbox before re-enabling outbound emails.
+            </p>
+          ) : (
             <Textarea
               id="detail-action-reason"
-              label="Reason (required)"
-              required
+              label={modal === 'flag-email' ? 'Note (optional)' : 'Reason (required)'}
+              required={modal !== 'flag-email'}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={3}
             />
-          ) : (
-            <p className="text-sm text-ink-muted">Restore active sign-in access for this account.</p>
           )}
         </div>
       </Dialog>

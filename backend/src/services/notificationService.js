@@ -1,15 +1,16 @@
 import { getPool } from '../db/pool.js';
-import { sendEmail } from './emailAdapter.js';
+import { deliverTrackedEmail } from './emailDeliveryService.js';
 import { toMysqlDatetime } from '../utils/dates.js';
 
 /**
  * Creates IN_APP and EMAIL notification rows.
- * Per BR-066, if email delivery fails the IN_APP row remains intact and the EMAIL row is marked FAILED for retry.
+ * If email delivery fails or is suppressed, the IN_APP row remains intact and the EMAIL row records
+ * FAILED + last_error (or is skipped safely when the user's email is flagged/bounced/complained).
  * Never imports Express.
  */
 export async function notifyUser(
   { userId, email = null, requestId = null, taskId = null, type, title, body = null, linkPath = null },
-  { db = getPool() } = {}
+  { db = getPool(), sendEmailFn = undefined } = {}
 ) {
   const [[prefs]] = await db.query(
     'SELECT university_email, notify_in_app, notify_email FROM user_account WHERE user_id = ? LIMIT 1',
@@ -34,17 +35,42 @@ export async function notifyUser(
        VALUES (?, ?, ?, ?, ?, ?, ?, 'EMAIL', 'PENDING', 0)`,
       [userId, requestId, taskId, type, title, body, linkPath]
     );
-    const notificationId = res.insertId;
-    try {
-      await sendEmail({ to: recipient, subject: title, text: body || title });
+    const notificationId = Number(res.insertId);
+    const delivery = await deliverTrackedEmail(
+      {
+        userId,
+        notificationId,
+        emailType: `NOTIFICATION_${type || 'SYSTEM'}`,
+        to: recipient,
+        subject: title,
+        text: body || title,
+        idempotencyKey: `notif-${notificationId}`,
+      },
+      { db, ...(sendEmailFn ? { sendEmailFn } : {}) }
+    );
+
+    if (delivery.delivered && delivery.messageId) {
       await db.query(
-        "UPDATE notification SET delivery_status = 'SENT', attempts = 1, sent_at = ? WHERE notification_id = ?",
-        [toMysqlDatetime(new Date()), notificationId]
+        `UPDATE notification
+            SET delivery_status = 'SENT',
+                attempts = ?,
+                sent_at = ?,
+                provider_message_id = ?,
+                last_error = NULL
+          WHERE notification_id = ?`,
+        [delivery.attempts || 1, toMysqlDatetime(new Date()), delivery.messageId, notificationId]
       );
-    } catch {
+    } else {
+      const errText = delivery.skipped
+        ? `Suppressed (${delivery.skippedReason}): ${delivery.skippedNote || 'Address undeliverable'}`
+        : delivery.errorMessage || delivery.errorCode || 'Email delivery failed';
       await db.query(
-        "UPDATE notification SET delivery_status = 'FAILED', attempts = 1 WHERE notification_id = ?",
-        [notificationId]
+        `UPDATE notification
+            SET delivery_status = 'FAILED',
+                attempts = ?,
+                last_error = ?
+          WHERE notification_id = ?`,
+        [delivery.skipped ? 0 : Math.max(1, delivery.attempts || 1), String(errText).slice(0, 255), notificationId]
       );
     }
   }

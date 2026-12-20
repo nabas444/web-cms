@@ -26,6 +26,7 @@ import { buildAdminRouter } from './modules/admin/routes.js';
 import { buildAiAdminRouter } from './modules/ai/adminRoutes.js';
 import { buildAiStudentRouter } from './modules/ai/studentRoutes.js';
 import { buildDevRouter } from './modules/dev/routes.js';
+import { buildResendWebhookRouter } from './modules/webhooks/routes.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -74,6 +75,9 @@ export function createApp(
       credentials: true,
     })
   );
+  // Webhooks must receive the exact raw body BEFORE express.json() and CSRF middleware
+  app.use('/api/v1/webhooks', buildResendWebhookRouter({ env }));
+
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
   app.use(csrfProtection);

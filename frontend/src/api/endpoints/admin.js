@@ -82,6 +82,21 @@ export function resetAdminUserAccess(userId, reason) {
   });
 }
 
+export function updateAdminUserEmailDeliverability(userId, payload) {
+  return apiRequest(`/admin/users/${userId}/email-deliverability`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function listAdminUserEmailLogs(userId) {
+  return apiRequest(`/admin/users/${userId}/email-logs`);
+}
+
+export function resendAdminEmailLog(emailLogId) {
+  return apiRequest(`/admin/email-logs/${emailLogId}/resend`, { method: 'POST' });
+}
+
 export function bulkAdminUserAction(payload) {
   return apiRequest('/admin/users/bulk', { method: 'POST', body: payload });
 }

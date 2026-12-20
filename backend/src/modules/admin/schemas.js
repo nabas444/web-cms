@@ -228,3 +228,8 @@ export const commitUserImportSchema = z.object({
   onExisting: z.enum(['SKIP', 'UPDATE']).default('SKIP'),
   confirmSystemAdminChanges: z.boolean().optional().default(false),
 });
+
+export const updateEmailDeliverabilitySchema = z.object({
+  status: z.enum(['DELIVERABLE', 'FLAGGED_FAKE', 'BOUNCED', 'COMPLAINED']),
+  note: z.string().trim().max(255).optional().nullable(),
+});

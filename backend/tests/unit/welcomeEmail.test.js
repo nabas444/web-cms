@@ -561,8 +561,8 @@ describe('Role-Based First-Time Welcome Emails', () => {
     // Case B: Transient failure on attempt 1, succeeds on retry attempt 2
     const transientThenOk = vi
       .fn()
-      .mockRejectedValueOnce(Object.assign(new Error('421 Try again'), { responseCode: 421 }))
-      .mockResolvedValueOnce({ delivered: true, mode: 'smtp', messageId: '<retry-ok>' });
+      .mockRejectedValueOnce(Object.assign(new Error('429 Rate limit'), { statusCode: 429 }))
+      .mockResolvedValueOnce({ delivered: true, mode: 'resend', messageId: 're_retry_ok' });
 
     const outcomeB = await sendFirstTimeWelcomeEmail(
       { user: record.user, primaryAssignment: record.assignments[0] },

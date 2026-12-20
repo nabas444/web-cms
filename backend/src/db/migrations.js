@@ -114,6 +114,75 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     }
   }
 
+  // Fix 4: additive email deliverability status on user_account, tracking columns on notification,
+  // and metadata-only email_delivery_log table (never stores email body content).
+  const additiveCols = [
+    {
+      table: 'user_account',
+      column: 'email_delivery_status',
+      ddl: "ALTER TABLE user_account ADD COLUMN email_delivery_status ENUM('DELIVERABLE','FLAGGED_FAKE','BOUNCED','COMPLAINED') NOT NULL DEFAULT 'DELIVERABLE' AFTER notify_email",
+    },
+    {
+      table: 'user_account',
+      column: 'email_delivery_note',
+      ddl: 'ALTER TABLE user_account ADD COLUMN email_delivery_note VARCHAR(255) NULL AFTER email_delivery_status',
+    },
+    {
+      table: 'user_account',
+      column: 'email_delivery_updated_at',
+      ddl: 'ALTER TABLE user_account ADD COLUMN email_delivery_updated_at DATETIME(3) NULL AFTER email_delivery_note',
+    },
+    {
+      table: 'notification',
+      column: 'provider_message_id',
+      ddl: 'ALTER TABLE notification ADD COLUMN provider_message_id VARCHAR(128) NULL AFTER sent_at',
+    },
+    {
+      table: 'notification',
+      column: 'last_error',
+      ddl: 'ALTER TABLE notification ADD COLUMN last_error VARCHAR(255) NULL AFTER provider_message_id',
+    },
+  ];
+  for (const col of additiveCols) {
+    const [foundRows] = await db.query(
+      `SELECT COLUMN_NAME AS colName
+         FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = ?
+          AND COLUMN_NAME = ?
+        LIMIT 1`,
+      [col.table, col.column]
+    );
+    const found = Array.isArray(foundRows) ? foundRows[0] : null;
+    if (!found) {
+      await db.query(col.ddl);
+    }
+  }
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS email_delivery_log (
+      email_log_id        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      user_id             BIGINT UNSIGNED NULL,
+      notification_id     BIGINT UNSIGNED NULL,
+      email_type          VARCHAR(64)  NOT NULL,
+      recipient_email     VARCHAR(160) NOT NULL,
+      subject             VARCHAR(255) NOT NULL,
+      status              ENUM('SENT','FAILED','SKIPPED_SUPPRESSED') NOT NULL,
+      provider_message_id VARCHAR(128) NULL,
+      error_code          VARCHAR(64)  NULL,
+      error_message       VARCHAR(255) NULL,
+      attempts            TINYINT UNSIGNED NOT NULL DEFAULT 1,
+      idempotency_key     VARCHAR(128) NULL,
+      created_at          DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      updated_at          DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+      PRIMARY KEY (email_log_id),
+      KEY ix_edl_user_created (user_id, created_at),
+      KEY ix_edl_status_created (status, created_at),
+      KEY ix_edl_idempotency (idempotency_key),
+      CONSTRAINT fk_edl_user FOREIGN KEY (user_id) REFERENCES user_account (user_id)
+    ) ENGINE=InnoDB
+  `);
+
   if (includeReferenceSchema) {
     await runReferenceDataMigrations(db);
   }

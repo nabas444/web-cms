@@ -32,12 +32,10 @@ const envSchema = z.object({
 
   DEV_LOGIN_ENABLED: z.string().optional().default('false'),
 
-  EMAIL_MODE: z.enum(['console', 'smtp']).default('console'),
-  EMAIL_FROM: z.string().default('clearance@aau.edu.et'),
-  SMTP_HOST: z.string().optional().default(''),
-  SMTP_PORT: z.coerce.number().int().optional().default(587),
-  SMTP_USER: z.string().optional().default(''),
-  SMTP_PASSWORD: z.string().optional().default(''),
+  EMAIL_MODE: z.enum(['console', 'resend']).default('console'),
+  EMAIL_FROM: z.string().min(1).default('AAU Clearance System <clearance@web-cms.app>'),
+  RESEND_API_KEY: z.string().optional().default(''),
+  RESEND_WEBHOOK_SECRET: z.string().optional().default(''),
 
   STORAGE_DRIVER: z.enum(['local', 'database']).default('local'),
   STORAGE_DIR: z.string().default('./storage'),
@@ -89,6 +87,20 @@ export function loadEnv(overrides = null) {
       parsed.SESSION_JWT_SECRET.startsWith('dev-only-'))
   ) {
     throw new Error('SESSION_JWT_SECRET must be a unique production secret (not a default placeholder)');
+  }
+  if (parsed.NODE_ENV === 'production') {
+    if (parsed.EMAIL_MODE !== 'resend') {
+      throw new Error(
+        'EMAIL_MODE must be "resend" in production (console fallback is not allowed)'
+      );
+    }
+    if (
+      !parsed.RESEND_API_KEY ||
+      parsed.RESEND_API_KEY.startsWith('replace-with-') ||
+      parsed.RESEND_API_KEY === 're_dummy'
+    ) {
+      throw new Error('RESEND_API_KEY must be set in production');
+    }
   }
 
   const devLoginEnabled =

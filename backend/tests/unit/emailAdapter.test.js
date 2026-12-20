@@ -1,296 +1,394 @@
+import crypto from 'node:crypto';
+import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
+import { loadEnv } from '../../src/config/env.js';
+import { createApp } from '../../src/app.js';
 import {
   PERMITTED_RECIPIENT_DOMAIN,
-  createSmtpTransporter,
+  RESEND_TEST_DOMAIN,
   normalizeAndValidateRecipient,
   validateEmailRecipients,
-  verifyEmailConnection,
   sendEmail,
+  verifyEmailConnection,
 } from '../../src/services/emailAdapter.js';
-import { notifyUser } from '../../src/services/notificationService.js';
-import { runEmailRetryJob } from '../../src/jobs/emailRetryJob.js';
+import {
+  deliverTrackedEmail,
+  handleResendWebhookEvent,
+  verifyResendWebhookSignature,
+} from '../../src/services/emailDeliveryService.js';
 
-describe('emailAdapter (Resend SMTP + strict @aau.edu.et recipient enforcement)', () => {
-  const resendEnv = {
-    EMAIL_MODE: 'smtp',
+function signSvixPayload({ id, timestamp, rawBody, secret }) {
+  const keyStr = secret.startsWith('whsec_') ? secret.slice('whsec_'.length) : secret;
+  const keyBytes = Buffer.from(keyStr, 'base64');
+  const sig = crypto
+    .createHmac('sha256', keyBytes)
+    .update(`${id}.${timestamp}.${rawBody}`)
+    .digest('base64');
+  return `v1,${sig}`;
+}
+
+describe('Fix 4: Resend HTTPS API adapter, Option A recipient safety, delivery log & signed webhook', () => {
+  const resendDevEnv = {
+    NODE_ENV: 'test',
+    EMAIL_MODE: 'resend',
     EMAIL_FROM: 'AAU Clearance System <clearance@web-cms.app>',
-    SMTP_HOST: 'smtp.resend.com',
-    SMTP_PORT: 465,
-    SMTP_USER: 'resend',
-    SMTP_PASSWORD: 're_test_dummy_key_not_real',
+    RESEND_API_KEY: 're_test_dummy_key_not_real',
   };
 
-  it('builds implicit-TLS Nodemailer transport for Resend port 465', () => {
-    const transporter = createSmtpTransporter(resendEnv);
-    expect(transporter.options.host).toBe('smtp.resend.com');
-    expect(transporter.options.port).toBe(465);
-    expect(transporter.options.secure).toBe(true);
-    expect(transporter.options.requireTLS).toBe(false);
-    expect(transporter.options.auth).toEqual({
-      user: 'resend',
-      pass: 're_test_dummy_key_not_real',
+  const resendProdEnv = {
+    NODE_ENV: 'production',
+    EMAIL_MODE: 'resend',
+    EMAIL_FROM: 'AAU Clearance System <clearance@web-cms.app>',
+    RESEND_API_KEY: 're_prod_dummy_key_not_real',
+  };
+
+  it('Condition 1: production startup fails fast unless EMAIL_MODE=resend and RESEND_API_KEY are set', () => {
+    const validProdSecret = 'a-very-strong-unique-production-session-secret-64-chars-minimum-12345';
+
+    expect(() =>
+      loadEnv({
+        NODE_ENV: 'production',
+        DEV_LOGIN_ENABLED: 'false',
+        SESSION_JWT_SECRET: validProdSecret,
+        EMAIL_MODE: 'console',
+        RESEND_API_KEY: 're_valid_prod_key_abc',
+      })
+    ).toThrow(/EMAIL_MODE must be "resend" in production/i);
+
+    expect(() =>
+      loadEnv({
+        NODE_ENV: 'production',
+        DEV_LOGIN_ENABLED: 'false',
+        SESSION_JWT_SECRET: validProdSecret,
+        EMAIL_MODE: 'resend',
+        RESEND_API_KEY: '',
+      })
+    ).toThrow(/RESEND_API_KEY must be set in production/i);
+
+    expect(() =>
+      loadEnv({
+        NODE_ENV: 'production',
+        DEV_LOGIN_ENABLED: 'false',
+        SESSION_JWT_SECRET: validProdSecret,
+        EMAIL_MODE: 'resend',
+        RESEND_API_KEY: 'replace-with-resend-api-key',
+      })
+    ).toThrow(/RESEND_API_KEY must be set in production/i);
+
+    const ok = loadEnv({
+      NODE_ENV: 'production',
+      DEV_LOGIN_ENABLED: 'false',
+      SESSION_JWT_SECRET: validProdSecret,
+      EMAIL_MODE: 'resend',
+      RESEND_API_KEY: 're_valid_prod_key_abc',
     });
-    expect(transporter.options.tls).toEqual({ minVersion: 'TLSv1.2' });
+    expect(ok.EMAIL_MODE).toBe('resend');
+    expect(ok.RESEND_API_KEY).toBe('re_valid_prod_key_abc');
   });
 
-  it('throws clear validation errors when SMTP host or password is missing', () => {
-    expect(() =>
-      createSmtpTransporter({ ...resendEnv, SMTP_HOST: '' })
-    ).toThrow(/SMTP_HOST is required/);
-    expect(() =>
-      createSmtpTransporter({ ...resendEnv, SMTP_PASSWORD: '' })
-    ).toThrow(/SMTP_PASSWORD is required/);
-  });
-
-  it('1. allows valid @aau.edu.et recipients regardless of sender domain (web-cms.app)', async () => {
+  it('Option A: allows @aau.edu.et everywhere, allows *@resend.dev ONLY in non-production, and blocks all other domains', async () => {
     expect(PERMITTED_RECIPIENT_DOMAIN).toBe('aau.edu.et');
-    expect(normalizeAndValidateRecipient('student@aau.edu.et')).toBe('student@aau.edu.et');
-    expect(normalizeAndValidateRecipient('staff@aau.edu.et')).toBe('staff@aau.edu.et');
-    expect(normalizeAndValidateRecipient('natnael.ugr-8142-16@aau.edu.et')).toBe(
-      'natnael.ugr-8142-16@aau.edu.et'
+    expect(RESEND_TEST_DOMAIN).toBe('resend.dev');
+
+    // Allowed in dev/test
+    expect(normalizeAndValidateRecipient('  Student@AAU.EDU.ET  ', { allowTestDomain: true })).toBe(
+      'Student@aau.edu.et'
+    );
+    expect(normalizeAndValidateRecipient('delivered@resend.dev', { allowTestDomain: true })).toBe(
+      'delivered@resend.dev'
     );
 
-    const sendMail = vi.fn().mockResolvedValue({
-      messageId: '<msg-123@web-cms.app>',
-      accepted: ['natnael.ugr-8142-16@aau.edu.et'],
-      rejected: [],
-    });
-    const res = await sendEmail(
-      { to: 'natnael.ugr-8142-16@aau.edu.et', subject: 'Test', text: 'Hello' },
-      { env: resendEnv, createTransport: () => ({ sendMail }) }
-    );
-    expect(sendMail).toHaveBeenCalledWith({
-      from: 'AAU Clearance System <clearance@web-cms.app>',
-      to: 'natnael.ugr-8142-16@aau.edu.et',
-      subject: 'Test',
-      text: 'Hello',
-    });
-    expect(res).toEqual({
-      delivered: true,
-      mode: 'smtp',
-      from: 'AAU Clearance System <clearance@web-cms.app>',
-      messageId: '<msg-123@web-cms.app>',
-      accepted: ['natnael.ugr-8142-16@aau.edu.et'],
-      rejected: [],
-    });
-  });
+    // Blocked in production even for resend.dev
+    expect(() =>
+      normalizeAndValidateRecipient('delivered@resend.dev', { allowTestDomain: false })
+    ).toThrow(/aau\.edu\.et/i);
 
-  it('2. normalizes uppercase domains and surrounding whitespace', async () => {
-    expect(normalizeAndValidateRecipient('  Student.One@AAU.EDU.ET  ')).toBe(
-      'Student.One@aau.edu.et'
-    );
-    expect(normalizeAndValidateRecipient('  Natnael <natnael@Aau.Edu.Et>  ')).toBe(
-      'natnael@aau.edu.et'
-    );
-
-    const sendMail = vi.fn().mockResolvedValue({
-      messageId: '<msg-norm@web-cms.app>',
-      accepted: ['staff@aau.edu.et'],
-      rejected: [],
-    });
-    await sendEmail(
-      { to: '  staff@AAU.EDU.ET  ', subject: 'Normalized', text: 'Body' },
-      { env: resendEnv, createTransport: () => ({ sendMail }) }
-    );
-    expect(sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'staff@aau.edu.et' })
-    );
-  });
-
-  it('3. rejects Gmail and Yahoo recipients', () => {
-    expect(() => normalizeAndValidateRecipient('someone@gmail.com')).toThrow(
-      /only @aau\.edu\.et/i
-    );
-    expect(() => normalizeAndValidateRecipient('someone@yahoo.com')).toThrow(
-      /only @aau\.edu\.et/i
-    );
-    expect(() => normalizeAndValidateRecipient('SOMEONE@GMAIL.COM')).toThrow(
-      /only @aau\.edu\.et/i
-    );
-  });
-
-  it('4. rejects lookalike domains (fakeaau.edu.et, aau.edu.et.evil.com, my-aau.edu.et)', () => {
+    // Always blocked (gmail, yahoo, subdomains, lookalikes)
     for (const bad of [
-      'user@fakeaau.edu.et',
-      'user@my-aau.edu.et',
-      'user@aau.edu.et.evil.com',
-      'user@aau.edu.et.et',
-      'user@aau.edu.et.',
-      'aau.edu.et@gmail.com',
-    ]) {
-      expect(() => normalizeAndValidateRecipient(bad)).toThrow(/only @aau\.edu\.et/i);
-    }
-  });
-
-  it('5. rejects subdomains (sub.aau.edu.et, mail.aau.edu.et)', () => {
-    for (const sub of [
+      'someone@gmail.com',
+      'someone@yahoo.com',
       'user@sub.aau.edu.et',
-      'user@mail.aau.edu.et',
-      'user@cs.cnas.aau.edu.et',
+      'user@fakeaau.edu.et',
+      'user@sub.resend.dev',
     ]) {
-      expect(() => normalizeAndValidateRecipient(sub)).toThrow(/only @aau\.edu\.et/i);
+      expect(() => normalizeAndValidateRecipient(bad, { allowTestDomain: true })).toThrow(
+        /aau\.edu\.et/i
+      );
     }
-  });
 
-  it('6. rejects multi-recipient messages (to/cc/bcc) if any single address is unauthorized', () => {
-    expect(() =>
-      validateEmailRecipients({ to: ['student@aau.edu.et', 'someone@gmail.com'] })
-    ).toThrow(/only @aau\.edu\.et/i);
-    expect(() =>
-      validateEmailRecipients({ to: 'student@aau.edu.et, user@sub.aau.edu.et' })
-    ).toThrow(/only @aau\.edu\.et/i);
-    expect(() =>
-      validateEmailRecipients({
-        to: 'student@aau.edu.et',
-        cc: ['staff@aau.edu.et', 'external@yahoo.com'],
-      })
-    ).toThrow(/only @aau\.edu\.et/i);
-    expect(() =>
-      validateEmailRecipients({
-        to: 'student@aau.edu.et',
-        bcc: 'leak@fakeaau.edu.et',
-      })
-    ).toThrow(/only @aau\.edu\.et/i);
-  });
-
-  it('7. makes zero SMTP requests and logs no recipient PII or credentials for rejected recipients', async () => {
-    const createTransport = vi.fn();
-    const warnSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
+    // Multiple recipients with one unauthorized rejects the entire send before hitting Resend SDK
+    const sendSpy = vi.fn();
     await expect(
       sendEmail(
-        {
-          to: ['student@aau.edu.et', 'blocked.person@gmail.com'],
-          subject: 'Blocked test',
-          text: 'Should never send',
-        },
-        { env: resendEnv, createTransport }
+        { to: ['valid@aau.edu.et', 'outside@gmail.com'], subject: 'Hi', text: 'Test' },
+        { env: resendDevEnv, createClient: () => ({ emails: { send: sendSpy } }) }
       )
     ).rejects.toMatchObject({ code: 'EMAIL_RECIPIENT_DOMAIN_NOT_ALLOWED' });
+    expect(sendSpy).not.toHaveBeenCalled();
 
-    expect(createTransport).not.toHaveBeenCalled();
-
-    const logged = warnSpy.mock.calls.flat().join(' ');
-    expect(logged).not.toContain('blocked.person@gmail.com');
-    expect(logged).not.toContain('student@aau.edu.et');
-    expect(logged).not.toContain('re_test_dummy_key_not_real');
-    warnSpy.mockRestore();
+    // Production env blocks delivered@resend.dev before hitting Resend SDK
+    await expect(
+      sendEmail(
+        { to: 'delivered@resend.dev', subject: 'Hi', text: 'Test' },
+        { env: resendProdEnv, createClient: () => ({ emails: { send: sendSpy } }) }
+      )
+    ).rejects.toMatchObject({ code: 'EMAIL_RECIPIENT_DOMAIN_NOT_ALLOWED' });
+    expect(sendSpy).not.toHaveBeenCalled();
   });
 
-  it('8. preserves existing console mode behavior for valid @aau.edu.et recipients', async () => {
-    const spy = vi.fn();
+  it('sends via Resend HTTPS SDK, requires a message ID, and passes Idempotency-Key on transient retries', async () => {
+    const sendMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: null,
+        error: { name: 'rate_limit_exceeded', message: 'Too many requests', statusCode: 429 },
+      })
+      .mockResolvedValueOnce({
+        data: { id: 're_msg_12345' },
+        error: null,
+      });
+
     const res = await sendEmail(
-      { to: 'student@aau.edu.et', subject: 'Clearance update', text: 'Body' },
-      { env: { ...resendEnv, EMAIL_MODE: 'console' }, createTransport: spy }
+      {
+        to: 'delivered@resend.dev',
+        subject: 'Welcome',
+        text: 'Hello',
+        idempotencyKey: 'invite-user-42',
+      },
+      {
+        env: resendDevEnv,
+        createClient: () => ({ emails: { send: sendMock } }),
+        retryDelaysMs: [0, 0],
+      }
     );
-    expect(spy).not.toHaveBeenCalled();
-    expect(res.delivered).toBe(true);
-    expect(res.mode).toBe('console');
+
+    expect(res).toMatchObject({
+      delivered: true,
+      mode: 'resend',
+      messageId: 're_msg_12345',
+      attempts: 2,
+      idempotencyKey: 'invite-user-42',
+    });
+    expect(sendMock).toHaveBeenCalledTimes(2);
+    // Same idempotency key sent on both attempts so Resend never sends duplicates
+    expect(sendMock.mock.calls[0][1]).toEqual({ idempotencyKey: 'invite-user-42' });
+    expect(sendMock.mock.calls[1][1]).toEqual({ idempotencyKey: 'invite-user-42' });
   });
 
-  it('verifies SMTP connection via transporter.verify()', async () => {
-    const verify = vi.fn().mockResolvedValue(true);
-    const res = await verifyEmailConnection({
-      env: resendEnv,
-      createTransport: () => ({ verify }),
+  it('Condition 6: never records success when Resend omits data.id or returns a 4xx error', async () => {
+    const missingIdSend = vi.fn().mockResolvedValue({ data: {}, error: null });
+    await expect(
+      sendEmail(
+        { to: 'student@aau.edu.et', subject: 'Test', text: 'Body' },
+        {
+          env: resendDevEnv,
+          createClient: () => ({ emails: { send: missingIdSend } }),
+          retryDelaysMs: [0],
+        }
+      )
+    ).rejects.toMatchObject({ code: 'EMAIL_MISSING_MESSAGE_ID' });
+
+    // Permanent 422 error must NOT be retried
+    const validationErrSend = vi.fn().mockResolvedValue({
+      data: null,
+      error: { name: 'validation_error', message: 'Invalid from', statusCode: 422 },
     });
-    expect(verify).toHaveBeenCalledTimes(1);
-    expect(res).toEqual({
-      ok: true,
-      mode: 'smtp',
-      host: 'smtp.resend.com',
-      port: 465,
-      secure: true,
-      from: 'AAU Clearance System <clearance@web-cms.app>',
-    });
+    await expect(
+      sendEmail(
+        { to: 'student@aau.edu.et', subject: 'Test', text: 'Body' },
+        {
+          env: resendDevEnv,
+          createClient: () => ({ emails: { send: validationErrSend } }),
+          retryDelaysMs: [0, 0],
+        }
+      )
+    ).rejects.toMatchObject({ code: 'validation_error', statusCode: 422 });
+    expect(validationErrSend).toHaveBeenCalledTimes(1);
   });
 
-  it('rethrows SMTP errors without leaking SMTP_PASSWORD or recipient address to logs', async () => {
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const boom = Object.assign(new Error('Invalid login'), { code: 'EAUTH', responseCode: 535 });
-    const sendMail = vi.fn().mockRejectedValue(boom);
+  it('console mode works in non-production and is blocked in production', async () => {
+    const devRes = await sendEmail(
+      { to: 'student@aau.edu.et', subject: 'Dev test', text: 'Hi' },
+      { env: { ...resendDevEnv, EMAIL_MODE: 'console' } }
+    );
+    expect(devRes.delivered).toBe(true);
+    expect(devRes.mode).toBe('console');
+    expect(devRes.messageId).toMatch(/^console-/);
 
     await expect(
       sendEmail(
-        { to: 'student@aau.edu.et', subject: 'Test', text: 'Hello' },
-        { env: resendEnv, createTransport: () => ({ sendMail }) }
+        { to: 'student@aau.edu.et', subject: 'Prod test', text: 'Hi' },
+        { env: { ...resendProdEnv, EMAIL_MODE: 'console' } }
       )
-    ).rejects.toThrow('Invalid login');
+    ).rejects.toMatchObject({ code: 'EMAIL_CONFIG_INVALID' });
 
-    const logged = errSpy.mock.calls.flat().join(' ');
-    expect(logged).not.toContain('re_test_dummy_key_not_real');
-    expect(logged).not.toContain('student@aau.edu.et');
-    errSpy.mockRestore();
+    const check = await verifyEmailConnection({ env: resendDevEnv });
+    expect(check).toEqual({ ok: true, mode: 'resend', from: resendDevEnv.EMAIL_FROM });
+    expect(validateEmailRecipients({ to: 'a@aau.edu.et' }).to).toEqual(['a@aau.edu.et']);
   });
 
-  it('9. preserves notificationService IN_APP intact & emailRetryJob retry workflow when a recipient is blocked', async () => {
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const updates = [];
-    const inserts = [];
-
-    const stubDb = {
-      async query(sql, params) {
-        if (sql.includes('FROM user_account')) {
-          return [
-            [
-              {
-                university_email: 'external.user@gmail.com',
-                notify_in_app: 1,
-                notify_email: 1,
-              },
-            ],
-          ];
+  it('Condition 2 & email safety: deliverTrackedEmail skips FLAGGED_FAKE/BOUNCED accounts and writes metadata-only logs (no text_body/html_body)', async () => {
+    const executedSql = [];
+    const mockDbFlagged = {
+      query: vi.fn(async (sql) => {
+        executedSql.push(sql);
+        if (sql.includes('email_delivery_status')) {
+          return [[{ user_id: 5, email_delivery_status: 'FLAGGED_FAKE', email_delivery_note: 'Demo seed account' }]];
         }
-        if (sql.startsWith('INSERT INTO notification')) {
-          inserts.push({ sql, params });
-          return [{ insertId: 900 + inserts.length }];
-        }
-        if (sql.startsWith('UPDATE notification')) {
-          updates.push({ sql, params });
-          return [{ affectedRows: 1 }];
-        }
-        if (sql.includes('FROM system_setting')) {
-          return [[{ setting_value: '3' }]];
-        }
-        if (sql.includes('FROM notification n')) {
-          return [
-            [
-              {
-                notification_id: 902,
-                title: 'Status changed',
-                body: 'Please check your dashboard',
-                attempts: 1,
-                university_email: 'external.user@gmail.com',
-              },
-            ],
-          ];
-        }
-        return [[]];
-      },
+        return [{ insertId: 99 }];
+      }),
     };
+    const sendSpy = vi.fn();
+    const auditSpy = vi.fn().mockResolvedValue('AUD-SKIP-1');
 
-    // notifyUser inserts IN_APP as SENT, attempts EMAIL which is blocked centrally, and marks EMAIL FAILED (BR-066)
-    await notifyUser(
+    const skipped = await deliverTrackedEmail(
       {
-        userId: 42,
-        type: 'DECISION',
-        title: 'Status changed',
-        body: 'Please check your dashboard',
+        userId: 5,
+        emailType: 'USER_INVITE',
+        to: 'demo@aau.edu.et',
+        subject: 'Account ready',
+        text: 'Secretless invite body',
       },
-      { db: stubDb }
+      { db: mockDbFlagged, env: resendDevEnv, sendEmailFn: sendSpy, safeWriteAuditFn: auditSpy }
     );
 
-    expect(inserts).toHaveLength(2);
-    expect(inserts[0].sql).toContain("'IN_APP', 'SENT'");
-    expect(updates).toHaveLength(1);
-    expect(updates[0].sql).toContain("delivery_status = 'FAILED'");
+    expect(skipped).toMatchObject({
+      delivered: false,
+      skipped: true,
+      skippedReason: 'FLAGGED_FAKE',
+      messageId: null,
+    });
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(auditSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'EMAIL_DELIVERY_SKIPPED',
+        detail: expect.objectContaining({ outcome: 'SKIPPED', reason: 'FLAGGED_FAKE' }),
+      })
+    );
+    // Condition 2: email_delivery_log INSERT must never include text_body or html_body
+    const logInsert = executedSql.find((s) => s.includes('INSERT INTO email_delivery_log'));
+    expect(logInsert).toBeTruthy();
+    expect(logInsert).not.toMatch(/text_body|html_body/i);
+  });
 
-    // runEmailRetryJob safely catches blocked recipient, increments attempts, and never throws
-    const retryRes = await runEmailRetryJob({ db: stubDb });
-    expect(retryRes).toEqual({ attempted: 1, sent: 0, failed: 1 });
-    expect(updates).toHaveLength(2);
-    expect(updates[1].sql).toContain("delivery_status = 'FAILED', attempts = attempts + 1");
+  it('Condition 3: Resend webhook verifies Svix signature on raw body, rejects invalid/missing signatures, and flags BOUNCED / COMPLAINED users', async () => {
+    const rawSecret = `whsec_${Buffer.from('test-webhook-signing-key-32bytes').toString('base64')}`;
+    const payload = JSON.stringify({
+      type: 'email.bounced',
+      data: {
+        email_id: 're_bounced_99',
+        to: ['student@aau.edu.et'],
+        bounce: { message: 'Mailbox does not exist' },
+      },
+    });
+    const nowSec = Math.floor(Date.now() / 1000);
+    const validSig = signSvixPayload({
+      id: 'msg_svix_1',
+      timestamp: String(nowSec),
+      rawBody: payload,
+      secret: rawSecret,
+    });
 
-    errSpy.mockRestore();
+    // Valid raw body passes
+    expect(
+      verifyResendWebhookSignature({
+        rawBody: payload,
+        headers: {
+          'svix-id': 'msg_svix_1',
+          'svix-timestamp': String(nowSec),
+          'svix-signature': validSig,
+        },
+        secret: rawSecret,
+      })
+    ).toEqual({ valid: true, reason: null });
+
+    // Tampered raw body fails
+    expect(
+      verifyResendWebhookSignature({
+        rawBody: `${payload} `,
+        headers: {
+          'svix-id': 'msg_svix_1',
+          'svix-timestamp': String(nowSec),
+          'svix-signature': validSig,
+        },
+        secret: rawSecret,
+      }).valid
+    ).toBe(false);
+
+    // Expired timestamp (> 5 min) fails
+    const staleTs = String(nowSec - 600);
+    const staleSig = signSvixPayload({
+      id: 'msg_svix_2',
+      timestamp: staleTs,
+      rawBody: payload,
+      secret: rawSecret,
+    });
+    expect(
+      verifyResendWebhookSignature({
+        rawBody: payload,
+        headers: {
+          'svix-id': 'msg_svix_2',
+          'svix-timestamp': staleTs,
+          'svix-signature': staleSig,
+        },
+        secret: rawSecret,
+      })
+    ).toEqual({ valid: false, reason: 'TIMESTAMP_OUT_OF_RANGE' });
+
+    // Bounce event updates user_account to BOUNCED and records audit entry
+    const queries = [];
+    const mockDb = {
+      query: vi.fn(async (sql, params) => {
+        queries.push({ sql, params });
+        if (sql.includes('SELECT user_id FROM user_account')) {
+          return [[{ user_id: 42 }]];
+        }
+        return [{ affectedRows: 1 }];
+      }),
+    };
+    const auditSpy = vi.fn().mockResolvedValue('AUD-B-1');
+    const out = await handleResendWebhookEvent(JSON.parse(payload), {
+      db: mockDb,
+      safeWriteAuditFn: auditSpy,
+    });
+    expect(out).toMatchObject({ handled: true, nextStatus: 'BOUNCED', updatedUsers: 1 });
+    const upd = queries.find((q) => q.sql.includes('UPDATE user_account'));
+    expect(upd.params[0]).toBe('BOUNCED');
+    expect(auditSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'EMAIL_BOUNCE_RECORDED', entityId: 42 })
+    );
+
+    // HTTP route tests: rejects missing secret in prod (503), rejects bad sig (401)
+    const prodAppNoSecret = createApp(
+      loadEnv({
+        NODE_ENV: 'production',
+        DEV_LOGIN_ENABLED: 'false',
+        SESSION_JWT_SECRET: 'a-very-strong-unique-production-session-secret-64-chars-minimum-12345',
+        EMAIL_MODE: 'resend',
+        RESEND_API_KEY: 're_prod_key_12345',
+        RESEND_WEBHOOK_SECRET: '',
+      })
+    );
+    const r503 = await request(prodAppNoSecret)
+      .post('/api/v1/webhooks/resend')
+      .set('Content-Type', 'application/json')
+      .send(payload);
+    expect(r503.status).toBe(503);
+
+    const testAppWithSecret = createApp(
+      loadEnv({
+        NODE_ENV: 'test',
+        EMAIL_MODE: 'console',
+        RESEND_WEBHOOK_SECRET: rawSecret,
+      })
+    );
+    const r401 = await request(testAppWithSecret)
+      .post('/api/v1/webhooks/resend')
+      .set('Content-Type', 'application/json')
+      .set('svix-id', 'msg_1')
+      .set('svix-timestamp', String(nowSec))
+      .set('svix-signature', 'v1,invalidSignatureBase64==')
+      .send(payload);
+    expect(r401.status).toBe(401);
   });
 });

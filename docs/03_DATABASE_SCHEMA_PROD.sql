@@ -151,6 +151,9 @@ CREATE TABLE user_account (
   language          CHAR(2) NOT NULL DEFAULT 'en',
   notify_in_app     TINYINT(1) NOT NULL DEFAULT 1,
   notify_email      TINYINT(1) NOT NULL DEFAULT 1,
+  email_delivery_status     ENUM('DELIVERABLE','FLAGGED_FAKE','BOUNCED','COMPLAINED') NOT NULL DEFAULT 'DELIVERABLE',
+  email_delivery_note       VARCHAR(255) NULL,
+  email_delivery_updated_at DATETIME(3) NULL,
   digest_mode       ENUM('NONE','DAILY') NOT NULL DEFAULT 'NONE',
   digest_time       TIME NULL,
   last_sign_in_at       DATETIME(3) NULL,
@@ -811,14 +814,38 @@ CREATE TABLE notification (
   delivery_status ENUM('PENDING','SENT','FAILED') NOT NULL DEFAULT 'PENDING',
   attempts        TINYINT UNSIGNED NOT NULL DEFAULT 0,
   read_at         DATETIME(3) NULL,
-  created_at      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  sent_at         DATETIME(3) NULL,
+  created_at          DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  sent_at             DATETIME(3) NULL,
+  provider_message_id VARCHAR(128) NULL,
+  last_error          VARCHAR(255) NULL,
   PRIMARY KEY (notification_id),
   KEY ix_not_user (user_id, channel, read_at, created_at),
   KEY ix_not_delivery (channel, delivery_status, created_at),
   CONSTRAINT fk_not_user FOREIGN KEY (user_id) REFERENCES user_account (user_id),
   CONSTRAINT fk_not_request FOREIGN KEY (request_id) REFERENCES clearance_request (request_id),
   CONSTRAINT fk_not_task FOREIGN KEY (task_id) REFERENCES clearance_task (task_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE email_delivery_log (
+  email_log_id        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id             BIGINT UNSIGNED NULL,
+  notification_id     BIGINT UNSIGNED NULL,
+  email_type          VARCHAR(64)  NOT NULL,
+  recipient_email     VARCHAR(160) NOT NULL,
+  subject             VARCHAR(255) NOT NULL,
+  status              ENUM('SENT','FAILED','SKIPPED_SUPPRESSED') NOT NULL,
+  provider_message_id VARCHAR(128) NULL,
+  error_code          VARCHAR(64)  NULL,
+  error_message       VARCHAR(255) NULL,
+  attempts            TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  idempotency_key     VARCHAR(128) NULL,
+  created_at          DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at          DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (email_log_id),
+  KEY ix_edl_user_created (user_id, created_at),
+  KEY ix_edl_status_created (status, created_at),
+  KEY ix_edl_idempotency (idempotency_key),
+  CONSTRAINT fk_edl_user FOREIGN KEY (user_id) REFERENCES user_account (user_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE announcement (

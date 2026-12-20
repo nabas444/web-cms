@@ -38,16 +38,19 @@ describe('Part 3 Layer A: Email Notification Guardrails & Spy Mailer Verificatio
     mockSendEmail.mockResolvedValue({ delivered: true, mode: 'console', messageId: '<spy-1>' });
   });
 
-  it('blocks non-@aau.edu.et addresses before any transport call', async () => {
+  it('blocks non-@aau.edu.et addresses before any Resend API call', async () => {
     const actualAdapter = await vi.importActual('../../src/services/emailAdapter.js');
-    const spyTransport = vi.fn();
+    const spyClient = vi.fn();
     await expect(
       actualAdapter.sendEmail(
         { to: 'outside@gmail.com', subject: 'Test', text: 'Hello' },
-        { env: loadEnv({ EMAIL_MODE: 'smtp', SMTP_HOST: 'smtp.resend.com' }), createTransport: spyTransport }
+        {
+          env: loadEnv({ EMAIL_MODE: 'resend', RESEND_API_KEY: 're_test_dummy' }),
+          createClient: spyClient,
+        }
       )
     ).rejects.toMatchObject({ code: 'EMAIL_RECIPIENT_DOMAIN_NOT_ALLOWED' });
-    expect(spyTransport).not.toHaveBeenCalled();
+    expect(spyClient).not.toHaveBeenCalled();
   });
 
   it('skips email when user turned notify_email OFF in notificationService (while keeping IN_APP)', async () => {
@@ -76,12 +79,21 @@ describe('Part 3 Layer A: Email Notification Guardrails & Spy Mailer Verificatio
 
   it('sends email and updates notification row to SENT when notify_email is ON, with zero tokens/secrets in body', async () => {
     const mockDb = {
-      query: vi
-        .fn()
-        .mockResolvedValueOnce([[{ university_email: 'student@aau.edu.et', notify_in_app: 1, notify_email: 1 }]])
-        .mockResolvedValueOnce([{ insertId: 11 }]) // IN_APP
-        .mockResolvedValueOnce([{ insertId: 12 }]) // EMAIL PENDING
-        .mockResolvedValueOnce([{ affectedRows: 1 }]), // EMAIL SENT
+      query: vi.fn(async (sql) => {
+        if (sql.includes('notify_in_app, notify_email')) {
+          return [[{ university_email: 'student@aau.edu.et', notify_in_app: 1, notify_email: 1 }]];
+        }
+        if (sql.includes('email_delivery_status')) {
+          return [[{ user_id: 50, email_delivery_status: 'DELIVERABLE', email_delivery_note: null }]];
+        }
+        if (sql.includes('INSERT INTO notification')) {
+          return [{ insertId: 12 }];
+        }
+        if (sql.includes('INSERT INTO email_delivery_log')) {
+          return [{ insertId: 99 }];
+        }
+        return [{ affectedRows: 1 }];
+      }),
     };
 
     await notifyUser(
@@ -200,7 +212,7 @@ describe('Part 3 Layer A: Email Notification Guardrails & Spy Mailer Verificatio
         outcome: 'FAILED',
         emailType: 'FIRST_SIGN_IN_WELCOME',
         errorCode: 'EAUTH',
-        responseCode: 550,
+        statusCode: 550,
       }),
     });
   });
@@ -221,7 +233,12 @@ describe('Part 3 Layer A: Email Notification Guardrails & Spy Mailer Verificatio
       { to: 'student@aau.edu.et', fullName: 'Nolawi Sintayehu', roleLabel: 'Student' },
       {
         sendEmailFn: vi.fn().mockRejectedValue(Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' })),
-        env: loadEnv({ NODE_ENV: 'test', EMAIL_MODE: 'smtp', APP_BASE_URL: 'https://web-cms.app' }),
+        env: loadEnv({
+          NODE_ENV: 'test',
+          EMAIL_MODE: 'resend',
+          RESEND_API_KEY: 're_test_dummy',
+          APP_BASE_URL: 'https://web-cms.app',
+        }),
       }
     );
     expect(failRes.delivered).toBe(false);
@@ -257,7 +274,12 @@ describe('Part 3 Layer A: Email Notification Guardrails & Spy Mailer Verificatio
       { status: 'ACTIVE', reason: 'Confirmed student enrollment' },
       { sendEmailFn: mockSendEmail, safeWriteAuditFn: auditLog1, env }
     );
-    expect(r1).toEqual({ userId: 77, status: 'ACTIVE', reactivationEmailSent: true });
+    expect(r1).toMatchObject({
+      userId: 77,
+      status: 'ACTIVE',
+      reactivationEmailSent: true,
+      emailDelivery: expect.objectContaining({ delivered: true, messageId: '<spy-1>' }),
+    });
     expect(mockSendEmail).toHaveBeenCalledTimes(1);
     expect(mockSendEmail.mock.calls[0][0]).toMatchObject({
       to: 'nolawi@aau.edu.et',
@@ -297,7 +319,12 @@ describe('Part 3 Layer A: Email Notification Guardrails & Spy Mailer Verificatio
       { status: 'ACTIVE' },
       { sendEmailFn: failingSmtp, safeWriteAuditFn: auditLog3, env }
     );
-    expect(r3).toEqual({ userId: 77, status: 'ACTIVE', reactivationEmailSent: false });
+    expect(r3).toMatchObject({
+      userId: 77,
+      status: 'ACTIVE',
+      reactivationEmailSent: false,
+      emailDelivery: expect.objectContaining({ delivered: false, errorCode: 'ECONNREFUSED' }),
+    });
     expect(auditLog3).toHaveBeenCalledWith(
       expect.objectContaining({
         actorId: 1,

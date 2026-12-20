@@ -11,7 +11,15 @@ import { logger } from '../../config/logger.js';
 import { withTransaction } from '../../db/tx.js';
 import { safeWriteAudit, writeAudit } from '../../services/auditService.js';
 import { sendEmail } from '../../services/emailAdapter.js';
-import { buildAccountReactivatedEmail } from '../../services/welcomeEmailTemplates.js';
+import {
+  deliverTrackedEmail,
+  EMAIL_DELIVERY_STATUS,
+} from '../../services/emailDeliveryService.js';
+import {
+  buildAccountReactivatedEmail,
+  buildRoleWelcomeEmail,
+} from '../../services/welcomeEmailTemplates.js';
+import { buildWelcomePersonalization } from '../../services/welcomeEmailService.js';
 import { assertNoAdminRegistrarConflict } from '../college/service.js';
 import {
   findAcademicReferenceClassifications,
@@ -76,71 +84,100 @@ export async function assertNotLastActiveSystemAdmin(conn, targetUserIds = []) {
   }
 }
 
-async function sendWelcomeInviteEmail({ to, fullName, roleLabel }) {
-  const appUrl = getEnv().APP_BASE_URL;
-  try {
-    await sendEmail({
+export function buildWelcomeInviteEmail({ fullName, roleLabel, appBaseUrl }) {
+  const baseUrl = String(appBaseUrl || getEnv().APP_BASE_URL || '').replace(/\/$/, '');
+  return {
+    subject: 'Your AAU Clearance System Account is Ready',
+    text: [
+      `Hello ${fullName},`,
+      '',
+      `Your Addis Ababa University Student Clearance System account has been prepared (${roleLabel}).`,
+      `Sign in anytime using your official @aau.edu.et Google account at: ${baseUrl}/signin`,
+      '',
+      'No password is required or sent by email.',
+      '',
+      'Regards,',
+      'AAU Office of the Registrar',
+    ].join('\n'),
+  };
+}
+
+async function sendWelcomeInviteEmail(
+  { userId = null, to, fullName, roleLabel },
+  {
+    actorId = null,
+    actorRoleCode = null,
+    db = getPool(),
+    env = getEnv(),
+    sendEmailFn = sendEmail,
+    safeWriteAuditFn = safeWriteAudit,
+  } = {}
+) {
+  const payload = buildWelcomeInviteEmail({
+    fullName,
+    roleLabel,
+    appBaseUrl: env.APP_BASE_URL,
+  });
+  return deliverTrackedEmail(
+    {
+      userId,
+      emailType: 'USER_INVITE',
       to,
-      subject: 'Your AAU Clearance System Account is Ready',
-      text: [
-        `Hello ${fullName},`,
-        '',
-        `Your Addis Ababa University Student Clearance System account has been prepared (${roleLabel}).`,
-        `Sign in anytime using your official @aau.edu.et Google account at: ${appUrl}/signin`,
-        '',
-        'No password is required or sent by email.',
-        '',
-        'Regards,',
-        'AAU Office of the Registrar',
-      ].join('\n'),
-    });
-    return true;
-  } catch {
-    return false;
-  }
+      subject: payload.subject,
+      text: payload.text,
+      actorId,
+      actorRoleCode,
+    },
+    { db, env, sendEmailFn, safeWriteAuditFn }
+  );
 }
 
 export async function sendAccountReactivatedEmail(
-  { to, fullName, roleLabel = null },
-  { sendEmailFn = sendEmail, env = getEnv() } = {}
+  { userId = null, to, fullName, roleLabel = null },
+  {
+    actorId = null,
+    actorRoleCode = null,
+    db = null,
+    sendEmailFn = sendEmail,
+    safeWriteAuditFn = safeWriteAudit,
+    env = getEnv(),
+    extraAuditDetail = {},
+  } = {}
 ) {
   const payload = buildAccountReactivatedEmail({
     fullName,
     roleLabel,
     appBaseUrl: env.APP_BASE_URL,
   });
-  try {
-    const res = await sendEmailFn(
-      {
-        to,
-        subject: payload.subject,
-        text: payload.text,
-        html: payload.html,
-      },
-      { env }
-    );
-    return {
-      delivered: true,
+  const delivery = await deliverTrackedEmail(
+    {
+      userId,
+      emailType: 'ACCOUNT_REACTIVATED',
+      to,
       subject: payload.subject,
-      mode: res?.mode || env.EMAIL_MODE,
-      messageId: res?.messageId || null,
-      errorCode: null,
-      responseCode: null,
-    };
-  } catch (err) {
+      text: payload.text,
+      html: payload.html,
+      actorId,
+      actorRoleCode,
+      extraAuditDetail,
+    },
+    {
+      db,
+      env,
+      sendEmailFn,
+      safeWriteAuditFn,
+      skipDeliverabilityCheck: !db,
+    }
+  );
+  if (!delivery.delivered && !delivery.skipped) {
     logger.warn('Account reactivation email delivery failed', {
-      code: err?.code || null,
-      responseCode: err?.responseCode || null,
+      code: delivery.errorCode || null,
     });
-    return {
-      delivered: false,
-      subject: payload.subject,
-      mode: env.EMAIL_MODE,
-      messageId: null,
-      errorCode: err?.code || 'REACTIVATION_EMAIL_DELIVERY_FAILED',
-      responseCode: err?.responseCode || null,
-    };
   }
+  return {
+    ...delivery,
+    subject: payload.subject,
+  };
 }
 
 function csvCell(val) {
@@ -255,6 +292,11 @@ function mapUserRow(r) {
     yearClass: r.year_class ? Number(r.year_class) : null,
     sponsorshipStatus: r.sponsorship_status ?? null,
     academicStatus: r.academic_status ?? null,
+    emailDeliveryStatus: r.email_delivery_status || EMAIL_DELIVERY_STATUS.DELIVERABLE,
+    emailDeliveryNote: r.email_delivery_note ?? null,
+    emailDeliveryUpdatedAt: r.email_delivery_updated_at
+      ? new Date(r.email_delivery_updated_at).toISOString()
+      : null,
     lastSignInAt: r.last_sign_in_at ? new Date(r.last_sign_in_at).toISOString() : null,
     createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
   };
@@ -282,6 +324,7 @@ export async function listAllUsers(query = {}) {
 
   const [rows] = await db.query(
     `SELECT u.user_id, u.university_email, u.full_name, u.phone, u.photo_file_id, u.status,
+            u.email_delivery_status, u.email_delivery_note, u.email_delivery_updated_at,
             u.last_sign_in_at, u.created_at,
             sp.student_number, sp.level, sp.modality, sp.year_class, sp.sponsorship_status, sp.academic_status,
             sd.name_en AS department_name, prog.name_en AS program_name,
@@ -481,6 +524,7 @@ export async function getUserDetail(userId) {
     `SELECT user_id, university_email, full_name, phone, photo_file_id, status,
             (google_subject IS NOT NULL) AS google_linked,
             language, notify_in_app, notify_email,
+            email_delivery_status, email_delivery_note, email_delivery_updated_at,
             last_sign_in_at, deactivated_at, deactivated_reason, created_at
        FROM user_account
       WHERE user_id = ?
@@ -527,6 +571,22 @@ export async function getUserDetail(userId) {
     [userId]
   );
 
+  let emailLogRows = [];
+  try {
+    const [logs] = await db.query(
+      `SELECT email_log_id, user_id, notification_id, email_type, recipient_email, subject,
+              status, provider_message_id, error_code, error_message, attempts, created_at, updated_at
+         FROM email_delivery_log
+        WHERE user_id = ?
+        ORDER BY created_at DESC, email_log_id DESC
+        LIMIT 20`,
+      [userId]
+    );
+    emailLogRows = logs;
+  } catch {
+    emailLogRows = [];
+  }
+
   const primary = assignments.find((a) => a.status === 'ACTIVE') || assignments[0] || null;
   const primaryRoleCode = primary?.role_code || (sp ? ROLE_CODE.STUDENT : null);
   const roleGroup = primaryRoleCode ? classifyRoleGroup(primaryRoleCode) : 'OFFICER';
@@ -538,6 +598,11 @@ export async function getUserDetail(userId) {
     phone: u.phone ?? null,
     photoUrl: null,
     status: u.status,
+    emailDeliveryStatus: u.email_delivery_status || EMAIL_DELIVERY_STATUS.DELIVERABLE,
+    emailDeliveryNote: u.email_delivery_note ?? null,
+    emailDeliveryUpdatedAt: u.email_delivery_updated_at
+      ? new Date(u.email_delivery_updated_at).toISOString()
+      : null,
     googleLinked: Boolean(u.google_linked),
     roleGroup,
     primaryRoleCode,
@@ -605,6 +670,7 @@ export async function getUserDetail(userId) {
         reason: detail?.reason ?? null,
       };
     }),
+    emailLogs: emailLogRows.map(mapEmailLogRow),
   };
 }
 
@@ -877,15 +943,21 @@ export async function createUser(auth, body) {
   });
 
   let inviteSent = false;
+  let emailDelivery = null;
   if (body.sendInvite !== false) {
-    inviteSent = await sendWelcomeInviteEmail({
-      to: created.email,
-      fullName: created.fullName,
-      roleLabel: created.roleLabel,
-    });
+    emailDelivery = await sendWelcomeInviteEmail(
+      {
+        userId: created.userId,
+        to: created.email,
+        fullName: created.fullName,
+        roleLabel: created.roleLabel,
+      },
+      { actorId: auth.userId, actorRoleCode: auth.primaryRoleCode }
+    );
+    inviteSent = Boolean(emailDelivery?.delivered);
   }
 
-  return { ...created, inviteSent };
+  return { ...created, inviteSent, emailDelivery };
 }
 
 export async function updateUser(auth, userId, body) {
@@ -1273,31 +1345,24 @@ export async function changeUserStatus(
   });
 
   if (txResult.shouldSendReactivationEmail && txResult.emailTarget) {
-    const delivery = await sendAccountReactivatedEmail(txResult.emailTarget, {
-      sendEmailFn,
-      env,
-    });
-    await safeWriteAuditFn({
-      actorId: auth.userId,
-      actorRoleCode: auth.primaryRoleCode,
-      action: delivery.delivered ? 'EMAIL_DELIVERY_SENT' : 'EMAIL_DELIVERY_FAILED',
-      entityType: 'USER_ACCOUNT',
-      entityId: txResult.userId,
-      detail: {
-        outcome: delivery.delivered ? 'SUCCESS' : 'FAILED',
-        emailType: 'ACCOUNT_REACTIVATED',
-        subject: delivery.subject,
-        mode: delivery.mode,
-        messageId: delivery.messageId,
-        ...(delivery.errorCode ? { errorCode: delivery.errorCode } : {}),
-        ...(delivery.responseCode ? { responseCode: delivery.responseCode } : {}),
-      },
-    }).catch(() => {});
+    const dbForEmail = getPool();
+    const delivery = await sendAccountReactivatedEmail(
+      { userId: txResult.userId, ...txResult.emailTarget },
+      {
+        actorId: auth.userId,
+        actorRoleCode: auth.primaryRoleCode,
+        db: dbForEmail,
+        sendEmailFn,
+        safeWriteAuditFn,
+        env,
+      }
+    );
 
     return {
       userId: txResult.userId,
       status: txResult.status,
       reactivationEmailSent: delivery.delivered,
+      emailDelivery: delivery,
     };
   }
 
@@ -1324,11 +1389,15 @@ export async function resendUserInvite(auth, userId) {
     );
   }
 
-  const delivered = await sendWelcomeInviteEmail({
-    to: u.university_email,
-    fullName: u.full_name,
-    roleLabel: u.role_title || 'AAU Clearance User',
-  });
+  const emailDelivery = await sendWelcomeInviteEmail(
+    {
+      userId: Number(u.user_id),
+      to: u.university_email,
+      fullName: u.full_name,
+      roleLabel: u.role_title || 'AAU Clearance User',
+    },
+    { actorId: auth.userId, actorRoleCode: auth.primaryRoleCode, db }
+  );
 
   await writeAudit({
     actorId: auth.userId,
@@ -1336,10 +1405,21 @@ export async function resendUserInvite(auth, userId) {
     action: 'USER_INVITE_RESENT',
     entityType: 'USER_ACCOUNT',
     entityId: userId,
-    detail: { email: u.university_email, delivered },
+    detail: {
+      delivered: emailDelivery.delivered,
+      skipped: emailDelivery.skipped,
+      skippedReason: emailDelivery.skippedReason,
+      messageId: emailDelivery.messageId,
+      errorCode: emailDelivery.errorCode,
+    },
   });
 
-  return { userId: Number(userId), email: u.university_email, delivered };
+  return {
+    userId: Number(userId),
+    email: u.university_email,
+    delivered: emailDelivery.delivered,
+    emailDelivery,
+  };
 }
 
 export async function resetUserAccess(auth, userId, { reason }) {
@@ -1527,28 +1607,227 @@ export async function bulkUserAction(
     return { action, requested: uniqueIds.length, updated };
   });
 
+  const emailSummary = { sent: 0, failed: 0, skipped: 0 };
   if (reactivatedTargets.length > 0) {
+    const dbForEmail = getPool();
     for (const target of reactivatedTargets) {
-      const delivery = await sendAccountReactivatedEmail(target, { sendEmailFn, env });
-      await safeWriteAuditFn({
+      const delivery = await sendAccountReactivatedEmail(target, {
         actorId: auth.userId,
         actorRoleCode: auth.primaryRoleCode,
-        action: delivery.delivered ? 'EMAIL_DELIVERY_SENT' : 'EMAIL_DELIVERY_FAILED',
-        entityType: 'USER_ACCOUNT',
-        entityId: target.userId,
-        detail: {
-          bulk: true,
-          outcome: delivery.delivered ? 'SUCCESS' : 'FAILED',
-          emailType: 'ACCOUNT_REACTIVATED',
-          subject: delivery.subject,
-          mode: delivery.mode,
-          messageId: delivery.messageId,
-          ...(delivery.errorCode ? { errorCode: delivery.errorCode } : {}),
-          ...(delivery.responseCode ? { responseCode: delivery.responseCode } : {}),
-        },
-      }).catch(() => {});
+        db: dbForEmail,
+        sendEmailFn,
+        safeWriteAuditFn,
+        env,
+        extraAuditDetail: { bulk: true },
+      });
+      if (delivery.delivered) emailSummary.sent += 1;
+      else if (delivery.skipped) emailSummary.skipped += 1;
+      else emailSummary.failed += 1;
     }
   }
 
-  return summary;
+  return reactivatedTargets.length > 0 ? { ...summary, emailSummary } : summary;
+}
+
+function mapEmailLogRow(r) {
+  return {
+    emailLogId: Number(r.email_log_id),
+    userId: r.user_id ? Number(r.user_id) : null,
+    notificationId: r.notification_id ? Number(r.notification_id) : null,
+    emailType: r.email_type,
+    recipientEmail: r.recipient_email,
+    subject: r.subject,
+    status: r.status,
+    providerMessageId: r.provider_message_id ?? null,
+    errorCode: r.error_code ?? null,
+    errorMessage: r.error_message ?? null,
+    attempts: Number(r.attempts ?? 0),
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
+    updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : null,
+  };
+}
+
+export async function listUserEmailLogs(userId, { db = getPool() } = {}) {
+  const [rows] = await db.query(
+    `SELECT email_log_id, user_id, notification_id, email_type, recipient_email, subject,
+            status, provider_message_id, error_code, error_message, attempts, created_at, updated_at
+       FROM email_delivery_log
+      WHERE user_id = ?
+      ORDER BY created_at DESC, email_log_id DESC
+      LIMIT 30`,
+    [userId]
+  );
+  return rows.map(mapEmailLogRow);
+}
+
+export async function updateUserEmailDeliverability(
+  auth,
+  userId,
+  { status, note = null },
+  { db = getPool() } = {}
+) {
+  const [[u]] = await db.query(
+    'SELECT user_id, university_email, email_delivery_status, email_delivery_note FROM user_account WHERE user_id = ? LIMIT 1',
+    [userId]
+  );
+  if (!u) throw Errors.notFound('User not found.');
+
+  const cleanNote = note ? String(note).trim().slice(0, 255) : null;
+  const nowSql = toMysqlDatetime(new Date());
+
+  await db.query(
+    `UPDATE user_account
+        SET email_delivery_status = ?,
+            email_delivery_note = ?,
+            email_delivery_updated_at = ?
+      WHERE user_id = ?`,
+    [status, cleanNote, nowSql, userId]
+  );
+
+  await safeWriteAudit({
+    actorId: auth.userId,
+    actorRoleCode: auth.primaryRoleCode,
+    action: 'USER_EMAIL_DELIVERABILITY_UPDATED',
+    entityType: 'USER_ACCOUNT',
+    entityId: Number(userId),
+    detail: {
+      beforeStatus: u.email_delivery_status || EMAIL_DELIVERY_STATUS.DELIVERABLE,
+      afterStatus: status,
+      note: cleanNote,
+    },
+  }).catch(() => {});
+
+  return {
+    userId: Number(userId),
+    emailDeliveryStatus: status,
+    emailDeliveryNote: cleanNote,
+    emailDeliveryUpdatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Resends a previously FAILED email log entry by regenerating content from current DB state
+ * (since email_delivery_log intentionally stores metadata only — never body text).
+ */
+export async function resendEmailLog(
+  auth,
+  emailLogId,
+  { db = getPool(), env = getEnv(), sendEmailFn = sendEmail, safeWriteAuditFn = safeWriteAudit } = {}
+) {
+  const [[logRow]] = await db.query(
+    `SELECT email_log_id, user_id, notification_id, email_type, recipient_email, subject, status
+       FROM email_delivery_log
+      WHERE email_log_id = ?
+      LIMIT 1`,
+    [emailLogId]
+  );
+  if (!logRow) throw Errors.notFound('Email delivery record not found.');
+  if (logRow.status === 'SENT') {
+    throw Errors.conflict(
+      ERROR_CODES.CONFLICT,
+      'This email was already delivered successfully.'
+    );
+  }
+
+  let subject = logRow.subject;
+  let text = null;
+  let html = undefined;
+  let recipient = logRow.recipient_email;
+  const userId = logRow.user_id ? Number(logRow.user_id) : null;
+
+  if (logRow.notification_id) {
+    const [[notif]] = await db.query(
+      `SELECT n.title, n.body, u.university_email
+         FROM notification n
+         JOIN user_account u ON u.user_id = n.user_id
+        WHERE n.notification_id = ?
+        LIMIT 1`,
+      [logRow.notification_id]
+    );
+    if (!notif) throw Errors.notFound('Linked notification not found.');
+    subject = notif.title;
+    text = notif.body || notif.title;
+    recipient = notif.university_email;
+  } else {
+    if (!userId) throw Errors.notFound('User account for this email record was not found.');
+    const [[u]] = await db.query(
+      `SELECT u.user_id, u.university_email, u.full_name, u.status,
+              r.role_code, r.default_title, c.name_en AS college_name, c.campus AS college_campus,
+              o.title_en AS office_title
+         FROM user_account u
+         LEFT JOIN role_assignment ra ON ra.user_id = u.user_id AND ra.status = 'ACTIVE'
+         LEFT JOIN role r ON r.role_id = ra.role_id
+         LEFT JOIN college c ON c.college_id = ra.college_id
+         LEFT JOIN office o ON o.office_id = ra.office_id
+        WHERE u.user_id = ?
+        LIMIT 1`,
+      [userId]
+    );
+    if (!u) throw Errors.notFound('User not found.');
+    recipient = u.university_email;
+    const roleLabel = u.default_title || 'AAU Clearance User';
+
+    if (logRow.email_type === 'ACCOUNT_REACTIVATED') {
+      const built = buildAccountReactivatedEmail({
+        fullName: u.full_name,
+        roleLabel,
+        appBaseUrl: env.APP_BASE_URL,
+      });
+      subject = built.subject;
+      text = built.text;
+      html = built.html;
+    } else if (logRow.email_type === 'FIRST_SIGN_IN_WELCOME' && u.role_code) {
+      const personalization = buildWelcomePersonalization({
+        user: u,
+        primaryAssignment: u,
+        env,
+      });
+      const built = buildRoleWelcomeEmail(personalization);
+      subject = built.subject;
+      text = built.text;
+      html = built.html;
+    } else {
+      const built = buildWelcomeInviteEmail({
+        fullName: u.full_name,
+        roleLabel,
+        appBaseUrl: env.APP_BASE_URL,
+      });
+      subject = built.subject;
+      text = built.text;
+    }
+  }
+
+  const delivery = await deliverTrackedEmail(
+    {
+      userId,
+      notificationId: logRow.notification_id ? Number(logRow.notification_id) : null,
+      emailType: logRow.email_type,
+      to: recipient,
+      subject,
+      text,
+      html,
+      actorId: auth.userId,
+      actorRoleCode: auth.primaryRoleCode,
+      extraAuditDetail: { resentFromEmailLogId: Number(emailLogId) },
+    },
+    { db, env, sendEmailFn, safeWriteAuditFn }
+  );
+
+  if (logRow.notification_id && delivery.delivered && delivery.messageId) {
+    await db.query(
+      `UPDATE notification
+          SET delivery_status = 'SENT',
+              attempts = attempts + 1,
+              sent_at = ?,
+              provider_message_id = ?,
+              last_error = NULL
+        WHERE notification_id = ?`,
+      [toMysqlDatetime(new Date()), delivery.messageId, logRow.notification_id]
+    );
+  }
+
+  return {
+    originalEmailLogId: Number(emailLogId),
+    emailDelivery: delivery,
+  };
 }
