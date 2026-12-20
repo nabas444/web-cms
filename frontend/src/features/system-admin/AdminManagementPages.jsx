@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  getRoleMatrix,
   listCrossCollegeScopes,
   listDisplayTitles,
   listGlobalAudit,
@@ -13,7 +12,6 @@ import {
   Card,
   DataTable,
   Field,
-  FilterBar,
   InfoBanner,
   KpiCard,
   KpiCardSkeleton,
@@ -24,87 +22,7 @@ import {
 import { formatDateTime } from '../shared/formatters.js';
 
 export { AdminUsersPage } from './AdminUsersPage.jsx';
-
-export function AdminRolesPage() {
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-roles'],
-    queryFn: getRoleMatrix,
-  });
-
-  const columns = [
-    {
-      key: 'roleCode',
-      label: 'Role ID (immutable)',
-      render: (r) => <span className="font-mono text-xs font-semibold text-brand-text">{r.roleCode}</span>,
-    },
-    {
-      key: 'defaultTitle',
-      label: 'Default title',
-      render: (r) => <span className="font-semibold text-ink">{r.defaultTitle}</span>,
-    },
-    {
-      key: 'isApproving',
-      label: 'Approving',
-      render: (r) => (
-        <StatusBadge tone={r.isApproving ? 'info' : 'neutral'} label={r.isApproving ? 'Yes' : 'No'} />
-      ),
-    },
-    {
-      key: 'permissions',
-      label: 'Permissions',
-      sortable: false,
-      render: (r) =>
-        (r.permissions || []).length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {r.permissions.map((p) => (
-              <span
-                key={p.code}
-                className="rounded-md border border-border bg-surface-subtle px-2 py-0.5 font-mono text-[11px] font-medium text-ink-muted"
-              >
-                {p.code}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <span className="text-xs text-ink-subtle">—</span>
-        ),
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Roles & Permissions"
-        breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Roles & Permissions' }]}
-        subtitle="Read-only pilot role permission matrix (SA-10; matrix editor is post-pilot)."
-        statusPills={<StatusBadge tone="neutral" label="Read-only in pilot" />}
-      />
-
-      <Card title="Pilot RBAC matrix">
-        <DataTable
-          columns={columns}
-          rows={data || []}
-          rowKey={(r) => r.roleId}
-          loading={isLoading}
-          error={error?.message}
-          onRetry={refetch}
-          searchable
-          searchPlaceholder="Search role code or title…"
-          searchAriaLabel="Search roles"
-          searchKeys={['roleCode', 'defaultTitle']}
-          sortable
-          defaultSortKey="roleCode"
-          exportFilename="aau-role-matrix.csv"
-          exportColumns={[
-            { key: 'roleCode', label: 'Role ID' },
-            { key: 'defaultTitle', label: 'Default Title' },
-            { key: 'isApproving', label: 'Approving Role' },
-          ]}
-        />
-      </Card>
-    </div>
-  );
-}
+export { AdminRolesPage } from './AdminRolesPage.jsx';
 
 export function AdminTitlesPage() {
   const { data, isLoading, error, refetch } = useQuery({

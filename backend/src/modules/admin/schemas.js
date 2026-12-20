@@ -113,6 +113,17 @@ export const setDisplayTitleSchema = z.object({
   title: z.string().trim().min(2).max(160),
 });
 
+export const updateRolePermissionsSchema = z.object({
+  permissions: z.array(z.string().trim().min(1).max(60)).max(100),
+  permissionsVersion: z.number().int().positive(),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const resetRolePermissionsSchema = z.object({
+  permissionsVersion: z.number().int().positive(),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
 export const updateWorkflowDraftSchema = z.object({
   changeNote: z.string().trim().max(500).optional().nullable(),
   stages: z

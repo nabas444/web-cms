@@ -92,9 +92,9 @@ describe('Phase 1a: permission foundation unit tests', () => {
     ).toThrow();
   });
 
-  it('catalog contains all 35 permissions with plain-language labels and zero spec/pilot wording', () => {
+  it('catalog contains all 38 permissions with plain-language labels and zero spec/pilot wording', () => {
     const entries = Object.values(PERMISSION_CATALOG);
-    expect(entries).toHaveLength(35);
+    expect(entries).toHaveLength(38);
 
     const forbiddenPattern = /(\b(?:FR|BR|NFR|SA)-\d{2,3}\b|\bDC-\d{2}\b|post-pilot|\bpilot\b)/i;
     for (const entry of entries) {

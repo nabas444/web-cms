@@ -86,7 +86,7 @@ export const ADDITIVE_DEFAULT_ROLE_LINKS = Object.freeze([
 ]);
 
 /**
- * Canonical catalog of all 35 permission codes with plain-language labels,
+ * Canonical catalog of all 38 permission codes with plain-language labels,
  * categories, availability status, and allowed role families.
  */
 export const PERMISSION_CATALOG = Object.freeze({
@@ -113,6 +113,15 @@ export const PERMISSION_CATALOG = Object.freeze({
     code: 'USE_AI_ASSISTANT',
     label: 'Use Clearance Assistant',
     description: 'Ask questions using the Clearance Assistant',
+    category: 'STUDENT',
+    availability: PERMISSION_AVAILABILITY.AVAILABLE,
+    allowedFamilies: ['STUDENTS'],
+    isApprovingPermission: false,
+  }),
+  USE_CHATBOT: Object.freeze({
+    code: 'USE_CHATBOT',
+    label: 'Use student guidance chat',
+    description: 'Start conversations and ask clearance procedure questions in the assistant panel',
     category: 'STUDENT',
     availability: PERMISSION_AVAILABILITY.AVAILABLE,
     allowedFamilies: ['STUDENTS'],
@@ -316,6 +325,15 @@ export const PERMISSION_CATALOG = Object.freeze({
     lockedOnRoles: [ROLE_CODE.SYSTEM_ADMIN],
     isApprovingPermission: false,
   }),
+  VIEW_CHATBOT_USAGE: Object.freeze({
+    code: 'VIEW_CHATBOT_USAGE',
+    label: 'View assistant usage summary',
+    description: 'View aggregate assistant usage counts, limits, and knowledge indexing status',
+    category: 'AUDIT_MONITORING',
+    availability: PERMISSION_AVAILABILITY.AVAILABLE,
+    allowedFamilies: ['PLATFORM'],
+    isApprovingPermission: false,
+  }),
   READ_AUDIT_COLLEGE: Object.freeze({
     code: 'READ_AUDIT_COLLEGE',
     label: 'Read college audit log',
@@ -419,6 +437,15 @@ export const PERMISSION_CATALOG = Object.freeze({
     allowedFamilies: ['PLATFORM'],
     isApprovingPermission: false,
   }),
+  MANAGE_KNOWLEDGE_DOCUMENTS: Object.freeze({
+    code: 'MANAGE_KNOWLEDGE_DOCUMENTS',
+    label: 'Manage official knowledge documents',
+    description: 'Upload, approve, version, archive, and re-index official clearance guidance documents',
+    category: 'PLATFORM_ADMIN',
+    availability: PERMISSION_AVAILABILITY.AVAILABLE,
+    allowedFamilies: ['PLATFORM'],
+    isApprovingPermission: false,
+  }),
   MANAGE_KENNEDY_STAFF: Object.freeze({
     code: 'MANAGE_KENNEDY_STAFF',
     label: 'Manage Kennedy Library staff and queue',
@@ -446,7 +473,7 @@ export function getRoleFamily(roleCode) {
 }
 
 const DEFAULT_ROLE_PERMISSION_MAP = Object.freeze({
-  [ROLE_CODE.STUDENT]: ['SUBMIT_REQUEST', 'USE_AI_ASSISTANT', 'VIEW_OWN_REQUESTS'],
+  [ROLE_CODE.STUDENT]: ['SUBMIT_REQUEST', 'USE_AI_ASSISTANT', 'USE_CHATBOT', 'VIEW_OWN_REQUESTS'],
   [ROLE_CODE.DEPARTMENT_OFFICER]: ['APPROVE_RETURN_TASK', 'VIEW_TASK_QUEUE'],
   [ROLE_CODE.FACULTY_ADVISOR]: ['APPROVE_RETURN_TASK', 'VIEW_TASK_QUEUE'],
   [ROLE_CODE.ASSOCIATE_DEAN]: ['APPROVE_RETURN_TASK', 'VIEW_TASK_QUEUE'],
@@ -486,6 +513,7 @@ const DEFAULT_ROLE_PERMISSION_MAP = Object.freeze({
     'MANAGE_COLLEGES',
     'MANAGE_DISPLAY_TITLES',
     'MANAGE_KNOWLEDGE_BASE',
+    'MANAGE_KNOWLEDGE_DOCUMENTS',
     'MANAGE_PLATFORM_SETTINGS',
     'MANAGE_PROPOSALS',
     'MANAGE_ROLES_PERMISSIONS',
@@ -494,6 +522,7 @@ const DEFAULT_ROLE_PERMISSION_MAP = Object.freeze({
     'MONITOR_AGGREGATES',
     'PUBLISH_ANNOUNCEMENT_UNIVERSITY',
     'READ_AUDIT_GLOBAL',
+    'VIEW_CHATBOT_USAGE',
   ],
   [ROLE_CODE.KENNEDY_LIBRARY_ADMIN]: ['MANAGE_KENNEDY_STAFF'],
   [ROLE_CODE.CENTRAL_RECORDS]: ['ACKNOWLEDGE_TRANSFER', 'SEARCH_ARCHIVE'],
