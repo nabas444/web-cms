@@ -154,25 +154,53 @@ export function AdminDashboardPage() {
         onExport={handleExportSummary}
       />
 
-      {/* Row 1: 4 Live DB-Backed KPI Cards */}
+      {/* Row 1: 4 Live DB-Backed KPI Cards (FR-017: Completed Clearances stays non-clickable) */}
       <section aria-label="Key performance indicators">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {isLoading
             ? Array.from({ length: 4 }).map((_, idx) => <KpiCardSkeleton key={idx} />)
-            : kpis.map((kpi) => (
-                <KpiCard
-                  key={kpi.id}
-                  label={kpi.label}
-                  value={kpi.value}
-                  hint={kpi.hint}
-                  trendPct={kpi.trendPct}
-                  trendDirection={kpi.trendDirection}
-                  trendState={kpi.trendState}
-                  trendLabel={kpi.trendLabel}
-                  accent={kpi.accent}
-                  icon={kpi.icon}
-                />
-              ))}
+            : kpis.map((kpi) => {
+                let linkProps = {};
+                if (kpi.id === 'colleges') {
+                  linkProps = {
+                    to: '/admin/colleges',
+                    query: { status: 'ACTIVE', campus: filters.campus },
+                    ariaLabel: `View all active colleges (${kpi.value})`,
+                  };
+                } else if (kpi.id === 'ai-docs') {
+                  linkProps = {
+                    to: '/admin/ai-knowledge',
+                    query: { indexingStatus: 'INDEXED' },
+                    ariaLabel: `View indexed AI knowledge documents (${kpi.value})`,
+                  };
+                } else if (kpi.id === 'admins-officers') {
+                  linkProps = {
+                    to: '/admin/users',
+                    query: {
+                      scope: 'staff',
+                      status: 'ACTIVE',
+                      campus: filters.campus,
+                      collegeId: filters.collegeId,
+                    },
+                    ariaLabel: `View active admins and officers (${kpi.value})`,
+                  };
+                }
+                return (
+                  <KpiCard
+                    key={kpi.id}
+                    label={kpi.label}
+                    value={kpi.value}
+                    hint={kpi.hint}
+                    trendPct={kpi.trendPct}
+                    trendDirection={kpi.trendDirection}
+                    trendState={kpi.trendState}
+                    trendLabel={kpi.trendLabel}
+                    accent={kpi.accent}
+                    icon={kpi.icon}
+                    {...linkProps}
+                  />
+                );
+              })}
         </div>
       </section>
 

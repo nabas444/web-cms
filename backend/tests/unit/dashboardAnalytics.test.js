@@ -5,8 +5,9 @@ import {
   parseDashboardDateRange,
 } from '../../src/utils/dateRange.js';
 import { getAdminDashboard } from '../../src/modules/admin/service.js';
-import { getCollegeDashboard } from '../../src/modules/college/service.js';
+import { getCollegeDashboard, listCollegeRequests } from '../../src/modules/college/service.js';
 import { getOfficeDashboardData } from '../../src/modules/office/service.js';
+import { findOfficeTaskQueue } from '../../src/modules/office/repo.js';
 import { ROLE_CODE } from '../../src/config/constants.js';
 
 // Fixed reference instant: 2026-12-20 12:00:00 UTC (= 2026-12-20 15:00:00 EAT)
@@ -278,6 +279,51 @@ describe('Fix 2: Dashboard Mathematical Invariants & Role Scoping', () => {
     expect(officeQueries.length).toBeGreaterThan(0);
     for (const q of officeQueries) {
       expect(q.params).toContain(9);
+    }
+  });
+
+  it('Fix 3: ignores URL collegeId/officeId tampering and applies Addis Ababa dateRange consistently on destination lists', async () => {
+    // 1. College Admin listCollegeRequests ignores tampered query.collegeId=999 and uses session college_id=2
+    const collegeQueries = [];
+    const mockCollegeDb = {
+      query: vi.fn(async (sql, params = []) => {
+        collegeQueries.push({ sql, params });
+        if (sql.includes('COUNT(*) AS total')) return [[{ total: 0 }]];
+        return [[]];
+      }),
+    };
+    await listCollegeRequests(
+      { primaryAssignment: { college_id: 2, role_code: ROLE_CODE.COLLEGE_ADMIN } },
+      { tab: 'COMPLETED', collegeId: 999, dateRange: 'custom', from: '2026-12-01', to: '2026-12-10' },
+      { db: mockCollegeDb }
+    );
+    expect(collegeQueries.length).toBeGreaterThan(0);
+    for (const q of collegeQueries) {
+      expect(q.params[0]).toBe(2);
+      expect(q.params).not.toContain(999);
+      expect(q.sql).toContain('cr.completed_at >= ? AND cr.completed_at < ?');
+      expect(q.params).toContain('2026-11-30 21:00:00');
+      expect(q.params).toContain('2026-12-10 21:00:00');
+    }
+
+    // 2. Officer findOfficeTaskQueue strictly binds officeId=9 and filters decided_at for DECIDED tab
+    const officeQueries = [];
+    const mockOfficeDb = {
+      query: vi.fn(async (sql, params = []) => {
+        officeQueries.push({ sql, params });
+        if (sql.includes('COUNT(*) AS total')) return [[{ total: 0 }]];
+        return [[]];
+      }),
+    };
+    const range = parseDashboardDateRange(
+      { dateRange: 'custom', from: '2026-12-01', to: '2026-12-10' },
+      { now: FIXED_NOW }
+    );
+    await findOfficeTaskQueue(9, { tab: 'DECIDED', dateRange: range, offset: 0, limit: 20 }, mockOfficeDb);
+    expect(officeQueries.length).toBeGreaterThan(0);
+    for (const q of officeQueries) {
+      expect(q.params[0]).toBe(9);
+      expect(q.sql).toContain('ct.decided_at >= ? AND ct.decided_at < ?');
     }
   });
 });

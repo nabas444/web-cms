@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   createCollege,
@@ -7,6 +7,7 @@ import {
   listColleges,
 } from '../../api/endpoints/admin.js';
 import {
+  ActiveFilterChips,
   Button,
   Card,
   DataTable,
@@ -39,10 +40,45 @@ export function AdminCollegesPage() {
   const [feedback, setFeedback] = useState(null);
   const [errMsg, setErrMsg] = useState(null);
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const statusFilter = searchParams.get('status') || '';
+  const campusFilter = searchParams.get('campus') || '';
+
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-colleges'],
-    queryFn: () => listColleges(),
+    queryKey: ['admin-colleges', statusFilter, campusFilter],
+    queryFn: () =>
+      listColleges({
+        ...(statusFilter ? { status: statusFilter } : {}),
+        ...(campusFilter ? { campus: campusFilter } : {}),
+      }),
   });
+
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (statusFilter) {
+      list.push({
+        key: 'status',
+        label: `Status: ${statusFilter}`,
+        onRemove: () => {
+          const next = new URLSearchParams(searchParams);
+          next.delete('status');
+          setSearchParams(next, { replace: true });
+        },
+      });
+    }
+    if (campusFilter) {
+      list.push({
+        key: 'campus',
+        label: `Campus: ${campusFilter}`,
+        onRemove: () => {
+          const next = new URLSearchParams(searchParams);
+          next.delete('campus');
+          setSearchParams(next, { replace: true });
+        },
+      });
+    }
+    return list;
+  }, [statusFilter, campusFilter, searchParams, setSearchParams]);
 
   const rows = useMemo(() => data || [], [data]);
   const summary = useMemo(() => {
@@ -176,6 +212,10 @@ export function AdminCollegesPage() {
 
       {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}
       {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
+      <ActiveFilterChips
+        chips={activeChips}
+        onClearAll={() => setSearchParams({}, { replace: true })}
+      />
 
       <section aria-label="College summary metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {isLoading ? (

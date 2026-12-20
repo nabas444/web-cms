@@ -226,20 +226,55 @@ export function OfficeDashboardPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {isLoading
             ? Array.from({ length: 4 }).map((_, idx) => <KpiCardSkeleton key={idx} />)
-            : kpis.map((kpi) => (
-                <KpiCard
-                  key={kpi.id}
-                  label={kpi.label}
-                  value={kpi.value}
-                  hint={kpi.hint}
-                  trendPct={kpi.trendPct}
-                  trendDirection={kpi.trendDirection}
-                  trendState={kpi.trendState}
-                  trendLabel={kpi.trendLabel}
-                  accent={kpi.accent}
-                  icon={kpi.icon}
-                />
-              ))}
+            : kpis.map((kpi) => {
+                let linkProps = {};
+                if (kpi.id === 'pending') {
+                  linkProps = {
+                    to: '/office/tasks',
+                    query: { tab: 'PENDING' },
+                    ariaLabel: `View ${kpi.label} (${kpi.value})`,
+                  };
+                } else if (kpi.id === 'overdue') {
+                  linkProps = {
+                    to: '/office/tasks',
+                    query: { tab: 'OVERDUE' },
+                    ariaLabel: `View ${kpi.label} (${kpi.value})`,
+                  };
+                } else if (kpi.id === 'resubmitted') {
+                  linkProps = {
+                    to: '/office/tasks',
+                    query: { tab: 'RESUBMITTED' },
+                    ariaLabel: `View ${kpi.label} (${kpi.value})`,
+                  };
+                } else if (kpi.id === 'waiting') {
+                  linkProps = {
+                    to: '/office/tasks',
+                    query: { tab: 'WAITING' },
+                    ariaLabel: `View ${kpi.label} (${kpi.value})`,
+                  };
+                } else if (kpi.id === 'decided') {
+                  linkProps = {
+                    to: '/office/tasks',
+                    query: { tab: 'DECIDED', ...filters.apiParams },
+                    ariaLabel: `View ${kpi.label} (${kpi.value})`,
+                  };
+                }
+                return (
+                  <KpiCard
+                    key={kpi.id}
+                    label={kpi.label}
+                    value={kpi.value}
+                    hint={kpi.hint}
+                    trendPct={kpi.trendPct}
+                    trendDirection={kpi.trendDirection}
+                    trendState={kpi.trendState}
+                    trendLabel={kpi.trendLabel}
+                    accent={kpi.accent}
+                    icon={kpi.icon}
+                    {...linkProps}
+                  />
+                );
+              })}
         </div>
       </section>
 

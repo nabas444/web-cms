@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   approveKnowledgeVersion,
@@ -9,6 +10,7 @@ import {
   retryKnowledgeIndexing,
 } from '../../api/endpoints/admin.js';
 import {
+  ActiveFilterChips,
   Button,
   Card,
   DataTable,
@@ -47,10 +49,36 @@ export function AiKnowledgePage() {
   const [msg, setMsg] = useState(null);
   const [errMsg, setErrMsg] = useState(null);
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const indexingStatusFilter = (searchParams.get('indexingStatus') || '').toUpperCase();
+
   const { data: docs, isLoading, error, refetch } = useQuery({
     queryKey: ['ai-knowledge-docs'],
     queryFn: listKnowledgeDocuments,
   });
+
+  const filteredDocs = useMemo(() => {
+    const list = docs || [];
+    if (!indexingStatusFilter) return list;
+    return list.filter(
+      (d) => String(d.latestIndexingStatus || d.indexingStatus || '').toUpperCase() === indexingStatusFilter
+    );
+  }, [docs, indexingStatusFilter]);
+
+  const activeChips = useMemo(() => {
+    if (!indexingStatusFilter) return [];
+    return [
+      {
+        key: 'indexingStatus',
+        label: `Indexing: ${indexingStatusFilter}`,
+        onRemove: () => {
+          const next = new URLSearchParams(searchParams);
+          next.delete('indexingStatus');
+          setSearchParams(next, { replace: true });
+        },
+      },
+    ];
+  }, [indexingStatusFilter, searchParams, setSearchParams]);
   const { data: usage, refetch: refetchUsage } = useQuery({
     queryKey: ['ai-usage-summary'],
     queryFn: getAiUsageSummary,
@@ -208,6 +236,7 @@ export function AiKnowledgePage() {
 
       {msg && <InfoBanner tone="success">{msg}</InfoBanner>}
       {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
+      <ActiveFilterChips chips={activeChips} />
 
       {usage && (
         <section
@@ -248,7 +277,7 @@ export function AiKnowledgePage() {
       <Card title="Knowledge documents" subtitle="Search, filter by File Search status, or export metadata.">
         <DataTable
           columns={columns}
-          rows={docs || []}
+          rows={filteredDocs}
           rowKey={(r) => r.documentId}
           loading={isLoading}
           error={error?.message}

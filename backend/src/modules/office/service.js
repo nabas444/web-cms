@@ -255,6 +255,7 @@ export async function getOfficeDashboardData(auth, query = {}, { db = getPool(),
 export async function listOfficeTasks(auth, query = {}) {
   const officeId = getCallerOfficeId(auth);
   const isCrossCollege = auth.primaryAssignment.office_scope_type === 'CROSS_COLLEGE';
+  const parsedRange = query.dateRange ? parseDashboardDateRange(query) : null;
   const { page, pageSize, offset } = parsePagination(query);
   const [counts, { total, rows }, scopeInfo] = await Promise.all([
     findOfficeTaskCounts(officeId),
@@ -264,6 +265,7 @@ export async function listOfficeTasks(auth, query = {}) {
       q: query.q || null,
       owningCollegeId: query.owningCollegeId || null,
       scopeTag: query.scopeTag ? String(query.scopeTag).toUpperCase() : null,
+      dateRange: parsedRange,
       offset,
       limit: pageSize,
     }),

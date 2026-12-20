@@ -189,20 +189,48 @@ export function CollegeDashboardPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {isLoading
             ? Array.from({ length: 4 }).map((_, idx) => <KpiCardSkeleton key={idx} />)
-            : kpis.map((kpi) => (
-                <KpiCard
-                  key={kpi.id}
-                  label={kpi.label}
-                  value={kpi.value}
-                  hint={kpi.hint}
-                  trendPct={kpi.trendPct}
-                  trendDirection={kpi.trendDirection}
-                  trendState={kpi.trendState}
-                  trendLabel={kpi.trendLabel}
-                  accent={kpi.accent}
-                  icon={kpi.icon}
-                />
-              ))}
+            : kpis.map((kpi) => {
+                let linkProps = {};
+                if (kpi.id === 'in-review') {
+                  linkProps = {
+                    to: '/college/requests',
+                    query: { tab: 'IN_REVIEW' },
+                    ariaLabel: `View students in clearance (${kpi.value})`,
+                  };
+                } else if (kpi.id === 'overdue') {
+                  linkProps = {
+                    to: '/college/overdue',
+                    ariaLabel: `View overdue tasks (${kpi.value})`,
+                  };
+                } else if (kpi.id === 'completed') {
+                  linkProps = {
+                    to: '/college/requests',
+                    query: { tab: 'COMPLETED', ...filters.apiParams },
+                    ariaLabel: `View completed clearances (${kpi.value})`,
+                  };
+                } else if (kpi.id === 'returned') {
+                  linkProps = {
+                    to: '/college/requests',
+                    query: { tab: 'RETURNED' },
+                    ariaLabel: `View returned requests (${kpi.value})`,
+                  };
+                }
+                return (
+                  <KpiCard
+                    key={kpi.id}
+                    label={kpi.label}
+                    value={kpi.value}
+                    hint={kpi.hint}
+                    trendPct={kpi.trendPct}
+                    trendDirection={kpi.trendDirection}
+                    trendState={kpi.trendState}
+                    trendLabel={kpi.trendLabel}
+                    accent={kpi.accent}
+                    icon={kpi.icon}
+                    {...linkProps}
+                  />
+                );
+              })}
         </div>
       </section>
 

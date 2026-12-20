@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { getPool } from '../../src/db/pool.js';
+import { runIdempotentMigrations } from '../../src/db/migrations.js';
 import { loadEnv } from '../../src/config/env.js';
 import { createApp } from '../../src/app.js';
 import { workflowEngine } from '../../src/engine/index.js';
@@ -15,6 +16,7 @@ const dbReady = await isDatabaseAvailable();
 describe.skipIf(!dbReady)('Phases 01–11 live MySQL end-to-end integration (aau_clearance_test)', () => {
   beforeAll(async () => {
     await resetTestDatabase();
+    await runIdempotentMigrations(getPool());
     await runSeed();
   });
 
@@ -155,5 +157,73 @@ describe.skipIf(!dbReady)('Phases 01–11 live MySQL end-to-end integration (aau
     expect(result.reminders).toBeDefined();
     expect(result.emails).toBeDefined();
     expect(result.announcements).toBeDefined();
+  });
+
+  it('Fix 3: Active Admins & Officers and Colleges card counts equal filtered list totals, and College Admin / Officer URL tampering is ignored server-side', async () => {
+    const env = loadEnv({ NODE_ENV: 'test', DEV_LOGIN_ENABLED: 'true' });
+    const app = createApp(env);
+
+    // 1. System Admin parity: Colleges & Active Admins & Officers
+    const adminLogin = await request(app)
+      .post('/api/v1/auth/dev-login')
+      .set('X-Requested-With', 'aau-clearance')
+      .send({ email: 'fikadu.tessema@aau.edu.et' });
+    expect(adminLogin.status).toBe(200);
+    const adminCookie = adminLogin.headers['set-cookie'];
+
+    const [adminDash, activeUsers, activeColleges] = await Promise.all([
+      request(app).get('/api/v1/admin/dashboard?dateRange=30d').set('Cookie', adminCookie),
+      request(app).get('/api/v1/admin/users?scope=staff&status=ACTIVE').set('Cookie', adminCookie),
+      request(app).get('/api/v1/admin/colleges?status=ACTIVE').set('Cookie', adminCookie),
+    ]);
+    expect(adminDash.status).toBe(200);
+    expect(activeUsers.status).toBe(200);
+    expect(activeColleges.status).toBe(200);
+    expect(adminDash.body.aggregates.activeAdminsAndOfficers).toBe(activeUsers.body.total);
+    expect(adminDash.body.aggregates.collegesActive).toBe(activeColleges.body.length);
+
+    // 2. College Admin parity (CNCS + CSS) + tampered ?collegeId=9999 ignored server-side
+    for (const email of ['samuel.mekonnen@aau.edu.et', 'almaz.negash@aau.edu.et']) {
+      const caLogin = await request(app)
+        .post('/api/v1/auth/dev-login')
+        .set('X-Requested-With', 'aau-clearance')
+        .send({ email });
+      expect(caLogin.status).toBe(200);
+      const caCookie = caLogin.headers['set-cookie'];
+
+      const [caDash, caList, caTampered] = await Promise.all([
+        request(app).get('/api/v1/college/dashboard?dateRange=30d').set('Cookie', caCookie),
+        request(app).get('/api/v1/college/requests?tab=COMPLETED&dateRange=30d').set('Cookie', caCookie),
+        request(app)
+          .get('/api/v1/college/requests?tab=COMPLETED&dateRange=30d&collegeId=9999')
+          .set('Cookie', caCookie),
+      ]);
+      expect(caDash.status).toBe(200);
+      expect(caList.status).toBe(200);
+      expect(caTampered.status).toBe(200);
+      expect(caDash.body.counts.completed).toBe(caList.body.total);
+      expect(caTampered.body.total).toBe(caList.body.total);
+    }
+
+    // 3. Officer parity + tampered ?officeId=9999 ignored server-side
+    const offLogin = await request(app)
+      .post('/api/v1/auth/dev-login')
+      .set('X-Requested-With', 'aau-clearance')
+      .send({ email: 'meron.alemu@aau.edu.et' });
+    expect(offLogin.status).toBe(200);
+    const offCookie = offLogin.headers['set-cookie'];
+
+    const [offDash, offList, offTampered] = await Promise.all([
+      request(app).get('/api/v1/office/dashboard?dateRange=30d').set('Cookie', offCookie),
+      request(app).get('/api/v1/office/tasks?tab=DECIDED&dateRange=30d').set('Cookie', offCookie),
+      request(app)
+        .get('/api/v1/office/tasks?tab=DECIDED&dateRange=30d&officeId=9999')
+        .set('Cookie', offCookie),
+    ]);
+    expect(offDash.status).toBe(200);
+    expect(offList.status).toBe(200);
+    expect(offTampered.status).toBe(200);
+    expect(offDash.body.counts.decided).toBe(offList.body.total);
+    expect(offTampered.body.total).toBe(offList.body.total);
   });
 });

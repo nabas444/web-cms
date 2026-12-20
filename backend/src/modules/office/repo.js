@@ -8,6 +8,7 @@ export async function findOfficeTaskQueue(
     q = null,
     owningCollegeId = null,
     scopeTag = null,
+    dateRange = null,
     offset = 0,
     limit = 20,
   },
@@ -42,6 +43,15 @@ export async function findOfficeTaskQueue(
   if (q) {
     where.push('(cr.reference_no LIKE ? OR ft.official_form_no LIKE ? OR u.full_name LIKE ? OR sp.student_number LIKE ?)');
     params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  if (dateRange) {
+    if (dateRange.isFullyFuture) {
+      where.push('1=0');
+    } else if (dateRange.fromSql) {
+      const tsCol = tab === 'DECIDED' || tab === 'RETURNED' ? 'ct.decided_at' : 'ct.activated_at';
+      where.push(`${tsCol} >= ? AND ${tsCol} < ?`);
+      params.push(dateRange.fromSql, dateRange.toSql);
+    }
   }
 
   const whereSql = where.join(' AND ');

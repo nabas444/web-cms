@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { listCollegeRequests } from '../../api/endpoints/college.js';
 import {
+  ActiveFilterChips,
   Card,
   DataTable,
   FilterBar,
@@ -27,14 +28,74 @@ const REQUEST_TABS = [
 
 export function CollegeRequestsPage() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState('ALL');
-  const [q, setQ] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = String(searchParams.get('tab') || 'ALL').toUpperCase();
+  const [tab, setTab] = useState(
+    REQUEST_TABS.some((item) => item.key === initialTab) ? initialTab : 'ALL'
+  );
+  const [q, setQ] = useState(() => searchParams.get('q') || '');
   const [page, setPage] = useState(1);
 
+  const dateRange = searchParams.get('dateRange') || '';
+  const from = searchParams.get('from') || '';
+  const to = searchParams.get('to') || '';
+
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['college-requests', tab, q, page],
-    queryFn: () => listCollegeRequests({ tab, q, page, pageSize: 20 }),
+    queryKey: ['college-requests', tab, q, dateRange, from, to, page],
+    queryFn: () =>
+      listCollegeRequests({
+        tab,
+        q,
+        ...(dateRange ? { dateRange } : {}),
+        ...(dateRange === 'custom' && from ? { from } : {}),
+        ...(dateRange === 'custom' && to ? { to } : {}),
+        page,
+        pageSize: 20,
+      }),
   });
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+    if (tab !== 'ALL') {
+      const label = REQUEST_TABS.find((i) => i.key === tab)?.label || tab;
+      chips.push({
+        key: 'tab',
+        label: `Status: ${label}`,
+        onRemove: () => {
+          setTab('ALL');
+          setPage(1);
+          const next = new URLSearchParams(searchParams);
+          next.delete('tab');
+          setSearchParams(next, { replace: true });
+        },
+      });
+    }
+    if (dateRange) {
+      const periodLabel =
+        dateRange === 'custom' && from && to
+          ? `${from} to ${to}`
+          : dateRange === '7d'
+            ? 'Last 7 days'
+            : dateRange === '30d'
+              ? 'Last 30 days'
+              : dateRange === 'all'
+                ? 'All time'
+                : dateRange;
+      chips.push({
+        key: 'period',
+        label: `Period: ${periodLabel}`,
+        onRemove: () => {
+          setPage(1);
+          const next = new URLSearchParams(searchParams);
+          next.delete('dateRange');
+          next.delete('from');
+          next.delete('to');
+          setSearchParams(next, { replace: true });
+        },
+      });
+    }
+    return chips;
+  }, [tab, dateRange, from, to, searchParams, setSearchParams]);
 
   const rows = data?.items || [];
 
@@ -109,11 +170,12 @@ export function CollegeRequestsPage() {
           setPage(1);
         }}
         searchPlaceholder="Search reference, student name, or ID…"
-        hasActiveFilters={Boolean(q) || tab !== 'ALL'}
+        hasActiveFilters={Boolean(q) || tab !== 'ALL' || Boolean(dateRange)}
         onReset={() => {
           setQ('');
           setTab('ALL');
           setPage(1);
+          setSearchParams({}, { replace: true });
         }}
         onExport={() =>
           downloadCsv(
@@ -130,6 +192,16 @@ export function CollegeRequestsPage() {
             rows
           )
         }
+      />
+
+      <ActiveFilterChips
+        chips={activeChips}
+        onClearAll={() => {
+          setQ('');
+          setTab('ALL');
+          setPage(1);
+          setSearchParams({}, { replace: true });
+        }}
       />
 
       <Card title="Submitted requests" subtitle="Filter by workflow state or open a request to send reminders.">

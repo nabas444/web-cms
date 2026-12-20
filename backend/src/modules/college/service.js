@@ -315,9 +315,8 @@ export async function getCollegeDashboard(auth, query = {}, { db = getPool(), no
   };
 }
 
-export async function listCollegeRequests(auth, query = {}) {
+export async function listCollegeRequests(auth, query = {}, { db = getPool() } = {}) {
   const collegeId = getCallerCollegeId(auth);
-  const db = getPool();
   const { page, pageSize, offset } = parsePagination(query);
 
   const where = ["cr.college_id = ? AND cr.status <> 'DRAFT'"];
@@ -335,6 +334,17 @@ export async function listCollegeRequests(auth, query = {}) {
   if (query.q) {
     where.push('(cr.reference_no LIKE ? OR u.full_name LIKE ? OR sp.student_number LIKE ?)');
     params.push(`%${query.q}%`, `%${query.q}%`, `%${query.q}%`);
+  }
+
+  if (query.dateRange) {
+    const range = parseDashboardDateRange(query);
+    if (range.isFullyFuture) {
+      where.push('1=0');
+    } else if (range.fromSql) {
+      const tsCol = tab === 'COMPLETED' ? 'cr.completed_at' : 'cr.submitted_at';
+      where.push(`${tsCol} >= ? AND ${tsCol} < ?`);
+      params.push(range.fromSql, range.toSql);
+    }
   }
 
   const whereSql = where.join(' AND ');

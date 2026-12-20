@@ -1,5 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Icons } from '../icons.js';
+
+function buildKpiHref(to, query) {
+  if (!to) return null;
+  if (!query || typeof query !== 'object') return to;
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && v !== '' && v !== 'ALL') {
+      params.set(k, String(v));
+    }
+  }
+  const qs = params.toString();
+  return qs ? `${to}?${qs}` : to;
+}
 
 const ACCENT_STYLES = {
   cobalt: {
@@ -107,6 +121,10 @@ export function KpiCard({
   accent = 'cobalt',
   icon = 'Building2',
   formatValue = null,
+  to = null,
+  query = null,
+  ariaLabel = null,
+  allowed = true,
 }) {
   const isNumeric = typeof value === 'number' && Number.isFinite(value);
   const animatedValue = useCountUp(isNumeric ? value : 0, isNumeric);
@@ -120,8 +138,16 @@ export function KpiCard({
       : animatedValue.toLocaleString()
     : value;
 
-  return (
-    <article className="group flex items-center gap-4 rounded-2xl border border-border bg-surface p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-card-hover">
+  const staticFormatted = isNumeric
+    ? formatValue
+      ? formatValue(value)
+      : value.toLocaleString()
+    : value;
+
+  const href = allowed && to ? buildKpiHref(to, query) : null;
+
+  const cardInner = (
+    <>
       <div
         className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-transform duration-200 group-hover:scale-105"
         style={iconStyle}
@@ -174,6 +200,31 @@ export function KpiCard({
           hint && <p className="mt-1 truncate text-[11px] text-ink-subtle">{hint}</p>
         )}
       </div>
+
+      {href && (
+        <Icons.ChevronRight
+          aria-hidden="true"
+          className="h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-brand-text group-focus-visible:translate-x-0.5 group-focus-visible:text-brand-text"
+        />
+      )}
+    </>
+  );
+
+  if (href) {
+    return (
+      <Link
+        to={href}
+        aria-label={ariaLabel || `View ${label} (${staticFormatted})`}
+        className="group flex items-center gap-4 rounded-2xl border border-border bg-surface p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        {cardInner}
+      </Link>
+    );
+  }
+
+  return (
+    <article className="group flex items-center gap-4 rounded-2xl border border-border bg-surface p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-card-hover">
+      {cardInner}
     </article>
   );
 }

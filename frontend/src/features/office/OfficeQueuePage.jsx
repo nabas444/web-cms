@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { listOfficeTasks } from '../../api/endpoints/office.js';
 import {
+  ActiveFilterChips,
   Card,
   DataTable,
   FilterChips,
@@ -18,30 +19,93 @@ import {
 import { formatDateTime } from '../shared/formatters.js';
 import { statusTone } from '../shared/statusMaps.js';
 
+const ALLOWED_OFFICE_TABS = new Set([
+  'PENDING',
+  'OVERDUE',
+  'RESUBMITTED',
+  'PAYMENT_2',
+  'WAITING',
+  'RETURNED',
+  'DECIDED',
+]);
+
 export function OfficeQueuePage() {
   const { user } = useAuth();
   const { t } = useTranslation();
-  const [tab, setTab] = useState('PENDING');
-  const [q, setQ] = useState('');
-  const [scopeTag, setScopeTag] = useState('');
-  const [owningCollegeId, setOwningCollegeId] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = String(searchParams.get('tab') || 'PENDING').toUpperCase();
+  const [tab, setTab] = useState(ALLOWED_OFFICE_TABS.has(initialTab) ? initialTab : 'PENDING');
+  const [q, setQ] = useState(() => searchParams.get('q') || '');
+  const [scopeTag, setScopeTag] = useState(() => searchParams.get('scopeTag') || '');
+  const [owningCollegeId, setOwningCollegeId] = useState(
+    () => searchParams.get('owningCollegeId') || ''
+  );
   const [page, setPage] = useState(1);
+
+  const dateRange = searchParams.get('dateRange') || '';
+  const from = searchParams.get('from') || '';
+  const to = searchParams.get('to') || '';
 
   const isRegistrar = user?.roleCodes?.includes('ROLE_REGISTRAR_OFFICER');
   const isLibrary = user?.office?.officeTypeCode === 'LIBRARY';
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['office-tasks', tab, q, scopeTag, owningCollegeId, page],
+    queryKey: ['office-tasks', tab, q, scopeTag, owningCollegeId, dateRange, from, to, page],
     queryFn: () =>
       listOfficeTasks({
         tab,
         q,
         scopeTag: scopeTag || undefined,
         owningCollegeId: owningCollegeId || undefined,
+        ...(dateRange ? { dateRange } : {}),
+        ...(dateRange === 'custom' && from ? { from } : {}),
+        ...(dateRange === 'custom' && to ? { to } : {}),
         page,
         pageSize: 20,
       }),
   });
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+    if (tab !== 'PENDING') {
+      chips.push({
+        key: 'tab',
+        label: `Queue: ${tab.replace('_', ' ')}`,
+        onRemove: () => {
+          setTab('PENDING');
+          setPage(1);
+          const next = new URLSearchParams(searchParams);
+          next.delete('tab');
+          setSearchParams(next, { replace: true });
+        },
+      });
+    }
+    if (dateRange) {
+      const periodLabel =
+        dateRange === 'custom' && from && to
+          ? `${from} to ${to}`
+          : dateRange === '7d'
+            ? 'Last 7 days'
+            : dateRange === '30d'
+              ? 'Last 30 days'
+              : dateRange === 'all'
+                ? 'All time'
+                : dateRange;
+      chips.push({
+        key: 'period',
+        label: `Period: ${periodLabel}`,
+        onRemove: () => {
+          setPage(1);
+          const next = new URLSearchParams(searchParams);
+          next.delete('dateRange');
+          next.delete('from');
+          next.delete('to');
+          setSearchParams(next, { replace: true });
+        },
+      });
+    }
+    return chips;
+  }, [tab, dateRange, from, to, searchParams, setSearchParams]);
 
   const isCrossCollege = data?.officeScopeType === 'CROSS_COLLEGE';
 
@@ -135,6 +199,15 @@ export function OfficeQueuePage() {
           { label: isLibrary ? 'Library Queue' : 'Task Queue' },
         ]}
         subtitle="Review pending clearance requests sequentially and record your office decision."
+      />
+
+      <ActiveFilterChips
+        chips={activeChips}
+        onClearAll={() => {
+          setTab('PENDING');
+          setPage(1);
+          setSearchParams({}, { replace: true });
+        }}
       />
 
       <Card title="Queue tasks" subtitle="Filter by workflow status, scope, or student details.">

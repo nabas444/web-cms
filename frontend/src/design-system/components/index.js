@@ -17,7 +17,7 @@ export { ErrorState } from './ErrorState.jsx';
 export { Field } from './Field.jsx';
 export { FileUpload } from './FileUpload.jsx';
 export { FilterBar } from './FilterBar.jsx';
-export { FilterChips } from './FilterChips.jsx';
+export { ActiveFilterChips, FilterChips } from './FilterChips.jsx';
 export { FormStepper } from './FormStepper.jsx';
 export { KpiCard, KpiCardSkeleton } from './KpiCard.jsx';
 export { KpiTile } from './KpiTile.jsx';
