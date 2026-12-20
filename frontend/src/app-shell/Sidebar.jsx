@@ -222,7 +222,7 @@ function CollapsibleNavGroup({
         aria-controls={listId}
         data-active-section={hasActiveItem ? 'true' : 'false'}
         onClick={() => onToggle(group.id)}
-        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-left text-xs font-semibold tracking-wide transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 lg:min-h-[38px] ${
+        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-left text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 lg:min-h-[38px] ${
           hasActiveItem
             ? 'border-l-2 border-brand bg-brand-soft/60 text-brand-text'
             : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
