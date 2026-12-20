@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -226,5 +226,49 @@ describe('Collapsible side navigation groups', () => {
     // Clicking a page link DOES close the drawer
     await user.click(within(mobileNav).getByRole('link', { name: 'College Settings' }));
     expect(onCloseDrawer).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a closed group on hover (mouse devices), closes it on leave, and a click pins it open', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+    try {
+      renderSidebar({ user: SYS_ADMIN, initialPath: '/admin' });
+      const nav = screen.getByLabelText('Primary navigation');
+      const wfBtn = within(nav).getByRole('button', { name: /Workflows/i });
+      const wfWrap = wfBtn.parentElement;
+      expect(wfBtn.getAttribute('aria-expanded')).toBe('false');
+
+      fireEvent.mouseEnter(wfWrap);
+      await waitFor(() => expect(wfBtn.getAttribute('aria-expanded')).toBe('true'));
+      expect(within(nav).getByRole('link', { name: 'Form Workflows' })).toBeTruthy();
+
+      fireEvent.mouseLeave(wfWrap);
+      await waitFor(() => expect(wfBtn.getAttribute('aria-expanded')).toBe('false'));
+
+      // Hover then click pins it open even after the pointer leaves
+      fireEvent.mouseEnter(wfWrap);
+      await waitFor(() => expect(wfBtn.getAttribute('aria-expanded')).toBe('true'));
+      fireEvent.click(wfBtn);
+      fireEvent.mouseLeave(wfWrap);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(wfBtn.getAttribute('aria-expanded')).toBe('true');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it('does not open groups on hover for touch devices', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    try {
+      renderSidebar({ user: SYS_ADMIN, initialPath: '/admin' });
+      const nav = screen.getByLabelText('Primary navigation');
+      const cfgBtn = within(nav).getByRole('button', { name: /Configuration/i });
+      fireEvent.mouseEnter(cfgBtn.parentElement);
+      await new Promise((r) => setTimeout(r, 250));
+      expect(cfgBtn.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });
