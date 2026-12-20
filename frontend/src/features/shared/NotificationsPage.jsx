@@ -1,17 +1,22 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { listNotifications } from '../../api/endpoints/notifications.js';
 import {
-  listNotifications,
-  markAllNotificationsRead,
-  markNotificationRead,
-} from '../../api/endpoints/notifications.js';
+  getNotificationMutationEpoch,
+  unreadCountQueryKey,
+  useMarkAllNotificationsRead,
+  useMarkSingleNotificationRead,
+  useUnreadNotificationCount,
+} from '../../hooks/useUnreadNotifications.js';
+import { useAuth } from '../../auth/AuthContext.jsx';
 import { Icons } from '../../design-system/icons.js';
 import {
   Button,
   Card,
   EmptyState,
   ErrorState,
+  InfoBanner,
   PageHeader,
   Pagination,
   Skeleton,
@@ -26,38 +31,64 @@ const NOTIF_TABS = [
 ];
 
 export function NotificationsPage() {
+  const { user } = useAuth();
   const qc = useQueryClient();
   const [tab, setTab] = useState('ALL');
   const [page, setPage] = useState(1);
-  const [markingAll, setMarkingAll] = useState(false);
+  const [actionError, setActionError] = useState(null);
+
+  const { unreadCount } = useUnreadNotificationCount();
+  const markAllRead = useMarkAllNotificationsRead();
+  const markOneRead = useMarkSingleNotificationRead();
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['notifications', tab, page],
-    queryFn: () =>
-      listNotifications({
-        unreadOnly: tab === 'UNREAD' ? 'true' : undefined,
-        page,
-        pageSize: 20,
-      }),
+    queryKey: ['notifications', 'list', tab, page],
+    queryFn: async ({ signal }) => {
+      const startEpoch = getNotificationMutationEpoch();
+      const res = await listNotifications(
+        {
+          unreadOnly: tab === 'UNREAD' ? 'true' : undefined,
+          page,
+          pageSize: 20,
+        },
+        { signal }
+      );
+      if (
+        typeof res?.unreadCount === 'number' &&
+        startEpoch === getNotificationMutationEpoch() &&
+        user?.userId
+      ) {
+        qc.setQueryData(unreadCountQueryKey(user.userId), {
+          unreadCount: Math.max(0, Number(res.unreadCount)),
+        });
+      }
+      return res;
+    },
   });
 
-  async function handleReadAll() {
-    setMarkingAll(true);
-    try {
-      await markAllNotificationsRead();
-      await qc.invalidateQueries({ queryKey: ['notifications'] });
-    } finally {
-      setMarkingAll(false);
-    }
+  function handleReadAll() {
+    setActionError(null);
+    markAllRead.mutate(undefined, {
+      onError: () => {
+        setActionError('Could not mark all notifications as read. Please try again.');
+      },
+    });
   }
 
-  async function handleReadOne(id) {
-    await markNotificationRead(id);
-    await qc.invalidateQueries({ queryKey: ['notifications'] });
+  function handleReadOne(notification) {
+    if (notification.readAt) return;
+    setActionError(null);
+    markOneRead.mutate(
+      { notificationId: notification.notificationId, wasUnread: true },
+      {
+        onError: () => {
+          setActionError('Could not update notification status. Please try again.');
+        },
+      }
+    );
   }
 
   const items = data?.items || [];
-  const unreadCount = items.filter((n) => !n.readAt).length;
 
   return (
     <div className="space-y-6">
@@ -66,14 +97,27 @@ export function NotificationsPage() {
         breadcrumbs={[{ label: 'Notifications' }]}
         subtitle="Alerts for your clearance requests and office decisions."
         statusPills={
-          unreadCount > 0 ? <StatusBadge tone="info" label={`${unreadCount} unread`} /> : null
+          unreadCount > 0 ? (
+            <StatusBadge
+              tone="info"
+              label={`${unreadCount > 99 ? '99+' : unreadCount} unread`}
+            />
+          ) : null
         }
         actions={
-          <Button variant="secondary" size="sm" loading={markingAll} onClick={handleReadAll}>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={unreadCount === 0}
+            loading={markAllRead.isPending}
+            onClick={handleReadAll}
+          >
             Mark all as read
           </Button>
         }
       />
+
+      {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
 
       <Card>
         <div className="space-y-4">
@@ -118,7 +162,7 @@ export function NotificationsPage() {
                         className={`relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                           isUnread
                             ? 'bg-brand-soft text-brand-text'
-                            : 'bg-surface text-ink-subtle border border-border'
+                            : 'border border-border bg-surface text-ink-subtle'
                         }`}
                       >
                         <Icons.Bell aria-hidden="true" className="h-4 w-4" />
@@ -149,6 +193,7 @@ export function NotificationsPage() {
                           {n.linkPath && (
                             <Link
                               to={n.linkPath}
+                              onClick={() => handleReadOne(n)}
                               className="inline-flex items-center gap-1 font-semibold text-brand-text hover:underline"
                             >
                               <span>Open</span>
@@ -158,7 +203,7 @@ export function NotificationsPage() {
                           {isUnread && (
                             <button
                               type="button"
-                              onClick={() => handleReadOne(n.notificationId)}
+                              onClick={() => handleReadOne(n)}
                               className="font-semibold text-ink-muted hover:text-ink hover:underline"
                             >
                               Mark read
