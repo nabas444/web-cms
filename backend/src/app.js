@@ -88,12 +88,12 @@ export function createApp(
     buildAuthRouter({ devLoginEnabled: env.devLoginEnabled, sessionMiddleware: sessionMw })
   );
   app.use('/api/v1/me', buildMeRouter({ sessionMiddleware: sessionMw }));
-  app.use('/api/v1/forms', buildFormsRouter({ sessionMiddleware: sessionMw }));
-  app.use('/api/v1/lookups', buildLookupsRouter({ sessionMiddleware: sessionMw }));
-  app.use('/api/v1/student', buildStudentRouter({ sessionMiddleware: sessionMw }));
-  app.use('/api/v1/requests', buildRequestsRouter({ sessionMiddleware: sessionMw }));
+  app.use('/api/v1/forms', buildFormsRouter({ sessionMiddleware: sessionMw, env }));
+  app.use('/api/v1/lookups', buildLookupsRouter({ sessionMiddleware: sessionMw, env }));
+  app.use('/api/v1/student', buildStudentRouter({ sessionMiddleware: sessionMw, env }));
+  app.use('/api/v1/requests', buildRequestsRouter({ sessionMiddleware: sessionMw, env }));
   app.use('/api/v1/files', buildFilesRouter({ sessionMiddleware: sessionMw }));
-  app.use('/api/v1/office', buildOfficeRouter({ sessionMiddleware: sessionMw }));
+  app.use('/api/v1/office', buildOfficeRouter({ sessionMiddleware: sessionMw, env }));
   app.use('/api/v1/public', buildPublicRouter());
   app.use('/api/v1/notifications', buildNotificationsRouter({ sessionMiddleware: sessionMw }));
   app.use('/api/v1/announcements', buildAnnouncementsRouter({ sessionMiddleware: sessionMw }));
@@ -101,7 +101,7 @@ export function createApp(
   app.use('/api/v1/college', buildCollegeRouter({ sessionMiddleware: sessionMw }));
   app.use('/api/v1/admin', buildAdminRouter({ sessionMiddleware: sessionMw, env }));
   app.use('/api/v1/admin', buildAiAdminRouter({ sessionMiddleware: sessionMw }));
-  app.use('/api/v1/ai', buildAiStudentRouter({ sessionMiddleware: sessionMw }));
+  app.use('/api/v1/ai', buildAiStudentRouter({ sessionMiddleware: sessionMw, env }));
   if (env.devLoginEnabled) {
     app.use('/api/v1/dev', buildDevRouter());
   }

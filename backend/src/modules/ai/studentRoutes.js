@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
-import { requireRole } from '../../middleware/requireRole.js';
+import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
 import { createRateLimiter } from '../../middleware/rateLimit.js';
 import {
@@ -21,9 +21,12 @@ const sendMsgSchema = z.object({
   content: z.string().trim().min(1).max(1000),
 });
 
-export function buildAiStudentRouter({ sessionMiddleware = requireSession } = {}) {
+export function buildAiStudentRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
-  const studentOnly = [sessionMiddleware, requireRole(ROLE_CODE.STUDENT)];
+  const studentOnly = [
+    sessionMiddleware,
+    requirePermission('USE_AI_ASSISTANT', { legacyRoles: [ROLE_CODE.STUDENT], env }),
+  ];
   const chatRateLimiter = createRateLimiter({ windowMs: 60_000, max: 15 });
 
   router.get('/conversations', ...studentOnly, async (req, res, next) => {
