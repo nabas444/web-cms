@@ -286,6 +286,9 @@ export const createAdminOfficeSchema = z
   });
 
 export const updateAdminOfficeSchema = z.object({
+  scopeType: z.enum(['COLLEGE', 'CROSS_COLLEGE']).optional(),
+  collegeId: z.number().int().positive().optional().nullable(),
+  officeTypeId: z.number().int().positive().optional(),
   title: z.string().trim().min(2).max(160).optional(),
   departmentId: z.number().int().positive().optional().nullable(),
   isLockedByAdmin: z.boolean().optional(),
@@ -302,6 +305,9 @@ export const assignAdminOfficeOfficerSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional()
     .nullable(),
+  assignmentMode: z.enum(['ADD', 'TRANSFER']).optional().default('ADD'),
+  replaceAssignmentIds: z.array(z.number().int().positive()).optional().nullable(),
+  reason: z.string().trim().max(255).optional().nullable(),
 });
 
 export const removeAdminOfficeOfficerSchema = z.object({

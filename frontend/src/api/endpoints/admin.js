@@ -227,10 +227,19 @@ export function assignOfficerToAdminOffice(officeId, payload) {
   });
 }
 
-export function removeAdminOfficerAssignment(assignmentId, reason = null) {
+export function removeAdminOfficerAssignment(assignmentId, payload = null) {
+  const body =
+    typeof payload === 'string'
+      ? { reason: payload }
+      : {
+          reason: payload?.reason || null,
+          ...(payload?.replacementUserId
+            ? { replacementUserId: Number(payload.replacementUserId) }
+            : {}),
+        };
   return apiRequest(`/admin/offices/assignments/${assignmentId}/remove`, {
     method: 'POST',
-    body: { reason },
+    body,
   });
 }
 
