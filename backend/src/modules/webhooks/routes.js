@@ -16,10 +16,10 @@ export function buildResendWebhookRouter({ env = getEnv(), handleEvent = handleR
 
   router.post(
     '/resend',
-    express.raw({ type: 'application/json', limit: '256kb' }),
+    express.raw({ type: ['application/json', 'application/*+json'], limit: '256kb' }),
     async (req, res, next) => {
       try {
-        const secret = env.RESEND_WEBHOOK_SECRET || '';
+        const secret = String(env.RESEND_WEBHOOK_SECRET || '').trim();
         if (!secret) {
           logger.warn('Resend webhook rejected: RESEND_WEBHOOK_SECRET is not configured');
           return res.status(env.NODE_ENV === 'production' ? 503 : 401).json({
@@ -58,7 +58,9 @@ export function buildResendWebhookRouter({ env = getEnv(), handleEvent = handleR
           });
         }
 
-        const result = await handleEvent(parsed);
+        const svixId =
+          String(req.headers['svix-id'] || req.headers['webhook-id'] || '').trim() || null;
+        const result = await handleEvent(parsed, { svixId });
         return res.status(200).json({ received: true, ...result });
       } catch (err) {
         return next(err);

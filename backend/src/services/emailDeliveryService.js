@@ -552,7 +552,8 @@ export function verifyResendWebhookSignature({
   nowMs = Date.now(),
   toleranceSeconds = 300,
 }) {
-  if (!secret || typeof secret !== 'string') {
+  const normalizedSecret = typeof secret === 'string' ? secret.trim() : '';
+  if (!normalizedSecret) {
     return { valid: false, reason: 'WEBHOOK_SECRET_NOT_CONFIGURED' };
   }
   const svixId = headers['svix-id'] || headers['webhook-id'];
@@ -575,7 +576,9 @@ export function verifyResendWebhookSignature({
   const rawString = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody ?? '');
   const signedContent = `${svixId}.${svixTimestamp}.${rawString}`;
 
-  const keyStr = secret.startsWith('whsec_') ? secret.slice('whsec_'.length) : secret;
+  const keyStr = normalizedSecret.startsWith('whsec_')
+    ? normalizedSecret.slice('whsec_'.length)
+    : normalizedSecret;
   const keyBytes = Buffer.from(keyStr, 'base64');
   const expectedSig = crypto
     .createHmac('sha256', keyBytes)
@@ -606,17 +609,54 @@ export function verifyResendWebhookSignature({
  */
 export async function handleResendWebhookEvent(
   event,
-  { db = getPool(), safeWriteAuditFn = safeWriteAudit, now = new Date() } = {}
+  { db = getPool(), safeWriteAuditFn = safeWriteAudit, now = new Date(), svixId = null } = {}
 ) {
   const eventType = String(event?.type || '').toLowerCase();
   if (eventType !== 'email.bounced' && eventType !== 'email.complained') {
-    return { handled: false, eventType, updatedUsers: 0 };
+    return { handled: false, duplicate: false, eventType, updatedUsers: 0, unmatchedCount: 0 };
   }
 
   const nextStatus =
     eventType === 'email.bounced'
       ? EMAIL_DELIVERY_STATUS.BOUNCED
       : EMAIL_DELIVERY_STATUS.COMPLAINED;
+
+  const nowSql = toMysqlDatetime(now);
+  const providerMessageId = event?.data?.email_id ? String(event.data.email_id).slice(0, 128) : null;
+  const normalizedSvixId =
+    typeof svixId === 'string' && svixId.trim() ? svixId.trim().slice(0, 128) : null;
+
+  let trackedEventInserted = false;
+  if (normalizedSvixId) {
+    try {
+      await db.query(
+        `INSERT INTO resend_webhook_event
+           (svix_id, event_type, provider_message_id, received_at)
+         VALUES (?, ?, ?, ?)`,
+        [normalizedSvixId, eventType, providerMessageId, nowSql]
+      );
+      trackedEventInserted = true;
+    } catch (err) {
+      if (err?.code === 'ER_DUP_ENTRY' || err?.errno === 1062) {
+        logger.info('Resend webhook duplicate ignored', {
+          eventType,
+          svixId: normalizedSvixId,
+          providerMessageId,
+        });
+        return {
+          handled: true,
+          duplicate: true,
+          eventType,
+          nextStatus,
+          updatedUsers: 0,
+          unmatchedCount: 0,
+        };
+      }
+      if (err?.code !== 'ER_NO_SUCH_TABLE') {
+        throw err;
+      }
+    }
+  }
 
   const rawRecipients = Array.isArray(event?.data?.to)
     ? event.data.to
@@ -628,7 +668,7 @@ export async function handleResendWebhookEvent(
     .filter((r) => r.includes('@'));
 
   if (emails.length === 0) {
-    return { handled: true, eventType, updatedUsers: 0 };
+    return { handled: true, duplicate: false, eventType, nextStatus, updatedUsers: 0, unmatchedCount: 0 };
   }
 
   const bounceMsg =
@@ -636,17 +676,19 @@ export async function handleResendWebhookEvent(
     event?.data?.bounce?.type ||
     (eventType === 'email.bounced' ? 'Hard bounce reported by Resend.' : 'Spam complaint reported by Resend.');
   const note = truncateText(`Resend ${eventType}: ${bounceMsg}`, 255);
-  const nowSql = toMysqlDatetime(now);
-  const providerMessageId = event?.data?.email_id || null;
 
   let updatedUsers = 0;
+  let unmatchedCount = 0;
   for (const recipient of emails) {
     const [users] = await db.query(
       'SELECT user_id FROM user_account WHERE LOWER(university_email) = ? LIMIT 1',
       [recipient]
     );
     const userId = users?.[0]?.user_id ? Number(users[0].user_id) : null;
-    if (!userId) continue;
+    if (!userId) {
+      unmatchedCount += 1;
+      continue;
+    }
 
     await db.query(
       `UPDATE user_account
@@ -673,5 +715,25 @@ export async function handleResendWebhookEvent(
     }).catch(() => {});
   }
 
-  return { handled: true, eventType, nextStatus, updatedUsers };
+  if (unmatchedCount > 0) {
+    logger.info('Resend webhook processed with unmatched recipient(s)', {
+      eventType,
+      providerMessageId,
+      updatedUsers,
+      unmatchedCount,
+    });
+  }
+
+  if (trackedEventInserted) {
+    await db
+      .query(
+        `UPDATE resend_webhook_event
+            SET updated_users = ?, unmatched_count = ?
+          WHERE svix_id = ?`,
+        [updatedUsers, unmatchedCount, normalizedSvixId]
+      )
+      .catch(() => {});
+  }
+
+  return { handled: true, duplicate: false, eventType, nextStatus, updatedUsers, unmatchedCount };
 }

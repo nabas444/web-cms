@@ -850,6 +850,19 @@ CREATE TABLE email_delivery_log (
   CONSTRAINT fk_edl_user FOREIGN KEY (user_id) REFERENCES user_account (user_id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE resend_webhook_event (
+  webhook_event_id    BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  svix_id             VARCHAR(128) NOT NULL,
+  event_type          VARCHAR(64)  NOT NULL,
+  provider_message_id VARCHAR(128) NULL,
+  updated_users       INT UNSIGNED NOT NULL DEFAULT 0,
+  unmatched_count     INT UNSIGNED NOT NULL DEFAULT 0,
+  received_at         DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (webhook_event_id),
+  UNIQUE KEY uq_rwe_svix_id (svix_id),
+  KEY ix_rwe_received (received_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE announcement (
   announcement_id   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   scope             ENUM('UNIVERSITY','COLLEGE') NOT NULL,

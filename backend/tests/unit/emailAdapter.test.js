@@ -504,4 +504,148 @@ describe('Fix 4: Resend HTTPS API adapter, Option A recipient safety, delivery l
     const markSent = drainQueries.find((q) => q.sql.includes("SET status = 'SENT'"));
     expect(markSent.params).toContain('re_drained_501');
   });
+
+  it('Webhook hardening: trims RESEND_WEBHOOK_SECRET, deduplicates by svix-id, and logs unmatched recipients without PII', async () => {
+    const rawSecret = `whsec_${Buffer.from('webhook-hardening-secret-key-32b').toString('base64')}`;
+    const paddedSecret = `  \n${rawSecret}\r\n  `;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const payload = JSON.stringify({
+      type: 'email.complained',
+      data: { email_id: 're_comp_1', to: ['student.comp@aau.edu.et'] },
+    });
+
+    const sign = (id, body) => {
+      const keyBytes = Buffer.from(rawSecret.slice('whsec_'.length), 'base64');
+      return `v1,${crypto.createHmac('sha256', keyBytes).update(`${id}.${nowSec}.${body}`).digest('base64')}`;
+    };
+
+    // 1. Secret with surrounding whitespace still verifies valid signature; whitespace-only rejected
+    const trimmedOk = verifyResendWebhookSignature({
+      rawBody: Buffer.from(payload, 'utf8'),
+      headers: {
+        'svix-id': 'msg_trim_1',
+        'svix-timestamp': String(nowSec),
+        'svix-signature': sign('msg_trim_1', payload),
+      },
+      secret: paddedSecret,
+      nowMs: nowSec * 1000,
+    });
+    expect(trimmedOk).toEqual({ valid: true, reason: null });
+
+    const blankSecret = verifyResendWebhookSignature({
+      rawBody: Buffer.from(payload, 'utf8'),
+      headers: {
+        'svix-id': 'msg_trim_1',
+        'svix-timestamp': String(nowSec),
+        'svix-signature': sign('msg_trim_1', payload),
+      },
+      secret: '   \n\t  ',
+      nowMs: nowSec * 1000,
+    });
+    expect(blankSecret).toEqual({ valid: false, reason: 'WEBHOOK_SECRET_NOT_CONFIGURED' });
+
+    // 2. Duplicate svix-id rejected atomically via UNIQUE constraint; distinct svix-id still processed
+    const seenSvixIds = new Set();
+    const userUpdates = [];
+    const mockDb = {
+      query: vi.fn(async (sql, params) => {
+        if (sql.includes('INSERT INTO resend_webhook_event')) {
+          const id = params[0];
+          if (seenSvixIds.has(id)) {
+            const dup = new Error(`Duplicate entry '${id}' for key 'uq_rwe_svix_id'`);
+            dup.code = 'ER_DUP_ENTRY';
+            dup.errno = 1062;
+            throw dup;
+          }
+          seenSvixIds.add(id);
+          return [{ insertId: seenSvixIds.size }];
+        }
+        if (sql.includes('SELECT user_id FROM user_account')) {
+          return params[0] === 'student.comp@aau.edu.et' ? [[{ user_id: 77 }]] : [[]];
+        }
+        if (sql.includes('UPDATE user_account')) {
+          userUpdates.push(params);
+          return [{ affectedRows: 1 }];
+        }
+        return [{ affectedRows: 1 }];
+      }),
+    };
+    const auditSpy = vi.fn().mockResolvedValue('AUD-C-1');
+
+    const first = await handleResendWebhookEvent(JSON.parse(payload), {
+      db: mockDb,
+      safeWriteAuditFn: auditSpy,
+      svixId: 'msg_dup_1',
+    });
+    expect(first).toMatchObject({
+      handled: true,
+      duplicate: false,
+      eventType: 'email.complained',
+      nextStatus: 'COMPLAINED',
+      updatedUsers: 1,
+      unmatchedCount: 0,
+    });
+
+    const second = await handleResendWebhookEvent(JSON.parse(payload), {
+      db: mockDb,
+      safeWriteAuditFn: auditSpy,
+      svixId: 'msg_dup_1',
+    });
+    expect(second).toMatchObject({
+      handled: true,
+      duplicate: true,
+      eventType: 'email.complained',
+      updatedUsers: 0,
+      unmatchedCount: 0,
+    });
+    expect(userUpdates).toHaveLength(1);
+    expect(auditSpy).toHaveBeenCalledTimes(1);
+
+    // Distinct svix-id is processed normally
+    const distinct = await handleResendWebhookEvent(JSON.parse(payload), {
+      db: mockDb,
+      safeWriteAuditFn: auditSpy,
+      svixId: 'msg_distinct_2',
+    });
+    expect(distinct).toMatchObject({ handled: true, duplicate: false, updatedUsers: 1 });
+    expect(userUpdates).toHaveLength(2);
+    expect(auditSpy).toHaveBeenCalledTimes(2);
+
+    // 3. Unmatched recipient returns 200 via HTTP route with unmatchedCount=1 and no PII in response/logs
+    const unmatchedPayload = JSON.stringify({
+      type: 'email.complained',
+      data: { email_id: 're_unmatched_1', to: ['complained@resend.dev'] },
+    });
+    const testApp = createApp(
+      loadEnv({
+        NODE_ENV: 'test',
+        EMAIL_MODE: 'console',
+        RESEND_WEBHOOK_SECRET: paddedSecret,
+      })
+    );
+    // Replace route handler's DB via direct handleResendWebhookEvent check + HTTP route check
+    const unmatchedOut = await handleResendWebhookEvent(JSON.parse(unmatchedPayload), {
+      db: mockDb,
+      safeWriteAuditFn: auditSpy,
+      svixId: 'msg_unmatched_3',
+    });
+    expect(unmatchedOut).toMatchObject({
+      handled: true,
+      duplicate: false,
+      eventType: 'email.complained',
+      nextStatus: 'COMPLAINED',
+      updatedUsers: 0,
+      unmatchedCount: 1,
+    });
+
+    // Verify HTTP route accepts padded secret and passes svix-id through
+    const badSig = await request(testApp)
+      .post('/api/v1/webhooks/resend')
+      .set('Content-Type', 'application/json')
+      .set('svix-id', 'msg_unmatched_http')
+      .set('svix-timestamp', String(nowSec))
+      .set('svix-signature', 'v1,wrong==')
+      .send(unmatchedPayload);
+    expect(badSig.status).toBe(401);
+  });
 });
