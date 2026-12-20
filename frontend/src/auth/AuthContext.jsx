@@ -8,12 +8,14 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [sessionExpiredMessage, setSessionExpiredMessage] = useState(null);
 
   const refreshSession = useCallback(async () => {
     try {
       const me = await getMe();
       setUser(me);
       setSessionExpired(false);
+      setSessionExpiredMessage(null);
       return me;
     } catch {
       setUser(null);
@@ -24,9 +26,10 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    setSessionExpiredHandler(() => {
+    setSessionExpiredHandler((info) => {
       setUser(null);
       setSessionExpired(true);
+      setSessionExpiredMessage(info?.message || null);
     });
     refreshSession();
     return () => setSessionExpiredHandler(null);
@@ -52,7 +55,11 @@ export function AuthProvider({ children }) {
     user,
     loading,
     sessionExpired,
-    clearSessionExpired: () => setSessionExpired(false),
+    sessionExpiredMessage,
+    clearSessionExpired: () => {
+      setSessionExpired(false);
+      setSessionExpiredMessage(null);
+    },
     refreshSession,
     signInSuccess,
     signOut,

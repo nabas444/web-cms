@@ -21,6 +21,7 @@ import {
   Toggle,
 } from '../../design-system/components/index.js';
 import { PhotoEditDialog } from './PhotoEditDialog.jsx';
+import { ActiveSessionsCard } from './ActiveSessionsCard.jsx';
 import { formatDateTime } from './formatters.js';
 
 const SECTION_TABS = [
@@ -113,32 +114,6 @@ function parseHashTab(hash) {
   return 'general';
 }
 
-function detectDeviceSummary() {
-  if (typeof navigator === 'undefined') return 'Web browser';
-  const ua = navigator.userAgent || '';
-  const browser = ua.includes('Edg/')
-    ? 'Microsoft Edge'
-    : ua.includes('Chrome/')
-      ? 'Google Chrome'
-      : ua.includes('Firefox/')
-        ? 'Mozilla Firefox'
-        : ua.includes('Safari/')
-          ? 'Safari'
-          : 'Web browser';
-  const os = ua.includes('Windows')
-    ? 'Windows'
-    : ua.includes('Mac OS')
-      ? 'macOS'
-      : ua.includes('Linux')
-        ? 'Linux'
-        : ua.includes('Android')
-          ? 'Android'
-          : ua.includes('iPhone') || ua.includes('iPad')
-            ? 'iOS'
-            : '';
-  return os ? `${browser} on ${os}` : browser;
-}
-
 function validatePhone(raw) {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -172,7 +147,6 @@ export function ProfilePage() {
 
   const roleGroup = getRoleGroup(user?.primaryRoleCode);
   const scope = getUserRoleScope(user);
-  const deviceLabel = useMemo(() => detectDeviceSummary(), []);
 
   useEffect(() => {
     setActiveTab(parseHashTab(location.hash));
@@ -351,12 +325,8 @@ export function ProfilePage() {
   }, [profile, roleGroup, scope.roleLabel, user]);
 
   const roleEvents = ROLE_NOTIFICATION_EVENTS[roleGroup] || ROLE_NOTIFICATION_EVENTS.OFFICER;
-  const auditRoute =
-    roleGroup === 'SYSTEM_ADMIN'
-      ? '/admin/audit'
-      : roleGroup === 'COLLEGE_ADMIN'
-        ? '/college/audit'
-        : '/office/access-log';
+  const auditRoute = roleGroup === 'SYSTEM_ADMIN' ? '/admin/audit' : '/my-activity';
+  const auditLinkLabel = roleGroup === 'SYSTEM_ADMIN' ? 'View audit log' : 'View my activity';
 
   if (loadError && !profile) {
     return <ErrorState message={loadError} onRetry={loadProfile} />;
@@ -633,36 +603,13 @@ export function ProfilePage() {
                   </div>
                 </Card>
 
-                {/* Active session (real This device only) */}
-                <Card
-                  title="Active session"
-                  subtitle="Your current authenticated browser session."
-                  action={<StatusBadge tone="success" label="This device" />}
-                >
-                  <div className="space-y-4">
-                    <div className="flex items-start gap-3 rounded-xl border border-border bg-surface-subtle p-3.5">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
-                        <Icons.Monitor aria-hidden="true" className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="text-sm font-semibold text-ink">{deviceLabel}</p>
-                        <p className="text-xs text-ink-muted tabular-nums">
-                          Last sign-in:{' '}
-                          {profile.lastSignInAt ? formatDateTime(profile.lastSignInAt) : 'Active now'}
-                        </p>
-                        {user?.sessionExpiresAt && (
-                          <p className="text-xs text-ink-subtle tabular-nums">
-                            Expires: {formatDateTime(user.sessionExpiresAt)}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <Button type="button" variant="danger-outline" size="sm" onClick={signOut}>
-                      Sign out of this device
-                    </Button>
-                  </div>
-                </Card>
+                {/* Active sessions & devices (server-tracked, all devices) */}
+                <div className="md:col-span-2">
+                  <ActiveSessionsCard
+                    onSignedOutCurrent={signOut}
+                    onToast={(t) => setToast(t)}
+                  />
+                </div>
 
                 {/* Privacy card (Role-tailored) */}
                 <div className="md:col-span-2">
@@ -685,7 +632,7 @@ export function ProfilePage() {
                             to={auditRoute}
                             className="inline-flex min-h-[32px] items-center rounded-xl border border-border-strong bg-surface px-3 py-1 text-xs font-semibold text-ink transition hover:bg-surface-subtle"
                           >
-                            View audit log
+                            {auditLinkLabel}
                           </Link>
                         }
                       >

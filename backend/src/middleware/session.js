@@ -8,6 +8,10 @@ import {
   validateResolvedRoleIntegrity,
 } from '../services/sessionService.js';
 import { recordSessionExpiredAudit } from '../services/auditService.js';
+import {
+  extractLocationHint,
+  validateAndSlideUserSession,
+} from '../services/userSessionService.js';
 import { findUserSessionById } from '../modules/auth/repo.js';
 import { Errors, ERROR_CODES } from '../utils/errors.js';
 
@@ -91,10 +95,33 @@ export function createSessionMiddleware({
         { userId: record.user.user_id, roleCode: primary.role_code },
         { env, inactivityMinutes }
       );
-      res.cookie(env.SESSION_COOKIE_NAME, token, cookieOptions({ env, maxAgeMs }));
+
+      let sessionId = null;
+      let shouldSetCookie = true;
+      try {
+        const tracked = await validateAndSlideUserSession({
+          userId: record.user.user_id,
+          rawToken,
+          nextToken: token,
+          nextExpiresAt: expiresAt,
+          userAgent: req.get('user-agent') || '',
+          ipAddress: req.ip,
+          locationHint: extractLocationHint(req),
+        });
+        sessionId = tracked?.sessionId ?? null;
+        shouldSetCookie = tracked?.shouldSetCookie !== false;
+      } catch (sessionErr) {
+        res.clearCookie(env.SESSION_COOKIE_NAME, { path: '/' });
+        throw sessionErr;
+      }
+
+      if (shouldSetCookie) {
+        res.cookie(env.SESSION_COOKIE_NAME, token, cookieOptions({ env, maxAgeMs }));
+      }
 
       req.auth = {
         userId: Number(record.user.user_id),
+        sessionId,
         user: record.user,
         assignments: record.assignments,
         primaryAssignment: primary,

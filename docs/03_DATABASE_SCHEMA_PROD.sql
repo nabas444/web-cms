@@ -1485,4 +1485,27 @@ INSERT INTO system_configuration (config_key, scope_type, value_json) VALUES
  ('knowledge.index_retry_limit',    'PLATFORM', JSON_OBJECT('value', 3));
 
 INSERT INTO schema_migration (version, description) VALUES ('001', 'Chatbot and knowledge base');
+CREATE TABLE IF NOT EXISTS user_session (
+  session_id                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id                    BIGINT UNSIGNED NOT NULL,
+  token_hash                 CHAR(64)        NOT NULL,
+  previous_token_hash        CHAR(64)        NULL,
+  previous_token_valid_until DATETIME(3)     NULL,
+  browser                    VARCHAR(64)     NOT NULL DEFAULT 'Browser',
+  os                         VARCHAR(64)     NOT NULL DEFAULT 'Unknown OS',
+  device_type                VARCHAR(24)     NOT NULL DEFAULT 'Desktop',
+  ip_address                 VARCHAR(64)     NULL,
+  location_hint              VARCHAR(120)    NULL,
+  signed_in_at               DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  last_active_at             DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  expires_at                 DATETIME(3)     NOT NULL,
+  revoked_at                 DATETIME(3)     NULL,
+  revoked_reason             VARCHAR(120)    NULL,
+  PRIMARY KEY (session_id),
+  KEY ix_us_token_hash (token_hash),
+  KEY ix_us_prev_token_hash (previous_token_hash),
+  KEY ix_us_user_active (user_id, revoked_at, expires_at),
+  CONSTRAINT fk_us_user FOREIGN KEY (user_id) REFERENCES user_account (user_id)
+) ENGINE=InnoDB;
+
 -- END OF SCHEMA

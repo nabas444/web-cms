@@ -2,6 +2,11 @@ import { getEnv } from '../../config/env.js';
 import { cookieOptions } from '../../services/sessionService.js';
 import { maskIpAddress, parseBrowserOs, safeWriteAudit } from '../../services/auditService.js';
 import {
+  extractLocationHint,
+  revokeSessionByToken,
+  revokeUserSessionById,
+} from '../../services/userSessionService.js';
+import {
   listDevUsers,
   performDevLogin,
   performGoogleSignIn,
@@ -20,7 +25,11 @@ export async function getDevUsers(_req, res, next) {
 export async function devLogin(req, res, next) {
   try {
     const env = getEnv();
-    const requestMeta = { ipAddress: req.ip, userAgent: req.get('user-agent') || '' };
+    const requestMeta = {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent') || '',
+      locationHint: extractLocationHint(req),
+    };
     const { token, maxAgeMs, sessionUser } = await performDevLogin(req.body.email, { requestMeta });
     res.cookie(env.SESSION_COOKIE_NAME, token, cookieOptions({ env, maxAgeMs }));
     res.status(200).json(sessionUser);
@@ -32,7 +41,11 @@ export async function devLogin(req, res, next) {
 export async function signInWithGoogle(req, res, next) {
   try {
     const env = getEnv();
-    const requestMeta = { ipAddress: req.ip, userAgent: req.get('user-agent') || '' };
+    const requestMeta = {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent') || '',
+      locationHint: extractLocationHint(req),
+    };
     const { token, maxAgeMs, sessionUser } = await performGoogleSignIn(req.body.idToken, { requestMeta });
     res.cookie(env.SESSION_COOKIE_NAME, token, cookieOptions({ env, maxAgeMs }));
     res.status(200).json(sessionUser);
@@ -45,6 +58,15 @@ export async function logout(req, res, next) {
   try {
     const env = getEnv();
     if (req.auth?.userId) {
+      if (req.auth.sessionId) {
+        await revokeUserSessionById(req.auth.userId, req.auth.sessionId, 'Signed out').catch(() => {});
+      } else {
+        await revokeSessionByToken(
+          req.auth.userId,
+          req.cookies?.[env.SESSION_COOKIE_NAME],
+          'Signed out'
+        ).catch(() => {});
+      }
       const maskedIp = maskIpAddress(req.ip);
       await safeWriteAudit({
         actorId: req.auth.userId,

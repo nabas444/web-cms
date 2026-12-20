@@ -48,8 +48,8 @@ export async function apiRequest(path, { method = 'GET', body, headers = {}, sig
   if (!res.ok) {
     const err = data?.error || {};
     const code = err.code || 'INTERNAL_ERROR';
-    if (res.status === 401 && code === 'SESSION_EXPIRED' && sessionExpiredHandler) {
-      sessionExpiredHandler();
+    if (res.status === 401 && (code === 'SESSION_EXPIRED' || code === 'SESSION_REVOKED') && sessionExpiredHandler) {
+      sessionExpiredHandler({ code, message: err.message || null });
     }
     throw new ApiError(
       res.status,

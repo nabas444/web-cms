@@ -10,6 +10,7 @@ import { getEnv } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { withTransaction } from '../../db/tx.js';
 import { safeWriteAudit, writeAudit } from '../../services/auditService.js';
+import { revokeAllUserSessions } from '../../services/userSessionService.js';
 import { sendEmail } from '../../services/emailAdapter.js';
 import {
   deliverTrackedEmail,
@@ -1491,6 +1492,7 @@ export async function changeUserRole(auth, userId, body = {}) {
     await conn.query("UPDATE role_assignment SET status = 'INACTIVE' WHERE user_id = ? AND status = 'ACTIVE'", [
       userId,
     ]);
+    await revokeAllUserSessions(userId, 'Account removed by System Admin', { db: conn });
     await conn.query(
       `INSERT INTO role_assignment
          (user_id, role_id, scope_type, college_id, office_id, valid_from, status, created_by)
@@ -1501,6 +1503,7 @@ export async function changeUserRole(auth, userId, body = {}) {
       'UPDATE user_account SET sessions_revoked_before = CURRENT_TIMESTAMP(3) WHERE user_id = ?',
       [userId]
     );
+    await revokeAllUserSessions(userId, 'Role changed by System Admin', { db: conn });
 
     await writeAudit(
       {
@@ -1583,6 +1586,7 @@ export async function removeUserAccount(auth, userId, { reason, confirmEmail }) 
     await conn.query("UPDATE role_assignment SET status = 'INACTIVE' WHERE user_id = ? AND status = 'ACTIVE'", [
       userId,
     ]);
+    await revokeAllUserSessions(userId, 'Account removed by System Admin', { db: conn });
 
     const auditCollegeId = activeRoles[0]?.college_id ? Number(activeRoles[0].college_id) : null;
     await writeAudit(

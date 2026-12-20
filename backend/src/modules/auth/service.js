@@ -15,6 +15,7 @@ import {
   signSessionToken,
   buildSessionUser,
 } from '../../services/sessionService.js';
+import { createUserSession } from '../../services/userSessionService.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 import { findSeededUsers, findUserSessionByEmail, markSignIn } from './repo.js';
 
@@ -123,6 +124,16 @@ async function issueSessionForRecord(
     { userId: record.user.user_id, roleCode: primary.role_code },
     { env, inactivityMinutes }
   );
+
+  const createSessionFn = deps.createUserSession || createUserSession;
+  await createSessionFn({
+    userId: record.user.user_id,
+    token,
+    expiresAt,
+    userAgent: requestMeta.userAgent || '',
+    ipAddress: requestMeta.ipAddress || null,
+    locationHint: requestMeta.locationHint || null,
+  });
 
   let roleTitles = new Map();
   try {

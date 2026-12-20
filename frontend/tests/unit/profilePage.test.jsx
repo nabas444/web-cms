@@ -9,6 +9,9 @@ const mockMeApi = vi.hoisted(() => ({
   updateMyProfile: vi.fn(),
   uploadMyPhoto: vi.fn(),
   deleteMyPhoto: vi.fn(),
+  listMySessions: vi.fn().mockResolvedValue({ items: [] }),
+  revokeMySession: vi.fn().mockResolvedValue({ revoked: true }),
+  revokeOtherSessions: vi.fn().mockResolvedValue({ revokedCount: 0 }),
 }));
 
 const mockAuth = vi.hoisted(() => ({
@@ -119,8 +122,8 @@ describe('ProfilePage & PhotoEditDialog (Part A)', () => {
     expect((await screen.findAllByText(/Managed by AAU Google/i)).length).toBeGreaterThan(0);
     const editBtn = screen.getByRole('button', { name: /Edit profile photo/i });
     expect(editBtn).toBeTruthy();
-    expect(screen.getByText(/Public QR verification \(BR-063\)/i)).toBeTruthy();
-    expect(screen.queryByText(/Audit trail active/i)).toBeNull();
+    expect(screen.getByText(/Public QR verification/i)).toBeTruthy();
+    expect(screen.queryByText(/Activity logging active/i)).toBeNull();
 
     // Open photo dialog and verify Remove photo action
     fireEvent.click(editBtn);
@@ -162,7 +165,7 @@ describe('ProfilePage & PhotoEditDialog (Part A)', () => {
     );
 
     expect(await screen.findByRole('button', { name: /Edit profile photo/i })).toBeTruthy();
-    expect(screen.getByText(/Audit trail active \(FR-113\)/i)).toBeTruthy();
+    expect(screen.getByText(/Activity logging active/i)).toBeTruthy();
     expect(screen.queryByText(/Public QR verification/i)).toBeNull();
 
     // Photo dialog opens on camera button click

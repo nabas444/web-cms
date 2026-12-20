@@ -3,7 +3,7 @@ import { useAuth } from './AuthContext.jsx';
 import { Button } from '../design-system/components/index.js';
 
 export function SessionTimeoutDialog() {
-  const { sessionExpired, clearSessionExpired } = useAuth();
+  const { sessionExpired, sessionExpiredMessage, clearSessionExpired } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -27,7 +27,8 @@ export function SessionTimeoutDialog() {
           You were signed out
         </h2>
         <p className="mt-2 text-sm text-ink-muted">
-          Your session ended after 30 minutes of inactivity. Unconfirmed changes were not applied.
+          {sessionExpiredMessage ||
+            'Your session ended after 30 minutes of inactivity. Unconfirmed changes were not applied.'}
         </p>
         <div className="mt-5">
           <Button variant="primary" className="w-full" onClick={handleSignInAgain}>

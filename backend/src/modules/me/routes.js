@@ -7,7 +7,12 @@ import { validateBody } from '../../middleware/validate.js';
 import { createRateLimiter } from '../../middleware/rateLimit.js';
 import { deleteStoredFile, saveUploadedFile } from '../../services/fileStorage.js';
 import { MAX_PHOTO_UPLOAD_BYTES, processProfilePhoto } from '../../services/imageProcessor.js';
-import { safeWriteAudit } from '../../services/auditService.js';
+import { maskIpAddress, safeWriteAudit } from '../../services/auditService.js';
+import {
+  listActiveUserSessions,
+  revokeOtherUserSessions,
+  revokeUserSessionById,
+} from '../../services/userSessionService.js';
 import { AppError, ERROR_CODES } from '../../utils/errors.js';
 import {
   exportMyActivityCsv,
@@ -211,6 +216,85 @@ export function buildMeRouter({ sessionMiddleware = requireSession } = {}) {
       next(err);
     }
   });
+
+  // Active sessions & device management (strictly own sessions for req.auth.userId)
+  router.get('/sessions', sessionMiddleware, requireRole('ANY_AUTHENTICATED'), async (req, res, next) => {
+    try {
+      const items = await listActiveUserSessions(req.auth.userId, req.auth.sessionId ?? null);
+      res.status(200).json({ items });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/sessions/revoke-others',
+    sessionMiddleware,
+    requireRole('ANY_AUTHENTICATED'),
+    async (req, res, next) => {
+      try {
+        const result = await revokeOtherUserSessions(
+          req.auth.userId,
+          req.auth.sessionId ?? null,
+          'Signed out from all other devices'
+        );
+        const maskedIp = maskIpAddress(req.ip);
+        await safeWriteAudit({
+          actorId: req.auth.userId,
+          actorRoleCode: req.auth.primaryRoleCode,
+          collegeId: req.auth.primaryAssignment?.college_id ?? req.auth.student?.college_id ?? null,
+          action: 'AUTH_OTHER_SESSIONS_REVOKED',
+          entityType: 'AUTH_SESSION',
+          entityId: req.auth.userId,
+          detail: {
+            revokedCount: result.revokedCount,
+            ...(maskedIp ? { maskedIp } : {}),
+          },
+        });
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.delete(
+    '/sessions/:sessionId',
+    sessionMiddleware,
+    requireRole('ANY_AUTHENTICATED'),
+    async (req, res, next) => {
+      try {
+        const sid = Number(req.params.sessionId);
+        if (!Number.isInteger(sid) || sid <= 0) {
+          throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Session not found.');
+        }
+        const isCurrent =
+          req.auth.sessionId !== null &&
+          req.auth.sessionId !== undefined &&
+          Number(req.auth.sessionId) === sid;
+        const result = await revokeUserSessionById(req.auth.userId, sid, 'Ended by user');
+        const maskedIp = maskIpAddress(req.ip);
+        await safeWriteAudit({
+          actorId: req.auth.userId,
+          actorRoleCode: req.auth.primaryRoleCode,
+          collegeId: req.auth.primaryAssignment?.college_id ?? req.auth.student?.college_id ?? null,
+          action: 'AUTH_SESSION_REVOKED',
+          entityType: 'AUTH_SESSION',
+          entityId: sid,
+          detail: {
+            endedCurrent: isCurrent,
+            ...(maskedIp ? { maskedIp } : {}),
+          },
+        });
+        if (isCurrent) {
+          res.clearCookie('aau_session', { path: '/' });
+        }
+        res.status(200).json({ ...result, endedCurrent: isCurrent });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
 
   return router;
 }

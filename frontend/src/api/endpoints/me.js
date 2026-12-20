@@ -17,3 +17,15 @@ export function uploadMyPhoto(file) {
 export function deleteMyPhoto() {
   return apiRequest('/me/photo', { method: 'DELETE' });
 }
+
+export function listMySessions() {
+  return apiRequest('/me/sessions');
+}
+
+export function revokeMySession(sessionId) {
+  return apiRequest(`/me/sessions/${sessionId}`, { method: 'DELETE' });
+}
+
+export function revokeOtherSessions() {
+  return apiRequest('/me/sessions/revoke-others', { method: 'POST' });
+}
