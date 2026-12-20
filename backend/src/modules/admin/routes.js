@@ -27,6 +27,8 @@ import {
   academicStatusChangeSchema,
   academicBulkStatusSchema,
   setDisplayTitleSchema,
+  updateRolePermissionsSchema,
+  resetRolePermissionsSchema,
   updatePlatformSettingsSchema,
   createAdminUserSchema,
   updateAdminUserSchema,
@@ -81,6 +83,11 @@ import {
   exportAcademicStructureCsv,
 } from './academicStructureService.js';
 import {
+  getRolePermissionMatrixEnriched,
+  updateRolePermissions,
+  resetRolePermissionsToDefault,
+} from './rolePermissionsService.js';
+import {
   getAdminDashboard,
   getAdminClearanceSummary,
   listColleges,
@@ -90,7 +97,6 @@ import {
   createDepartment,
   createProgram,
   deactivateUser,
-  getRolePermissionMatrix,
   listDisplayTitles,
   setDisplayTitle,
   listWorkflows,
@@ -420,7 +426,19 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
     wrap((req) => resendEmailLog(req.auth, Number(req.params.emailLogId)))
   );
 
-  router.get('/roles', ...guard, wrap(() => getRolePermissionMatrix()));
+  router.get('/roles', ...guard, wrap(() => getRolePermissionMatrixEnriched()));
+  router.put(
+    '/roles/:roleId/permissions',
+    ...guard,
+    validateBody(updateRolePermissionsSchema),
+    wrap((req) => updateRolePermissions(req.auth, Number(req.params.roleId), req.body))
+  );
+  router.post(
+    '/roles/:roleId/permissions/reset',
+    ...guard,
+    validateBody(resetRolePermissionsSchema),
+    wrap((req) => resetRolePermissionsToDefault(req.auth, Number(req.params.roleId), req.body))
+  );
   router.get('/display-titles', ...guard, wrap(() => listDisplayTitles()));
   router.put(
     '/display-titles/:roleId',

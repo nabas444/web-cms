@@ -2473,17 +2473,68 @@ paths:
   /admin/roles:
     get:
       tags: [Admin]
-      summary: Roles and permissions matrix (read-only in the pilot)
-      description: Built from `role_permission`. The matrix editor (SA-10) is post-pilot, so there is no write endpoint.
+      summary: Roles and permissions matrix with categories, families, and guard constraints
+      description: Returns all roles grouped by family, plain-language permission catalog, and server-computed edit constraints.
       operationId: getRoleMatrix
       x-roles: [ROLE_SYSTEM_ADMIN]
       x-phase: 10
       responses:
         '200':
-          description: Matrix
+          description: Enriched roles and permissions matrix
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RoleMatrix' }
+  /admin/roles/{roleId}/permissions:
+    put:
+      tags: [Admin]
+      summary: Update permissions assigned to a role
+      description: Replaces role permissions subject to server-side safety guards, workflow/open-task strand protection, optimistic concurrency (`permissionsVersion`), audit logging, and immediate cache invalidation.
+      operationId: updateRolePermissions
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions, permissionsVersion]
+              properties:
+                permissions: { type: array, items: { type: string } }
+                permissionsVersion: { type: integer, minimum: 1 }
+                reason: { type: string, maxLength: 500, nullable: true }
+      responses:
+        '200': { description: Updated role with new permissionsVersion and diff }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /admin/roles/{roleId}/permissions/reset:
+    post:
+      tags: [Admin]
+      summary: Reset a role's permissions back to default
+      description: Restores default permissions for a role with optimistic concurrency, audit logging, and cache invalidation.
+      operationId: resetRolePermissions
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissionsVersion]
+              properties:
+                permissionsVersion: { type: integer, minimum: 1 }
+                reason: { type: string, maxLength: 500, nullable: true }
+      responses:
+        '200': { description: Reset role with new permissionsVersion and diff }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /admin/display-titles:
     get:
       tags: [Admin]

@@ -147,6 +147,20 @@ export function getRoleMatrix() {
   return apiRequest('/admin/roles');
 }
 
+export function updateRolePermissions(roleId, payload) {
+  return apiRequest(`/admin/roles/${roleId}/permissions`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export function resetRolePermissions(roleId, payload) {
+  return apiRequest(`/admin/roles/${roleId}/permissions/reset`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
 export function listDisplayTitles() {
   return apiRequest('/admin/display-titles');
 }
