@@ -13,9 +13,11 @@ import {
 } from '../../src/services/emailAdapter.js';
 import {
   deliverTrackedEmail,
+  getEmailQuotaStatus,
   handleResendWebhookEvent,
   verifyResendWebhookSignature,
 } from '../../src/services/emailDeliveryService.js';
+import { runEmailRetryJob } from '../../src/jobs/emailRetryJob.js';
 
 function signSvixPayload({ id, timestamp, rawBody, secret }) {
   const keyStr = secret.startsWith('whsec_') ? secret.slice('whsec_'.length) : secret;
@@ -390,5 +392,116 @@ describe('Fix 4: Resend HTTPS API adapter, Option A recipient safety, delivery l
       .set('svix-signature', 'v1,invalidSignatureBase64==')
       .send(payload);
     expect(r401.status).toBe(401);
+  });
+
+  it('Master Prompt Fix 4 Condition 1: counts daily/monthly sends, queues excess emails as QUEUED_LIMIT, and drains them without duplicates', async () => {
+    const quotaDb = {
+      query: vi.fn(async (sql) => {
+        if (sql.includes('email_delivery_status')) {
+          return [[{ user_id: 12, email_delivery_status: 'DELIVERABLE', email_delivery_note: null }]];
+        }
+        if (sql.includes('SUM(created_at >= ?) AS daily_sent')) {
+          return [[{ daily_sent: 90, monthly_sent: 120 }]];
+        }
+        if (sql.includes('INSERT INTO email_delivery_log')) {
+          return [{ insertId: 501 }];
+        }
+        return [{ affectedRows: 1 }];
+      }),
+    };
+    const quotaEnv = { ...resendDevEnv, EMAIL_DAILY_LIMIT: 90, EMAIL_MONTHLY_LIMIT: 2800, EMAIL_BATCH_SIZE: 5 };
+    const status = await getEmailQuotaStatus({ db: quotaDb, env: quotaEnv });
+    expect(status).toMatchObject({
+      dailySent: 90,
+      dailyLimit: 90,
+      dailyRemaining: 0,
+      limitReached: true,
+      reason: 'DAILY_LIMIT_REACHED',
+    });
+
+    const sendSpy = vi.fn();
+    const auditSpy = vi.fn().mockResolvedValue('AUD-Q-1');
+    const queuedRes = await deliverTrackedEmail(
+      {
+        userId: 12,
+        emailType: 'USER_INVITE',
+        to: 'student@aau.edu.et',
+        subject: 'Account ready',
+        text: 'Sign in',
+        idempotencyKey: 'invite-12-stable',
+      },
+      { db: quotaDb, env: quotaEnv, sendEmailFn: sendSpy, safeWriteAuditFn: auditSpy }
+    );
+
+    expect(queuedRes).toMatchObject({
+      delivered: false,
+      queued: true,
+      queuedReason: 'DAILY_LIMIT_REACHED',
+      emailLogId: 501,
+      messageId: null,
+    });
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(auditSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'EMAIL_DELIVERY_QUEUED',
+        detail: expect.objectContaining({ outcome: 'QUEUED', reason: 'DAILY_LIMIT_REACHED' }),
+      })
+    );
+
+    // Next day when quota resets, runEmailRetryJob drains QUEUED_LIMIT using the exact stored idempotency_key
+    const drainQueries = [];
+    const drainDb = {
+      query: vi.fn(async (sql, params) => {
+        drainQueries.push({ sql, params });
+        if (sql.includes('FROM system_configuration')) {
+          return [[{ scope_type: 'PLATFORM', value_json: JSON.stringify({ value: 3 }) }]];
+        }
+        if (sql.includes('SUM(created_at >= ?) AS daily_sent')) {
+          return [[{ daily_sent: 0, monthly_sent: 120 }]];
+        }
+        if (sql.includes("WHERE status = 'QUEUED_LIMIT'")) {
+          return [[
+            {
+              email_log_id: 501,
+              user_id: 12,
+              notification_id: null,
+              email_type: 'USER_INVITE',
+              recipient_email: 'student@aau.edu.et',
+              subject: 'Account ready',
+              attempts: 0,
+              idempotency_key: 'invite-12-stable',
+            },
+          ]];
+        }
+        if (sql.includes("WHERE n.channel = 'EMAIL'")) {
+          return [[]];
+        }
+        if (sql.includes('email_delivery_status')) {
+          return [[{ user_id: 12, email_delivery_status: 'DELIVERABLE', email_delivery_note: null }]];
+        }
+        if (sql.includes('FROM user_account u')) {
+          return [[{ user_id: 12, university_email: 'student@aau.edu.et', full_name: 'Student Twelve', status: 'INVITED', default_title: 'Student' }]];
+        }
+        return [{ affectedRows: 1 }];
+      }),
+    };
+
+    const drainedSend = vi.fn().mockResolvedValue({
+      delivered: true,
+      mode: 'resend',
+      messageId: 're_drained_501',
+      attempts: 1,
+    });
+    const jobRes = await runEmailRetryJob({
+      db: drainDb,
+      env: quotaEnv,
+      sendEmailFn: drainedSend,
+      safeWriteAuditFn: vi.fn().mockResolvedValue('AUD-D-1'),
+    });
+    expect(jobRes).toMatchObject({ sent: 1, queuedDrained: 1, failed: 0 });
+    expect(drainedSend).toHaveBeenCalledTimes(1);
+    expect(drainedSend.mock.calls[0][0].idempotencyKey).toBe('invite-12-stable');
+    const markSent = drainQueries.find((q) => q.sql.includes("SET status = 'SENT'"));
+    expect(markSent.params).toContain('re_drained_501');
   });
 });

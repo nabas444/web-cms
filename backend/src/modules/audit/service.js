@@ -48,6 +48,7 @@ const EVENT_CATALOG = {
   EMAIL_DELIVERY_SENT: { label: 'Email notification sent', category: 'ADMIN', tone: 'success' },
   EMAIL_DELIVERY_FAILED: { label: 'Email delivery failed', category: 'ADMIN', tone: 'danger' },
   EMAIL_DELIVERY_SKIPPED: { label: 'Email skipped (undeliverable address)', category: 'ADMIN', tone: 'warning' },
+  EMAIL_DELIVERY_QUEUED: { label: 'Email queued (sending limit reached)', category: 'ADMIN', tone: 'info' },
   EMAIL_BOUNCE_RECORDED: { label: 'Email bounce recorded by Resend', category: 'ADMIN', tone: 'danger' },
   EMAIL_COMPLAINT_RECORDED: { label: 'Email complaint recorded by Resend', category: 'ADMIN', tone: 'danger' },
   USER_EMAIL_DELIVERABILITY_UPDATED: { label: 'Updated email deliverability flag', category: 'ADMIN', tone: 'warning' },

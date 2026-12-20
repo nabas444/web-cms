@@ -167,7 +167,7 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
       email_type          VARCHAR(64)  NOT NULL,
       recipient_email     VARCHAR(160) NOT NULL,
       subject             VARCHAR(255) NOT NULL,
-      status              ENUM('SENT','FAILED','SKIPPED_SUPPRESSED') NOT NULL,
+      status              ENUM('SENT','FAILED','SKIPPED_SUPPRESSED','QUEUED_LIMIT') NOT NULL,
       provider_message_id VARCHAR(128) NULL,
       error_code          VARCHAR(64)  NULL,
       error_message       VARCHAR(255) NULL,
@@ -182,6 +182,21 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
       CONSTRAINT fk_edl_user FOREIGN KEY (user_id) REFERENCES user_account (user_id)
     ) ENGINE=InnoDB
   `);
+
+  const [edlStatusRows] = await db.query(
+    `SELECT COLUMN_TYPE AS colType
+       FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'email_delivery_log'
+        AND COLUMN_NAME = 'status'
+      LIMIT 1`
+  );
+  const edlStatusCol = Array.isArray(edlStatusRows) ? edlStatusRows[0] : null;
+  if (edlStatusCol && !String(edlStatusCol.colType || '').includes("'QUEUED_LIMIT'")) {
+    await db.query(
+      "ALTER TABLE email_delivery_log MODIFY COLUMN status ENUM('SENT','FAILED','SKIPPED_SUPPRESSED','QUEUED_LIMIT') NOT NULL"
+    );
+  }
 
   if (includeReferenceSchema) {
     await runReferenceDataMigrations(db);

@@ -399,3 +399,13 @@ Every PNG of the five delivered sets, with its exact file name (`.png`), where i
 | `SA-MAP_system_admin_interface_map.png` | reference sheet (not built) |
 | `SA-ROLES_system_admin_scope_reference.png` | reference sheet (not built); content in section 2 |
 
+## Master Prompt Additions (Fixes 3–4)
+
+| Route / Endpoint | Allowed Role(s) | Purpose |
+|---|---|---|
+| `/admin/clearance-summary` (`GET /api/v1/admin/clearance-summary`) | `ROLE_SYSTEM_ADMIN` | Aggregate-only completed clearance counts by college, form type, and month (no student PII or request rows). |
+| `POST /api/v1/admin/users/:userId/email-deliverability` | `ROLE_SYSTEM_ADMIN` | Flag/restore an account's email deliverability (`DELIVERABLE`, `FLAGGED_FAKE`, `BOUNCED`, `COMPLAINED`). |
+| `GET /api/v1/admin/users/:userId/email-logs` | `ROLE_SYSTEM_ADMIN` | Metadata-only email delivery history for a user account (never stores body content). |
+| `POST /api/v1/admin/email-logs/:emailLogId/resend` | `ROLE_SYSTEM_ADMIN` | Regenerate and resend a failed email delivery record via the Resend HTTPS API. |
+| `POST /api/v1/webhooks/resend` | Signed Resend webhook (raw body HMAC-SHA256) | Marks bounced or complained addresses automatically so the system stops sending to them. |
+

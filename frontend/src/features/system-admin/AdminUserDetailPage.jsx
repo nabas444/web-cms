@@ -49,12 +49,19 @@ const EMAIL_LOG_STATUS_BADGE = {
   SENT: { tone: 'success', label: 'Sent' },
   FAILED: { tone: 'danger', label: 'Failed' },
   SKIPPED_SUPPRESSED: { tone: 'warning', label: 'Skipped' },
+  QUEUED_LIMIT: { tone: 'info', label: 'Queued (limit)' },
 };
 
 function formatEmailOutcomeToast(base, delivery) {
   if (!delivery) return { tone: 'success', message: base };
   if (delivery.delivered && delivery.messageId) {
     return { tone: 'success', message: `${base} Email sent (ID: ${delivery.messageId}).` };
+  }
+  if (delivery.queued) {
+    return {
+      tone: 'warning',
+      message: `${base} Email queued (${delivery.errorMessage || 'sending limit reached — will retry automatically'}).`,
+    };
   }
   if (delivery.skipped) {
     return {
@@ -448,6 +455,17 @@ export function AdminUserDetailPage() {
                 <span className="text-xs text-ink-muted">· {user.emailDeliveryNote}</span>
               )}
             </div>
+            {user.emailQuota && (
+              <p className="mt-3 text-xs text-ink-subtle tabular-nums">
+                Sending usage (UTC): {user.emailQuota.dailySent} / {user.emailQuota.dailyLimit} today ·{' '}
+                {user.emailQuota.monthlySent} / {user.emailQuota.monthlyLimit} this month
+                {user.emailQuota.limitReached
+                  ? ' — limit reached; new emails will queue for automatic retry.'
+                  : user.emailQuota.nearLimit
+                    ? ' — approaching limit.'
+                    : ''}
+              </p>
+            )}
           </Card>
 
           <Card

@@ -51,6 +51,12 @@ function formatEmailToast(baseMessage, delivery) {
       message: `${baseMessage} Email sent (ID: ${delivery.messageId}).`,
     };
   }
+  if (delivery.queued) {
+    return {
+      tone: 'warning',
+      message: `${baseMessage} Email queued (${delivery.errorMessage || 'sending limit reached — will retry automatically'}).`,
+    };
+  }
   if (delivery.skipped) {
     return {
       tone: 'warning',
@@ -422,10 +428,14 @@ export function AdminUsersPage() {
       const res = await runBulkAction({ action: 'REACTIVATE', userIds: selectedIds });
       setSelectedIds([]);
       const es = res?.emailSummary;
-      if (es && (es.failed > 0 || es.skipped > 0)) {
+      if (es && (es.queued > 0 || es.failed > 0 || es.skipped > 0)) {
+        const parts = [`${es.sent} sent`];
+        if (es.queued > 0) parts.push(`${es.queued} queued (sending limit reached — will retry automatically)`);
+        if (es.skipped > 0) parts.push(`${es.skipped} skipped (undeliverable)`);
+        if (es.failed > 0) parts.push(`${es.failed} failed`);
         setToast({
           tone: 'warning',
-          message: `Reactivated ${res.updated} user(s). Emails: ${es.sent} sent, ${es.skipped} skipped (undeliverable), ${es.failed} failed.`,
+          message: `Reactivated ${res.updated} user(s). Emails: ${parts.join(', ')}.`,
         });
       } else {
         setToast({ tone: 'success', message: `Reactivated ${res.updated} user(s).` });

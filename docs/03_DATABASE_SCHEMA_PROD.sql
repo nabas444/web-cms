@@ -833,7 +833,7 @@ CREATE TABLE email_delivery_log (
   email_type          VARCHAR(64)  NOT NULL,
   recipient_email     VARCHAR(160) NOT NULL,
   subject             VARCHAR(255) NOT NULL,
-  status              ENUM('SENT','FAILED','SKIPPED_SUPPRESSED') NOT NULL,
+  status              ENUM('SENT','FAILED','SKIPPED_SUPPRESSED','QUEUED_LIMIT') NOT NULL,
   provider_message_id VARCHAR(128) NULL,
   error_code          VARCHAR(64)  NULL,
   error_message       VARCHAR(255) NULL,

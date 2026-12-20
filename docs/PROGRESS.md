@@ -59,6 +59,6 @@ Track phase status, decisions, open items, changes to existing docs, and contrac
 - **Bugs:** Fixed MySQL 8 `caching_sha2_password` (`allowPublicKeyRetrieval: true`) and parallel DB test collision (`fileParallelism: false` in `backend/vitest.config.js`).
 
 ## 6. Next step
-1. Start local full-stack dev server (`npm run dev`) for interactive browser walkthrough across all roles.
-2. Plug in external credentials from `docs/MANUAL_SETUP_AND_ENV_GUIDE.md` (Google OAuth Client ID, Resend SMTP, Gemini API + File Search store) and wire live Google Identity Services on `SignInPage.jsx`.
-3. Complete Phase 11 final checks (Playwright E2E + axe-core WCAG 2.2 AA, load/backup check, 10-minute demo rehearsal) and commit to `main`.
+1. **Fix 1** (`926c655`), **Fix 2** (`85e9291`), and **Fix 3** (`b15fd5a`, `51f76a5`, `c51927a`) are live on Railway (`https://web-cms.app`).
+2. **Fix 4** (Resend HTTPS API migration, daily/monthly sending limits + queueing without duplicates, metadata-only `email_delivery_log`, signed raw-body Resend bounce/complaint webhook, deliverability flags & admin resend UI) is complete and verified locally on branch `fix/4-resend-api-email`, awaiting safe production variable rollout and merge approval.
+3. Proceed through **Fixes 5–13** strictly in the Master Prompt Section 6 order, one fix at a time with Step 0 audits.

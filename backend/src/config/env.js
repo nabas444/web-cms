@@ -36,6 +36,9 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().min(1).default('AAU Clearance System <clearance@web-cms.app>'),
   RESEND_API_KEY: z.string().optional().default(''),
   RESEND_WEBHOOK_SECRET: z.string().optional().default(''),
+  EMAIL_DAILY_LIMIT: z.coerce.number().int().min(1).default(90),
+  EMAIL_MONTHLY_LIMIT: z.coerce.number().int().min(1).default(2800),
+  EMAIL_BATCH_SIZE: z.coerce.number().int().min(1).max(50).default(10),
 
   STORAGE_DRIVER: z.enum(['local', 'database']).default('local'),
   STORAGE_DIR: z.string().default('./storage'),

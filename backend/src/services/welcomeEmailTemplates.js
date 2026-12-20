@@ -671,3 +671,25 @@ export function buildAccountReactivatedEmail({
 
   return { subject, text: textLines.join('\n'), html, signInUrl };
 }
+
+/**
+ * Builds the account-ready invitation email (no password or secret token is ever sent).
+ */
+export function buildWelcomeInviteEmail({ fullName, roleLabel, appBaseUrl }) {
+  const baseUrl = String(appBaseUrl || '').replace(/\/$/, '');
+  const signInUrl = baseUrl ? `${baseUrl}/signin` : '/signin';
+  return {
+    subject: 'Your AAU Clearance System Account is Ready',
+    text: [
+      `Hello ${fullName},`,
+      '',
+      `Your Addis Ababa University Student Clearance System account has been prepared (${roleLabel}).`,
+      `Sign in anytime using your official @aau.edu.et Google account at: ${signInUrl}`,
+      '',
+      'No password is required or sent by email.',
+      '',
+      'Regards,',
+      'AAU Office of the Registrar',
+    ].join('\n'),
+  };
+}

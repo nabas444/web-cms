@@ -2068,6 +2068,62 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminDashboard' }
+  /admin/clearance-summary:
+    get:
+      tags: [Admin]
+      summary: Aggregate-only completed clearance counts by college, form type, and month
+      operationId: getAdminClearanceSummary
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: dateRange, in: query, schema: { type: string, enum: [7d, 30d, all, custom] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: campus, in: query, schema: { type: string } }
+        - { name: collegeId, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Aggregate completed clearance summary (no student PII) }
+        '400': { description: Invalid date range }
+        '403': { description: System Admin only }
+  /admin/users/{userId}/email-deliverability:
+    post:
+      tags: [Admin]
+      summary: Flag or restore email deliverability status for a user account
+      operationId: updateAdminUserEmailDeliverability
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Updated email deliverability flag }
+  /admin/users/{userId}/email-logs:
+    get:
+      tags: [Admin]
+      summary: List recent metadata-only email delivery logs for a user account
+      operationId: listAdminUserEmailLogs
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Metadata-only email delivery log entries (no email body content) }
+  /admin/email-logs/{emailLogId}/resend:
+    post:
+      tags: [Admin]
+      summary: Regenerate and resend a failed email delivery record via Resend HTTPS API
+      operationId: resendAdminEmailLog
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: emailLogId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Resend attempt outcome with provider message ID or error/queued status }
+  /webhooks/resend:
+    post:
+      tags: [Integrations]
+      summary: Signed Resend webhook (Svix HMAC-SHA256 on raw body) for bounce and complaint suppression
+      operationId: receiveResendWebhook
+      security: []
+      responses:
+        '200': { description: Event acknowledged }
+        '401': { description: Missing or invalid Svix webhook signature }
+        '503': { description: RESEND_WEBHOOK_SECRET not configured in production }
   /admin/colleges:
     get:
       tags: [Admin]

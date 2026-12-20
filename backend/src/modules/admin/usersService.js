@@ -14,12 +14,13 @@ import { sendEmail } from '../../services/emailAdapter.js';
 import {
   deliverTrackedEmail,
   EMAIL_DELIVERY_STATUS,
+  getEmailQuotaStatus,
+  reconstructEmailFromLogRow,
 } from '../../services/emailDeliveryService.js';
 import {
   buildAccountReactivatedEmail,
-  buildRoleWelcomeEmail,
+  buildWelcomeInviteEmail,
 } from '../../services/welcomeEmailTemplates.js';
-import { buildWelcomePersonalization } from '../../services/welcomeEmailService.js';
 import { assertNoAdminRegistrarConflict } from '../college/service.js';
 import {
   findAcademicReferenceClassifications,
@@ -84,23 +85,7 @@ export async function assertNotLastActiveSystemAdmin(conn, targetUserIds = []) {
   }
 }
 
-export function buildWelcomeInviteEmail({ fullName, roleLabel, appBaseUrl }) {
-  const baseUrl = String(appBaseUrl || getEnv().APP_BASE_URL || '').replace(/\/$/, '');
-  return {
-    subject: 'Your AAU Clearance System Account is Ready',
-    text: [
-      `Hello ${fullName},`,
-      '',
-      `Your Addis Ababa University Student Clearance System account has been prepared (${roleLabel}).`,
-      `Sign in anytime using your official @aau.edu.et Google account at: ${baseUrl}/signin`,
-      '',
-      'No password is required or sent by email.',
-      '',
-      'Regards,',
-      'AAU Office of the Registrar',
-    ].join('\n'),
-  };
-}
+export { buildWelcomeInviteEmail };
 
 async function sendWelcomeInviteEmail(
   { userId = null, to, fullName, roleLabel },
@@ -671,6 +656,7 @@ export async function getUserDetail(userId) {
       };
     }),
     emailLogs: emailLogRows.map(mapEmailLogRow),
+    emailQuota: await getEmailQuotaStatus({ db }),
   };
 }
 
@@ -1607,22 +1593,29 @@ export async function bulkUserAction(
     return { action, requested: uniqueIds.length, updated };
   });
 
-  const emailSummary = { sent: 0, failed: 0, skipped: 0 };
+  const emailSummary = { sent: 0, queued: 0, failed: 0, skipped: 0, queuedReason: null };
   if (reactivatedTargets.length > 0) {
     const dbForEmail = getPool();
-    for (const target of reactivatedTargets) {
-      const delivery = await sendAccountReactivatedEmail(target, {
-        actorId: auth.userId,
-        actorRoleCode: auth.primaryRoleCode,
-        db: dbForEmail,
-        sendEmailFn,
-        safeWriteAuditFn,
-        env,
-        extraAuditDetail: { bulk: true },
-      });
-      if (delivery.delivered) emailSummary.sent += 1;
-      else if (delivery.skipped) emailSummary.skipped += 1;
-      else emailSummary.failed += 1;
+    const batchSize = Math.max(1, Number(env.EMAIL_BATCH_SIZE ?? 10));
+    for (let i = 0; i < reactivatedTargets.length; i += batchSize) {
+      const batch = reactivatedTargets.slice(i, i + batchSize);
+      for (const target of batch) {
+        const delivery = await sendAccountReactivatedEmail(target, {
+          actorId: auth.userId,
+          actorRoleCode: auth.primaryRoleCode,
+          db: dbForEmail,
+          sendEmailFn,
+          safeWriteAuditFn,
+          env,
+          extraAuditDetail: { bulk: true, batchIndex: Math.floor(i / batchSize) + 1 },
+        });
+        if (delivery.delivered) emailSummary.sent += 1;
+        else if (delivery.queued) {
+          emailSummary.queued += 1;
+          emailSummary.queuedReason = delivery.queuedReason || emailSummary.queuedReason;
+        } else if (delivery.skipped) emailSummary.skipped += 1;
+        else emailSummary.failed += 1;
+      }
     }
   }
 
@@ -1729,73 +1722,12 @@ export async function resendEmailLog(
     );
   }
 
-  let subject = logRow.subject;
-  let text = null;
-  let html = undefined;
-  let recipient = logRow.recipient_email;
   const userId = logRow.user_id ? Number(logRow.user_id) : null;
-
-  if (logRow.notification_id) {
-    const [[notif]] = await db.query(
-      `SELECT n.title, n.body, u.university_email
-         FROM notification n
-         JOIN user_account u ON u.user_id = n.user_id
-        WHERE n.notification_id = ?
-        LIMIT 1`,
-      [logRow.notification_id]
-    );
-    if (!notif) throw Errors.notFound('Linked notification not found.');
-    subject = notif.title;
-    text = notif.body || notif.title;
-    recipient = notif.university_email;
-  } else {
-    if (!userId) throw Errors.notFound('User account for this email record was not found.');
-    const [[u]] = await db.query(
-      `SELECT u.user_id, u.university_email, u.full_name, u.status,
-              r.role_code, r.default_title, c.name_en AS college_name, c.campus AS college_campus,
-              o.title_en AS office_title
-         FROM user_account u
-         LEFT JOIN role_assignment ra ON ra.user_id = u.user_id AND ra.status = 'ACTIVE'
-         LEFT JOIN role r ON r.role_id = ra.role_id
-         LEFT JOIN college c ON c.college_id = ra.college_id
-         LEFT JOIN office o ON o.office_id = ra.office_id
-        WHERE u.user_id = ?
-        LIMIT 1`,
-      [userId]
-    );
-    if (!u) throw Errors.notFound('User not found.');
-    recipient = u.university_email;
-    const roleLabel = u.default_title || 'AAU Clearance User';
-
-    if (logRow.email_type === 'ACCOUNT_REACTIVATED') {
-      const built = buildAccountReactivatedEmail({
-        fullName: u.full_name,
-        roleLabel,
-        appBaseUrl: env.APP_BASE_URL,
-      });
-      subject = built.subject;
-      text = built.text;
-      html = built.html;
-    } else if (logRow.email_type === 'FIRST_SIGN_IN_WELCOME' && u.role_code) {
-      const personalization = buildWelcomePersonalization({
-        user: u,
-        primaryAssignment: u,
-        env,
-      });
-      const built = buildRoleWelcomeEmail(personalization);
-      subject = built.subject;
-      text = built.text;
-      html = built.html;
-    } else {
-      const built = buildWelcomeInviteEmail({
-        fullName: u.full_name,
-        roleLabel,
-        appBaseUrl: env.APP_BASE_URL,
-      });
-      subject = built.subject;
-      text = built.text;
-    }
+  const rebuilt = await reconstructEmailFromLogRow(logRow, { db, env });
+  if (!rebuilt) {
+    throw Errors.notFound('Target account or notification for this email record was not found.');
   }
+  const { recipient, subject, text, html } = rebuilt;
 
   const delivery = await deliverTrackedEmail(
     {

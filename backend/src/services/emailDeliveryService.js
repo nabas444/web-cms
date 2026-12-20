@@ -5,6 +5,12 @@ import { logger } from '../config/logger.js';
 import { sendEmail } from './emailAdapter.js';
 import { safeWriteAudit } from './auditService.js';
 import { toMysqlDatetime } from '../utils/dates.js';
+import {
+  buildAccountReactivatedEmail,
+  buildRoleWelcomeEmail,
+  buildWelcomeInviteEmail,
+} from './welcomeEmailTemplates.js';
+import { homePathForRole } from '../config/constants.js';
 
 export const EMAIL_DELIVERY_STATUS = Object.freeze({
   DELIVERABLE: 'DELIVERABLE',
@@ -23,6 +29,134 @@ function truncateText(val, max = 250) {
   if (!val) return null;
   const s = String(val).trim();
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+/**
+ * Computes current UTC day and UTC month sent counts from metadata-only email_delivery_log
+ * against configured Resend sending limits (EMAIL_DAILY_LIMIT, EMAIL_MONTHLY_LIMIT).
+ */
+export async function getEmailQuotaStatus(
+  { db = getPool(), env = getEnv(), now = new Date() } = {}
+) {
+  const dailyLimit = Number(env.EMAIL_DAILY_LIMIT ?? 90);
+  const monthlyLimit = Number(env.EMAIL_MONTHLY_LIMIT ?? 2800);
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+
+  let dailySent = 0;
+  let monthlySent = 0;
+  if (db) {
+    try {
+      const [[row]] = await db.query(
+        `SELECT
+           SUM(created_at >= ?) AS daily_sent,
+           COUNT(*) AS monthly_sent
+          FROM email_delivery_log
+         WHERE status = 'SENT'
+           AND created_at >= ?`,
+        [toMysqlDatetime(dayStart), toMysqlDatetime(monthStart)]
+      );
+      dailySent = Number(row?.daily_sent ?? 0);
+      monthlySent = Number(row?.monthly_sent ?? 0);
+    } catch (err) {
+      if (
+        err?.code !== 'ER_NO_SUCH_TABLE' &&
+        err?.code !== 'ER_BAD_FIELD_ERROR' &&
+        err?.code !== 'ENOTFOUND'
+      ) {
+        logger.warn('Non-blocking email quota check failed', { code: err?.code || null });
+      }
+    }
+  }
+
+  const dailyRemaining = Math.max(0, dailyLimit - dailySent);
+  const monthlyRemaining = Math.max(0, monthlyLimit - monthlySent);
+  let reason = null;
+  if (dailyRemaining <= 0) reason = 'DAILY_LIMIT_REACHED';
+  else if (monthlyRemaining <= 0) reason = 'MONTHLY_LIMIT_REACHED';
+
+  return {
+    dailySent,
+    dailyLimit,
+    dailyRemaining,
+    monthlySent,
+    monthlyLimit,
+    monthlyRemaining,
+    nearLimit: dailySent >= Math.ceil(dailyLimit * 0.8) || monthlySent >= Math.ceil(monthlyLimit * 0.8),
+    limitReached: reason !== null,
+    reason,
+  };
+}
+
+/**
+ * Regenerates email subject/text/html from current DB records for a metadata-only email_delivery_log row.
+ * Never requires storing email body content in email_delivery_log.
+ */
+export async function reconstructEmailFromLogRow(logRow, { db = getPool(), env = getEnv() } = {}) {
+  if (logRow.notification_id) {
+    const [[notif]] = await db.query(
+      `SELECT n.title, n.body, u.university_email
+         FROM notification n
+         JOIN user_account u ON u.user_id = n.user_id
+        WHERE n.notification_id = ?
+        LIMIT 1`,
+      [logRow.notification_id]
+    );
+    if (!notif) return null;
+    return {
+      recipient: notif.university_email,
+      subject: notif.title,
+      text: notif.body || notif.title,
+      html: undefined,
+    };
+  }
+
+  const userId = logRow.user_id ? Number(logRow.user_id) : null;
+  if (!userId) return null;
+
+  const [[u]] = await db.query(
+    `SELECT u.user_id, u.university_email, u.full_name, u.status,
+            r.role_code, r.default_title, c.name_en AS college_name, c.campus AS college_campus,
+            o.title_en AS office_title
+       FROM user_account u
+       LEFT JOIN role_assignment ra ON ra.user_id = u.user_id AND ra.status = 'ACTIVE'
+       LEFT JOIN role r ON r.role_id = ra.role_id
+       LEFT JOIN college c ON c.college_id = ra.college_id
+       LEFT JOIN office o ON o.office_id = ra.office_id
+      WHERE u.user_id = ?
+      LIMIT 1`,
+    [userId]
+  );
+  if (!u) return null;
+
+  const roleLabel = u.default_title || 'AAU Clearance User';
+  if (logRow.email_type === 'ACCOUNT_REACTIVATED') {
+    const built = buildAccountReactivatedEmail({
+      fullName: u.full_name,
+      roleLabel,
+      appBaseUrl: env.APP_BASE_URL,
+    });
+    return { recipient: u.university_email, subject: built.subject, text: built.text, html: built.html };
+  }
+  if (logRow.email_type === 'FIRST_SIGN_IN_WELCOME' && u.role_code) {
+    const built = buildRoleWelcomeEmail({
+      roleCode: u.role_code,
+      fullName: u.full_name,
+      roleTitle: roleLabel,
+      collegeName: u.college_name || null,
+      officeTitle: u.office_title || null,
+      campus: u.college_campus || null,
+      dashboardPath: homePathForRole(u.role_code),
+      appBaseUrl: env.APP_BASE_URL,
+    });
+    return { recipient: u.university_email, subject: built.subject, text: built.text, html: built.html };
+  }
+  const built = buildWelcomeInviteEmail({
+    fullName: u.full_name,
+    roleLabel,
+    appBaseUrl: env.APP_BASE_URL,
+  });
+  return { recipient: u.university_email, subject: built.subject, text: built.text, html: undefined };
 }
 
 /**
@@ -141,9 +275,12 @@ export async function deliverTrackedEmail(
     safeWriteAuditFn = safeWriteAudit,
     retryDelaysMs = undefined,
     skipDeliverabilityCheck = false,
+    enforceQuota = undefined,
   } = {}
 ) {
   const effectiveKey = idempotencyKey || `${String(emailType || 'mail').toLowerCase()}-${userId || 'anon'}-${crypto.randomUUID()}`;
+  const shouldEnforceQuota =
+    enforceQuota !== undefined ? Boolean(enforceQuota) : env.EMAIL_MODE === 'resend';
 
   if (!skipDeliverabilityCheck) {
     const check = await checkRecipientDeliverability({ userId, email: to }, { db });
@@ -189,6 +326,8 @@ export async function deliverTrackedEmail(
 
       return {
         delivered: false,
+        queued: false,
+        queuedReason: null,
         skipped: true,
         skippedReason: check.status,
         skippedNote: check.note,
@@ -198,6 +337,73 @@ export async function deliverTrackedEmail(
         errorCode: `SUPPRESSED_${check.status}`,
         errorMessage: check.note,
         emailLogId,
+      };
+    }
+  }
+
+  if (shouldEnforceQuota) {
+    const quota = await getEmailQuotaStatus({ db, env });
+    if (quota.limitReached) {
+      const limitMsg =
+        quota.reason === 'DAILY_LIMIT_REACHED'
+          ? `Daily sending limit reached (${quota.dailySent}/${quota.dailyLimit}). Queued for automatic retry.`
+          : `Monthly sending limit reached (${quota.monthlySent}/${quota.monthlyLimit}). Queued for automatic retry.`;
+      const emailLogId = await recordEmailDeliveryLog(
+        {
+          userId,
+          notificationId,
+          emailType,
+          recipientEmail: to,
+          subject,
+          status: 'QUEUED_LIMIT',
+          providerMessageId: null,
+          errorCode: 'EMAIL_QUOTA_QUEUED',
+          errorMessage: limitMsg,
+          attempts: 0,
+          idempotencyKey: effectiveKey,
+        },
+        { db }
+      );
+
+      const queuedAudit = {
+        actorId,
+        actorRoleCode,
+        collegeId,
+        action: 'EMAIL_DELIVERY_QUEUED',
+        entityType: 'USER_ACCOUNT',
+        entityId: userId,
+        detail: {
+          outcome: 'QUEUED',
+          emailType,
+          subject,
+          reason: quota.reason,
+          dailySent: quota.dailySent,
+          dailyLimit: quota.dailyLimit,
+          monthlySent: quota.monthlySent,
+          monthlyLimit: quota.monthlyLimit,
+          emailLogId,
+          ...extraAuditDetail,
+        },
+      };
+      await (db && typeof db.release === 'function'
+        ? safeWriteAuditFn(queuedAudit, { db })
+        : safeWriteAuditFn(queuedAudit)
+      ).catch(() => {});
+
+      return {
+        delivered: false,
+        queued: true,
+        queuedReason: quota.reason,
+        skipped: false,
+        skippedReason: null,
+        skippedNote: null,
+        mode: env.EMAIL_MODE,
+        messageId: null,
+        attempts: 0,
+        errorCode: 'EMAIL_QUOTA_QUEUED',
+        errorMessage: limitMsg,
+        emailLogId,
+        quota,
       };
     }
   }
