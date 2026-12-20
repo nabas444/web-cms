@@ -393,7 +393,7 @@ function serializeRoleRow({
   };
 }
 
-export async function getRolePermissionMatrixEnriched({ db = getPool() } = {}) {
+export async function getRolePermissionMatrixEnriched({ db = getPool(), env = null } = {}) {
   const [roleRows] = await db.query(
     `SELECT r.role_id, r.role_code, r.default_title, r.is_approving, r.is_pilot,
             r.permissions_version, r.updated_at,
@@ -451,8 +451,9 @@ export async function getRolePermissionMatrixEnriched({ db = getPool() } = {}) {
   const families = Object.values(ROLE_FAMILY).sort((a, b) => a.order - b.order);
   const categories = Object.values(PERMISSION_CATEGORY).sort((a, b) => a.order - b.order);
 
+  const activeEnv = env || getEnv();
   return {
-    enforcementMode: getEnv().PERMISSIONS_ENFORCEMENT,
+    enforcementMode: activeEnv.PERMISSIONS_ENFORCEMENT === 'database' ? 'database' : 'legacy',
     families,
     categories,
     permissions: permissionsCatalog,

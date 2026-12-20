@@ -845,6 +845,13 @@ export function AdminRolesPage() {
         }
       />
 
+      {data?.enforcementMode === 'legacy' && (
+        <InfoBanner tone="info" title="Permission control is not active yet">
+          Changes you save here are recorded but do not change what people can do yet. They will
+          take effect when permission control is switched on.
+        </InfoBanner>
+      )}
+
       <Card className="overflow-hidden !p-0">
         {/* Single aligned toolbar */}
         <div className="flex flex-col gap-3 border-b border-border bg-surface-subtle/40 px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between">

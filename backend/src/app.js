@@ -99,7 +99,7 @@ export function createApp(
   app.use('/api/v1/announcements', buildAnnouncementsRouter({ sessionMiddleware: sessionMw }));
   app.use('/api/v1/manage/announcements', buildManageAnnouncementsRouter({ sessionMiddleware: sessionMw }));
   app.use('/api/v1/college', buildCollegeRouter({ sessionMiddleware: sessionMw }));
-  app.use('/api/v1/admin', buildAdminRouter({ sessionMiddleware: sessionMw }));
+  app.use('/api/v1/admin', buildAdminRouter({ sessionMiddleware: sessionMw, env }));
   app.use('/api/v1/admin', buildAiAdminRouter({ sessionMiddleware: sessionMw }));
   app.use('/api/v1/ai', buildAiStudentRouter({ sessionMiddleware: sessionMw }));
   if (env.devLoginEnabled) {

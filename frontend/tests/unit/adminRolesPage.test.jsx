@@ -326,6 +326,24 @@ describe('Phase 1b: AdminRolesPage redesign & editor', () => {
     expect(/\b(SA-10|FR-\d+|BR-\d+|post-pilot|pilot)\b/i.test(bodyText)).toBe(false);
   });
 
+  it('shows the plain-language notice in legacy mode and removes it automatically in database mode', async () => {
+    // 1. Legacy mode -> notice is visible
+    getRoleMatrix.mockResolvedValueOnce({ ...MOCK_MATRIX, enforcementMode: 'legacy' });
+    const first = renderPage();
+    expect(
+      await screen.findByText(/Changes you save here are recorded but do not change what people can do yet/i)
+    ).toBeTruthy();
+    first.unmount();
+
+    // 2. Database mode -> notice is automatically absent
+    getRoleMatrix.mockResolvedValueOnce({ ...MOCK_MATRIX, enforcementMode: 'database' });
+    renderPage();
+    await screen.findAllByText('System Administrator');
+    expect(
+      screen.queryByText(/Changes you save here are recorded but do not change what people can do yet/i)
+    ).toBeNull();
+  });
+
   it('supports multi-character typing in search without losing focus and filters by permission label', async () => {
     const user = userEvent.setup();
     renderPage();

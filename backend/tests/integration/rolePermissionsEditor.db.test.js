@@ -91,6 +91,19 @@ describe.skipIf(!dbUp)('Phase 1b DB integration: Roles & Permissions editor endp
 
     expect(res.status).toBe(200);
     expect(res.body.enforcementMode).toBe('legacy');
+
+    // Verify GET /api/v1/admin/roles also reports 'database' when PERMISSIONS_ENFORCEMENT=database
+    const dbModeEnv = loadEnv({
+      NODE_ENV: 'test',
+      DB_NAME: loadEnv().DB_NAME_TEST,
+      EMAIL_MODE: 'console',
+      DEV_LOGIN_ENABLED: 'false',
+      PERMISSIONS_ENFORCEMENT: 'database',
+    });
+    const dbModeApp = makeInjectedApp(dbModeEnv, ROLE_CODE.SYSTEM_ADMIN, sysAdminUserId);
+    const dbModeRes = await request(dbModeApp).get('/api/v1/admin/roles');
+    expect(dbModeRes.status).toBe(200);
+    expect(dbModeRes.body.enforcementMode).toBe('database');
     expect(res.body.families.map((f) => f.key)).toEqual([
       'PLATFORM',
       'COLLEGE',

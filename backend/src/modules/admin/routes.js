@@ -140,7 +140,7 @@ import {
   getImportBatchDetail,
 } from './userImportService.js';
 
-export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
+export function buildAdminRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
   const guard = [sessionMiddleware, requireRole(ROLE_CODE.SYSTEM_ADMIN)];
   const inviteLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
@@ -426,7 +426,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
     wrap((req) => resendEmailLog(req.auth, Number(req.params.emailLogId)))
   );
 
-  router.get('/roles', ...guard, wrap(() => getRolePermissionMatrixEnriched()));
+  router.get('/roles', ...guard, wrap(() => getRolePermissionMatrixEnriched({ env })));
   router.put(
     '/roles/:roleId/permissions',
     ...guard,
