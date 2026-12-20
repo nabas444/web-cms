@@ -50,6 +50,7 @@ import {
 } from './academicStructureService.js';
 import {
   getAdminDashboard,
+  getAdminClearanceSummary,
   listColleges,
   createCollege,
   getCollegeDetail,
@@ -115,6 +116,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
   };
 
   router.get('/dashboard', ...guard, wrap((req) => getAdminDashboard(req.query)));
+  router.get('/clearance-summary', ...guard, wrap((req) => getAdminClearanceSummary(req.query)));
 
   router.get('/colleges', ...guard, wrap((req) => listColleges(req.query)));
   router.post(

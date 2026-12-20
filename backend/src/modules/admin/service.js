@@ -434,6 +434,166 @@ export async function getAdminDashboard(query = {}, { db = getPool(), now = new 
   };
 }
 
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatMonthLabel(ym) {
+  const [y, m] = String(ym || '').split('-').map(Number);
+  if (!y || !m || m < 1 || m > 12) return String(ym || '');
+  return `${MONTH_SHORT[m - 1]} ${y}`;
+}
+
+/**
+ * Aggregate-only completed clearance summary for System Admin.
+ * Returns counts grouped by college, form type, and month — never student PII or individual requests.
+ */
+export async function getAdminClearanceSummary(query = {}, { db = getPool(), now = new Date() } = {}) {
+  const range = parseDashboardDateRange(query, { now });
+
+  const rawCampus = query.campus && query.campus !== 'ALL' ? String(query.campus).trim() : null;
+  let collegeIdFilter = null;
+  if (query.collegeId !== undefined && query.collegeId !== '' && query.collegeId !== 'ALL') {
+    const parsedId = Number(query.collegeId);
+    if (!Number.isInteger(parsedId) || parsedId <= 0) {
+      throw Errors.validation('Invalid collegeId filter.', [
+        { field: 'collegeId', message: 'Must be a positive integer.' },
+      ]);
+    }
+    collegeIdFilter = parsedId;
+  }
+
+  const [activeCollegeRows] = await db.query(
+    `SELECT college_id, code, name_en, campus
+       FROM college
+      WHERE status = 'ACTIVE'
+      ORDER BY code ASC`
+  );
+  const filterOptions = {
+    campuses: [...new Set(activeCollegeRows.map((c) => c.campus).filter(Boolean))].sort(),
+    colleges: activeCollegeRows.map((c) => ({
+      collegeId: Number(c.college_id),
+      code: c.code,
+      name: c.name_en,
+      campus: c.campus,
+    })),
+  };
+
+  const colWhere = [];
+  const colParams = [];
+  if (rawCampus) {
+    colWhere.push('c.campus = ?');
+    colParams.push(rawCampus);
+  }
+  if (collegeIdFilter) {
+    colWhere.push('c.college_id = ?');
+    colParams.push(collegeIdFilter);
+  }
+  const colScopeSql = colWhere.length ? ` AND ${colWhere.join(' AND ')}` : '';
+
+  let totalCompleted = 0;
+  let byCollege = [];
+  let byFormType = [];
+  let byMonth = [];
+
+  if (!range.isFullyFuture) {
+    const compTimeSql = range.fromSql
+      ? ' AND cr.completed_at >= ? AND cr.completed_at < ?'
+      : ' AND cr.completed_at IS NOT NULL';
+    const compTimeParams = range.fromSql ? [range.fromSql, range.toSql] : [];
+    const baseParams = [...compTimeParams, ...colParams];
+
+    const [[totalRow]] = await db.query(
+      `SELECT COUNT(*) AS completed_cnt
+         FROM clearance_request cr
+         JOIN college c ON c.college_id = cr.college_id
+        WHERE cr.status = 'COMPLETED'${compTimeSql}${colScopeSql}`,
+      baseParams
+    );
+    totalCompleted = Number(totalRow?.completed_cnt ?? 0);
+
+    if (totalCompleted > 0) {
+      const [collegeRows] = await db.query(
+        `SELECT c.college_id, c.code, c.name_en, c.campus, COUNT(*) AS completed_cnt
+           FROM clearance_request cr
+           JOIN college c ON c.college_id = cr.college_id
+          WHERE cr.status = 'COMPLETED'${compTimeSql}${colScopeSql}
+          GROUP BY c.college_id, c.code, c.name_en, c.campus
+          ORDER BY completed_cnt DESC, c.code ASC`,
+        baseParams
+      );
+      byCollege = collegeRows.map((r) => {
+        const count = Number(r.completed_cnt ?? 0);
+        return {
+          collegeId: Number(r.college_id),
+          code: r.code,
+          name: r.name_en,
+          campus: r.campus,
+          completedCount: count,
+          sharePct: Math.round((count / totalCompleted) * 1000) / 10,
+        };
+      });
+
+      const [formRows] = await db.query(
+        `SELECT ft.form_type_id, ft.type_code, ft.official_form_no, ft.name_en, COUNT(*) AS completed_cnt
+           FROM clearance_request cr
+           JOIN college c ON c.college_id = cr.college_id
+           JOIN form_type ft ON ft.form_type_id = cr.form_type_id
+          WHERE cr.status = 'COMPLETED'${compTimeSql}${colScopeSql}
+          GROUP BY ft.form_type_id, ft.type_code, ft.official_form_no, ft.name_en
+          ORDER BY completed_cnt DESC, ft.type_code ASC`,
+        baseParams
+      );
+      byFormType = formRows.map((r) => {
+        const count = Number(r.completed_cnt ?? 0);
+        return {
+          formTypeId: Number(r.form_type_id),
+          typeCode: r.type_code,
+          officialFormNo: formatFormNoLabel(r.official_form_no),
+          name: r.name_en,
+          completedCount: count,
+          sharePct: Math.round((count / totalCompleted) * 1000) / 10,
+        };
+      });
+
+      const [monthRows] = await db.query(
+        `SELECT DATE_FORMAT(DATE_ADD(cr.completed_at, INTERVAL 3 HOUR), '%Y-%m') AS month_key,
+                COUNT(*) AS completed_cnt
+           FROM clearance_request cr
+           JOIN college c ON c.college_id = cr.college_id
+          WHERE cr.status = 'COMPLETED'${compTimeSql}${colScopeSql}
+          GROUP BY month_key
+          ORDER BY month_key ASC`,
+        baseParams
+      );
+      byMonth = monthRows.map((r) => ({
+        month: r.month_key,
+        label: formatMonthLabel(r.month_key),
+        completedCount: Number(r.completed_cnt ?? 0),
+      }));
+    }
+  }
+
+  return {
+    period: {
+      dateRange: range.dateRange,
+      from: range.fromDate,
+      to: range.toDate,
+      timezone: range.timezone,
+      days: range.days,
+      isFullyFuture: range.isFullyFuture,
+      isPartiallyFuture: range.isPartiallyFuture,
+    },
+    filters: {
+      campus: rawCampus || 'ALL',
+      collegeId: collegeIdFilter ? String(collegeIdFilter) : 'ALL',
+    },
+    filterOptions,
+    totalCompleted,
+    byCollege,
+    byFormType,
+    byMonth,
+  };
+}
+
 export async function listColleges(query = {}) {
   const where = ['1=1'];
   const params = [];

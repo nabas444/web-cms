@@ -173,6 +173,16 @@ export function AdminDashboardPage() {
                     query: { indexingStatus: 'INDEXED' },
                     ariaLabel: `View indexed AI knowledge documents (${kpi.value})`,
                   };
+                } else if (kpi.id === 'completed-clearances') {
+                  linkProps = {
+                    to: '/admin/clearance-summary',
+                    query: {
+                      ...filters.apiParams,
+                      campus: filters.campus,
+                      collegeId: filters.collegeId,
+                    },
+                    ariaLabel: `View completed clearances summary (${kpi.value})`,
+                  };
                 } else if (kpi.id === 'admins-officers') {
                   linkProps = {
                     to: '/admin/users',

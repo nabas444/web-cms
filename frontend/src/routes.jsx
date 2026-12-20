@@ -42,6 +42,7 @@ import { ManagedAnnouncementsPage } from './features/college-admin/ManagedAnnoun
 import { CollegeSettingsPage } from './features/college-admin/CollegeSettingsPage.jsx';
 import { CollegeAuditPage } from './features/college-admin/CollegeAuditPage.jsx';
 import { AdminDashboardPage } from './features/system-admin/AdminDashboardPage.jsx';
+import { AdminClearanceSummaryPage } from './features/system-admin/AdminClearanceSummaryPage.jsx';
 import { AdminCollegesPage } from './features/system-admin/AdminCollegesPage.jsx';
 import { AdminAcademicStructurePage } from './features/system-admin/AdminAcademicStructurePage.jsx';
 import { AdminUsersPage } from './features/system-admin/AdminUsersPage.jsx';
@@ -155,6 +156,7 @@ export function AppRoutes() {
       <Route element={<RoleGuard allowedRoles={['ROLE_SYSTEM_ADMIN']} />}>
         <Route element={<AppShell />}>
           <Route path="/admin" element={<AdminDashboardPage />} />
+          <Route path="/admin/clearance-summary" element={<AdminClearanceSummaryPage />} />
           <Route path="/admin/colleges" element={<AdminCollegesPage />} />
           <Route path="/admin/academic-structure" element={<AdminAcademicStructurePage />} />
           <Route path="/admin/users" element={<AdminUsersPage />} />

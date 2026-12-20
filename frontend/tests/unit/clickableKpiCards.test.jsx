@@ -14,11 +14,14 @@ class MockResizeObserver {
 globalThis.ResizeObserver = MockResizeObserver;
 
 const mockGetAdminDashboard = vi.fn();
+const mockGetAdminClearanceSummary = vi.fn();
 vi.mock('../../src/api/endpoints/admin.js', () => ({
   getAdminDashboard: (...args) => mockGetAdminDashboard(...args),
+  getAdminClearanceSummary: (...args) => mockGetAdminClearanceSummary(...args),
 }));
 
 import { AdminDashboardPage } from '../../src/features/system-admin/AdminDashboardPage.jsx';
+import { AdminClearanceSummaryPage } from '../../src/features/system-admin/AdminClearanceSummaryPage.jsx';
 
 function LocationEcho() {
   const loc = useLocation();
@@ -59,7 +62,7 @@ describe('Fix 3: Clickable KpiCard, ActiveFilterChips & Dashboard Card Links', (
     expect(screen.getByText('Completed Clearances')).toBeTruthy();
   });
 
-  it('navigates from System Admin Colleges & Active Admins & Officers cards with exact query params while keeping Completed Clearances non-clickable (FR-017)', async () => {
+  it('navigates from all 4 System Admin KPI cards including Completed Clearances -> /admin/clearance-summary with active query params', async () => {
     mockGetAdminDashboard.mockResolvedValue({
       period: { dateRange: '30d', from: '2026-11-21', to: '2026-12-20', isFullyFuture: false },
       filterOptions: {
@@ -91,6 +94,7 @@ describe('Fix 3: Clickable KpiCard, ActiveFilterChips & Dashboard Card Links', (
             <Route path="/admin/colleges" element={<LocationEcho />} />
             <Route path="/admin/users" element={<LocationEcho />} />
             <Route path="/admin/ai-knowledge" element={<LocationEcho />} />
+            <Route path="/admin/clearance-summary" element={<LocationEcho />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>
@@ -106,13 +110,54 @@ describe('Fix 3: Clickable KpiCard, ActiveFilterChips & Dashboard Card Links', (
     const aiLink = screen.getByRole('link', { name: 'View indexed AI knowledge documents (0)' });
     expect(aiLink.getAttribute('href')).toBe('/admin/ai-knowledge?indexingStatus=INDEXED');
 
-    // FR-017: Completed Clearances has no individual-requests link
-    expect(screen.queryByRole('link', { name: /Completed Clearances/i })).toBeNull();
+    // Completed Clearances links to aggregate-only /admin/clearance-summary
+    const completedLink = screen.getByRole('link', { name: 'View completed clearances summary (5)' });
+    expect(completedLink.getAttribute('href')).toBe('/admin/clearance-summary?dateRange=30d');
 
-    // Clicking Colleges card routes in-app without reload
-    fireEvent.click(collegesLink);
+    // Clicking Completed Clearances routes in-app without reload
+    fireEvent.click(completedLink);
     expect(await screen.findByTestId('dest-location')).toBeTruthy();
-    expect(screen.getByTestId('dest-location').textContent).toBe('/admin/colleges?status=ACTIVE');
+    expect(screen.getByTestId('dest-location').textContent).toBe(
+      '/admin/clearance-summary?dateRange=30d'
+    );
+  });
+
+  it('renders AdminClearanceSummaryPage with aggregate-only counts, removable filter chips, empty state, and zero spec text', async () => {
+    mockGetAdminClearanceSummary.mockResolvedValueOnce({
+      period: { dateRange: '30d', from: '2026-11-21', to: '2026-12-20', isFullyFuture: false },
+      filters: { campus: 'Arat Kilo', collegeId: 'ALL' },
+      filterOptions: {
+        campuses: ['6 Kilo', 'Arat Kilo'],
+        colleges: [{ collegeId: 1, code: 'CNCS', name: 'Natural Sciences', campus: 'Arat Kilo' }],
+      },
+      totalCompleted: 5,
+      byCollege: [
+        { collegeId: 1, code: 'CNCS', name: 'Natural Sciences', campus: 'Arat Kilo', completedCount: 5, sharePct: 100 },
+      ],
+      byFormType: [
+        { formTypeId: 1, typeCode: 'UNDERGRADUATE', officialFormNo: 'FORM CWR/01/2015', name: 'Undergraduate Clearance', completedCount: 5, sharePct: 100 },
+      ],
+      byMonth: [{ month: '2026-12', label: 'Dec 2026', completedCount: 5 }],
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/admin/clearance-summary?dateRange=30d&campus=Arat%20Kilo']}>
+          <Routes>
+            <Route path="/admin/clearance-summary" element={<AdminClearanceSummaryPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText('Completed Clearances Summary')).toBeTruthy();
+    expect(screen.getByText('Counts only. Individual student records are not shown.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Period: Last 30 days filter' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Campus: Arat Kilo filter' })).toBeTruthy();
+    expect(screen.getByText('Dec 2026')).toBeTruthy();
+    // Never show spec codes in UI
+    expect(container.textContent).not.toMatch(/\b(FR|BR|NFR)-\d+\b|Governance Boundary/i);
   });
 
   it('renders removable ActiveFilterChips and invokes remove/clear handlers', () => {

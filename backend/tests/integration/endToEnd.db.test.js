@@ -18,7 +18,7 @@ describe.skipIf(!dbReady)('Phases 01–11 live MySQL end-to-end integration (aau
     await resetTestDatabase();
     await runIdempotentMigrations(getPool());
     await runSeed();
-  });
+  }, 30_000);
 
   it('Phase 01–02: /api/v1/health reports db=up and /auth/dev-login sets aau_session cookie + /auth/me returns profile', async () => {
     const env = loadEnv({ NODE_ENV: 'test', DEV_LOGIN_ENABLED: 'true' });
@@ -171,16 +171,28 @@ describe.skipIf(!dbReady)('Phases 01–11 live MySQL end-to-end integration (aau
     expect(adminLogin.status).toBe(200);
     const adminCookie = adminLogin.headers['set-cookie'];
 
-    const [adminDash, activeUsers, activeColleges] = await Promise.all([
+    const [adminDash, activeUsers, activeColleges, clearanceSummary] = await Promise.all([
       request(app).get('/api/v1/admin/dashboard?dateRange=30d').set('Cookie', adminCookie),
       request(app).get('/api/v1/admin/users?scope=staff&status=ACTIVE').set('Cookie', adminCookie),
       request(app).get('/api/v1/admin/colleges?status=ACTIVE').set('Cookie', adminCookie),
+      request(app).get('/api/v1/admin/clearance-summary?dateRange=30d').set('Cookie', adminCookie),
     ]);
     expect(adminDash.status).toBe(200);
     expect(activeUsers.status).toBe(200);
     expect(activeColleges.status).toBe(200);
+    expect(clearanceSummary.status).toBe(200);
     expect(adminDash.body.aggregates.activeAdminsAndOfficers).toBe(activeUsers.body.total);
     expect(adminDash.body.aggregates.collegesActive).toBe(activeColleges.body.length);
+    // Completed Clearances card total === /admin/clearance-summary total (aggregate-only, no PII)
+    expect(clearanceSummary.body.totalCompleted).toBe(adminDash.body.aggregates.requestsCompleted);
+    const collegeSum = clearanceSummary.body.byCollege.reduce((s, r) => s + r.completedCount, 0);
+    const formSum = clearanceSummary.body.byFormType.reduce((s, r) => s + r.completedCount, 0);
+    const monthSum = clearanceSummary.body.byMonth.reduce((s, r) => s + r.completedCount, 0);
+    expect(collegeSum).toBe(clearanceSummary.body.totalCompleted);
+    expect(formSum).toBe(clearanceSummary.body.totalCompleted);
+    expect(monthSum).toBe(clearanceSummary.body.totalCompleted);
+    const summaryJson = JSON.stringify(clearanceSummary.body);
+    expect(summaryJson).not.toMatch(/studentName|studentNumber|referenceNo|university_email/i);
 
     // 2. College Admin parity (CNCS + CSS) + tampered ?collegeId=9999 ignored server-side
     for (const email of ['samuel.mekonnen@aau.edu.et', 'almaz.negash@aau.edu.et']) {
@@ -203,6 +215,12 @@ describe.skipIf(!dbReady)('Phases 01–11 live MySQL end-to-end integration (aau
       expect(caTampered.status).toBe(200);
       expect(caDash.body.counts.completed).toBe(caList.body.total);
       expect(caTampered.body.total).toBe(caList.body.total);
+
+      // Non-System-Admin must receive 403 on /admin/clearance-summary
+      const caSummaryBlocked = await request(app)
+        .get('/api/v1/admin/clearance-summary?dateRange=30d')
+        .set('Cookie', caCookie);
+      expect(caSummaryBlocked.status).toBe(403);
     }
 
     // 3. Officer parity + tampered ?officeId=9999 ignored server-side
@@ -225,5 +243,10 @@ describe.skipIf(!dbReady)('Phases 01–11 live MySQL end-to-end integration (aau
     expect(offTampered.status).toBe(200);
     expect(offDash.body.counts.decided).toBe(offList.body.total);
     expect(offTampered.body.total).toBe(offList.body.total);
+
+    const offSummaryBlocked = await request(app)
+      .get('/api/v1/admin/clearance-summary?dateRange=30d')
+      .set('Cookie', offCookie);
+    expect(offSummaryBlocked.status).toBe(403);
   });
 });

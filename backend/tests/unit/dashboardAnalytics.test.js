@@ -4,7 +4,7 @@ import {
   computeTrend,
   parseDashboardDateRange,
 } from '../../src/utils/dateRange.js';
-import { getAdminDashboard } from '../../src/modules/admin/service.js';
+import { getAdminDashboard, getAdminClearanceSummary } from '../../src/modules/admin/service.js';
 import { getCollegeDashboard, listCollegeRequests } from '../../src/modules/college/service.js';
 import { getOfficeDashboardData } from '../../src/modules/office/service.js';
 import { findOfficeTaskQueue } from '../../src/modules/office/repo.js';
@@ -325,5 +325,59 @@ describe('Fix 2: Dashboard Mathematical Invariants & Role Scoping', () => {
       expect(q.params[0]).toBe(9);
       expect(q.sql).toContain('ct.decided_at >= ? AND ct.decided_at < ?');
     }
+  });
+
+  it('Fix 3: getAdminClearanceSummary returns aggregate-only counts by college, form type, and month using Addis Ababa bounds', async () => {
+    const queries = [];
+    const mockDb = {
+      query: vi.fn(async (sql, params = []) => {
+        queries.push({ sql, params });
+        if (sql.includes('FROM college') && sql.includes("WHERE status = 'ACTIVE'")) {
+          return [[{ college_id: 1, code: 'CNCS', name_en: 'Natural Sciences', campus: 'Arat Kilo' }]];
+        }
+        if (sql.includes('SELECT COUNT(*) AS completed_cnt')) {
+          return [[{ completed_cnt: 3 }]];
+        }
+        if (sql.includes('GROUP BY c.college_id')) {
+          return [[{ college_id: 1, code: 'CNCS', name_en: 'Natural Sciences', campus: 'Arat Kilo', completed_cnt: 3 }]];
+        }
+        if (sql.includes('GROUP BY ft.form_type_id')) {
+          return [[{ form_type_id: 1, type_code: 'UNDERGRADUATE', official_form_no: 'CWR/01/2015', name_en: 'Undergraduate', completed_cnt: 3 }]];
+        }
+        if (sql.includes('GROUP BY month_key')) {
+          return [[{ month_key: '2026-12', completed_cnt: 3 }]];
+        }
+        return [[]];
+      }),
+    };
+
+    const res = await getAdminClearanceSummary(
+      { dateRange: 'custom', from: '2026-12-01', to: '2026-12-10', campus: 'Arat Kilo', collegeId: '1' },
+      { db: mockDb, now: FIXED_NOW }
+    );
+
+    expect(res.totalCompleted).toBe(3);
+    expect(res.byCollege).toEqual([
+      { collegeId: 1, code: 'CNCS', name: 'Natural Sciences', campus: 'Arat Kilo', completedCount: 3, sharePct: 100 },
+    ]);
+    expect(res.byFormType[0].completedCount).toBe(3);
+    expect(res.byMonth).toEqual([{ month: '2026-12', label: 'Dec 2026', completedCount: 3 }]);
+
+    // Verify Addis Ababa UTC bounds + campus + collegeId parameterised SQL
+    const totalQuery = queries.find((q) => q.sql.includes('SELECT COUNT(*) AS completed_cnt'));
+    expect(totalQuery.params).toContain('2026-11-30 21:00:00');
+    expect(totalQuery.params).toContain('2026-12-10 21:00:00');
+    expect(totalQuery.params).toContain('Arat Kilo');
+    expect(totalQuery.params).toContain(1);
+
+    // Future range returns clean zeros without querying clearance_request
+    const futureRes = await getAdminClearanceSummary(
+      { dateRange: 'custom', from: '2027-04-01', to: '2027-04-10' },
+      { db: mockDb, now: FIXED_NOW }
+    );
+    expect(futureRes.totalCompleted).toBe(0);
+    expect(futureRes.byCollege).toEqual([]);
+    expect(futureRes.byFormType).toEqual([]);
+    expect(futureRes.byMonth).toEqual([]);
   });
 });
