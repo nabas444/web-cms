@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
-import { requireRole } from '../../middleware/requireRole.js';
+import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
 import {
   createKnowledgeDocSchema,
@@ -20,9 +20,12 @@ import {
   getKnowledgeStoreStatus,
 } from './adminService.js';
 
-export function buildAiAdminRouter({ sessionMiddleware = requireSession } = {}) {
+export function buildAiAdminRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
-  const sysAdmin = [sessionMiddleware, requireRole(ROLE_CODE.SYSTEM_ADMIN)];
+  const sysAdmin = [
+    sessionMiddleware,
+    requirePermission('MANAGE_KNOWLEDGE_BASE', { legacyRoles: [ROLE_CODE.SYSTEM_ADMIN], env }),
+  ];
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 20 * 1024 * 1024 },

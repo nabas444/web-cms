@@ -6,6 +6,7 @@ import { writeAudit } from '../../services/auditService.js';
 import { invalidatePermissionCache } from '../../services/permissionService.js';
 import {
   APPROVING_PERMISSION_CODES,
+  COLLEGE_ADMIN_LOCKED_PERMISSIONS,
   NOT_YET_AVAILABLE_PERMISSIONS,
   PERMISSION_AVAILABILITY,
   PERMISSION_CATALOG,
@@ -107,6 +108,22 @@ function buildLostIdPaymentStrandReason(permLabel, { activeLostIdWorkflows, open
   return `${permLabel} cannot be removed while ${parts.join(' and ')}.`;
 }
 
+function getSystemAdminLockReason(lockedCode) {
+  const label = getPermissionMeta(lockedCode)?.label || lockedCode;
+  if (lockedCode === 'MONITOR_AGGREGATES') {
+    return `${label} is required on System Administrator so the home dashboard stays accessible after sign-in.`;
+  }
+  if (lockedCode === 'MANAGE_ROLE_ASSIGNMENTS') {
+    return `${label} is required on System Administrator so accounts and role assignments can always be managed or restored.`;
+  }
+  return `${label} is required on System Administrator so role management and audit access cannot be locked out.`;
+}
+
+function getCollegeAdminLockReason(lockedCode) {
+  const label = getPermissionMeta(lockedCode)?.label || lockedCode;
+  return `${label} is required on College Administrator so the college home dashboard and request views stay accessible.`;
+}
+
 /**
  * Computes per-role server-side constraints (locked permissions, allowed editable
  * permissions, and read-only state) from real database counts.
@@ -123,14 +140,25 @@ export function buildRoleConstraints({
   const currentSet = new Set(currentPermissionCodes);
   const lockedPermissions = [];
 
-  // 1. System Admin permanent self-lockout protection
+  // 1. System Admin permanent core/self-lockout protection
   if (roleCode === ROLE_CODE.SYSTEM_ADMIN) {
     for (const lockedCode of SYSTEM_ADMIN_LOCKED_PERMISSIONS) {
       if (currentSet.has(lockedCode)) {
-        const label = getPermissionMeta(lockedCode)?.label || lockedCode;
         lockedPermissions.push({
           code: lockedCode,
-          reason: `${label} is required on System Administrator so role management and audit access cannot be locked out.`,
+          reason: getSystemAdminLockReason(lockedCode),
+        });
+      }
+    }
+  }
+
+  // 1b. College Admin core dashboard/monitoring protection
+  if (roleCode === ROLE_CODE.COLLEGE_ADMIN) {
+    for (const lockedCode of COLLEGE_ADMIN_LOCKED_PERMISSIONS) {
+      if (currentSet.has(lockedCode)) {
+        lockedPermissions.push({
+          code: lockedCode,
+          reason: getCollegeAdminLockReason(lockedCode),
         });
       }
     }
@@ -302,15 +330,24 @@ export function validateRolePermissionUpdate({
     }
   }
 
-  // 5. System Admin permanent self-lockout guard
+  // 5. System Admin permanent core/self-lockout guard
   if (roleCode === ROLE_CODE.SYSTEM_ADMIN) {
     for (const lockedCode of SYSTEM_ADMIN_LOCKED_PERMISSIONS) {
       if (!requestedSet.has(lockedCode)) {
-        const label = getPermissionMeta(lockedCode)?.label || lockedCode;
-        throw Errors.validation(
-          `System Administrator must keep "${label}" so role management and audit log access cannot be locked out.`,
-          [{ field: 'permissions', message: `${lockedCode} is required on System Administrator.` }]
-        );
+        throw Errors.validation(getSystemAdminLockReason(lockedCode), [
+          { field: 'permissions', message: `${lockedCode} is required on System Administrator.` },
+        ]);
+      }
+    }
+  }
+
+  // 5a. College Admin core dashboard/monitoring guard
+  if (roleCode === ROLE_CODE.COLLEGE_ADMIN) {
+    for (const lockedCode of COLLEGE_ADMIN_LOCKED_PERMISSIONS) {
+      if (!requestedSet.has(lockedCode)) {
+        throw Errors.validation(getCollegeAdminLockReason(lockedCode), [
+          { field: 'permissions', message: `${lockedCode} is required on College Administrator.` },
+        ]);
       }
     }
   }
