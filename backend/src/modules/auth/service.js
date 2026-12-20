@@ -10,7 +10,7 @@ import {
   safeWriteAudit,
 } from '../../services/auditService.js';
 import {
-  pickPrimaryAssignment,
+  validateResolvedRoleIntegrity,
   getInactivityMinutes,
   signSessionToken,
   buildSessionUser,
@@ -41,6 +41,19 @@ async function issueSessionForRecord(
   const userCollegeId =
     record.assignments?.[0]?.college_id ?? record.student?.college_id ?? null;
 
+  if (record.user.status === 'REMOVED' || record.user.removed_at) {
+    await recordFailedFn({
+      actorId: Number(record.user.user_id),
+      collegeId: userCollegeId,
+      reasonCode: ERROR_CODES.ACCOUNT_REMOVED,
+      ipAddress: requestMeta.ipAddress,
+      userAgent: requestMeta.userAgent,
+    });
+    throw Errors.forbidden(
+      ERROR_CODES.ACCOUNT_REMOVED,
+      'This account has been removed and can no longer access the system. Contact the System Administrator if you believe this is an error.'
+    );
+  }
   if (record.user.status === 'SUSPENDED') {
     await recordFailedFn({
       actorId: Number(record.user.user_id),
@@ -65,16 +78,18 @@ async function issueSessionForRecord(
     throw Errors.forbidden(ERROR_CODES.ACCOUNT_INACTIVE, 'This account is inactive.');
   }
 
-  const primary = pickPrimaryAssignment(record.assignments);
-  if (!primary) {
+  let primary;
+  try {
+    primary = validateResolvedRoleIntegrity(record);
+  } catch (roleErr) {
     await recordFailedFn({
       actorId: Number(record.user.user_id),
       collegeId: userCollegeId,
-      reasonCode: ERROR_CODES.NO_ROLE,
+      reasonCode: roleErr?.code || ERROR_CODES.NO_ROLE,
       ipAddress: requestMeta.ipAddress,
       userAgent: requestMeta.userAgent,
     });
-    throw Errors.forbidden(ERROR_CODES.NO_ROLE, 'No role is assigned to this account.');
+    throw roleErr;
   }
 
   const markSignInFn = deps.markSignIn || markSignIn;

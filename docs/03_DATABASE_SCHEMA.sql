@@ -151,7 +151,7 @@ CREATE TABLE user_account (
   full_name         VARCHAR(160) NOT NULL,
   phone             VARCHAR(30)  NULL,
   photo_file_id     BIGINT UNSIGNED NULL,               -- optional; placeholder when NULL (FK added below)
-  status            ENUM('INVITED','ACTIVE','SUSPENDED','INACTIVE') NOT NULL DEFAULT 'INVITED',
+  status            ENUM('INVITED','ACTIVE','SUSPENDED','INACTIVE','REMOVED') NOT NULL DEFAULT 'INVITED',
   google_subject    VARCHAR(64) NULL,                   -- set at first Google sign-in
   language          CHAR(2) NOT NULL DEFAULT 'en',
   notify_in_app     TINYINT(1) NOT NULL DEFAULT 1,
@@ -162,9 +162,13 @@ CREATE TABLE user_account (
   digest_mode       ENUM('NONE','DAILY') NOT NULL DEFAULT 'NONE',
   digest_time       TIME NULL,
   last_sign_in_at       DATETIME(3) NULL,
-  welcome_email_sent_at DATETIME(3) NULL,               -- set atomically on first successful sign-in
-  deactivated_at        DATETIME(3) NULL,
-  deactivated_reason VARCHAR(500) NULL,
+  welcome_email_sent_at   DATETIME(3) NULL,               -- set atomically on first successful sign-in
+  sessions_revoked_before DATETIME(3) NULL,               -- tokens issued before this timestamp are rejected
+  deactivated_at          DATETIME(3) NULL,
+  deactivated_reason      VARCHAR(500) NULL,
+  removed_at              DATETIME(3) NULL,               -- soft-delete timestamp (email & student ID stay reserved)
+  removed_by              BIGINT UNSIGNED NULL,
+  removed_reason          VARCHAR(500) NULL,
   created_at        DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (user_id),
   UNIQUE KEY uq_user_email (university_email),

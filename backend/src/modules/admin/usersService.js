@@ -331,7 +331,8 @@ export async function listAllUsers(query = {}) {
        SUM(status = 'ACTIVE') AS active_cnt,
        SUM(status = 'INVITED') AS invited_cnt,
        SUM(status = 'SUSPENDED') AS suspended_cnt,
-       SUM(status = 'INACTIVE') AS inactive_cnt
+       SUM(status = 'INACTIVE') AS inactive_cnt,
+       SUM(status = 'REMOVED') AS removed_cnt
       FROM user_account`
   );
 
@@ -358,6 +359,7 @@ export async function listAllUsers(query = {}) {
       pendingInvite: Number(statusAgg?.invited_cnt ?? 0),
       suspended: Number(statusAgg?.suspended_cnt ?? 0),
       deactivated: Number(statusAgg?.inactive_cnt ?? 0),
+      removed: Number(statusAgg?.removed_cnt ?? 0),
       roleBreakdown: [
         { key: 'STUDENT', name: 'Students', value: counts.STUDENT },
         { key: 'OFFICER', name: 'Officers', value: counts.OFFICER },
@@ -508,7 +510,8 @@ export async function getUserDetail(userId) {
             (google_subject IS NOT NULL) AS google_linked,
             language, notify_in_app, notify_email,
             email_delivery_status, email_delivery_note, email_delivery_updated_at,
-            last_sign_in_at, deactivated_at, deactivated_reason, created_at
+            last_sign_in_at, deactivated_at, deactivated_reason,
+            removed_at, removed_reason, created_at
        FROM user_account
       WHERE user_id = ?
       LIMIT 1`,
@@ -599,6 +602,8 @@ export async function getUserDetail(userId) {
     lastSignInAt: u.last_sign_in_at ? new Date(u.last_sign_in_at).toISOString() : null,
     deactivatedAt: u.deactivated_at ? new Date(u.deactivated_at).toISOString() : null,
     deactivatedReason: u.deactivated_reason ?? null,
+    removedAt: u.removed_at ? new Date(u.removed_at).toISOString() : null,
+    removedReason: u.removed_reason ?? null,
     createdAt: new Date(u.created_at).toISOString(),
     studentProfile: sp
       ? {
@@ -607,12 +612,20 @@ export async function getUserDetail(userId) {
           collegeCode: sp.college_code,
           collegeName: sp.college_name,
           campus: sp.campus,
+          schoolUnitId: sp.school_unit_id ? Number(sp.school_unit_id) : null,
           departmentId: sp.department_id ? Number(sp.department_id) : null,
           departmentName: sp.department_name ?? null,
           programId: Number(sp.program_id),
           programName: sp.program_name,
           level: sp.level,
+          qualificationCode: sp.qualification_code ?? null,
           modality: sp.modality,
+          deliveryModalityCode: sp.delivery_modality_code ?? null,
+          scheduleCode: sp.schedule_code ?? null,
+          termCategoryCode: sp.term_category_code ?? null,
+          studentPopulationCode: sp.student_population_code ?? null,
+          admissionPathwayCode: sp.admission_pathway_code ?? null,
+          programArrangementCode: sp.program_arrangement_code ?? null,
           yearClass: sp.year_class ? Number(sp.year_class) : null,
           sponsorshipStatus: sp.sponsorship_status,
           academicStatus: sp.academic_status,
@@ -1007,7 +1020,7 @@ export async function createUser(auth, body) {
 }
 
 export async function updateUser(auth, userId, body) {
-  return withTransaction(async (conn) => {
+  await withTransaction(async (conn) => {
     const [[beforeUser]] = await conn.query(
       'SELECT user_id, full_name, phone, status FROM user_account WHERE user_id = ? LIMIT 1',
       [userId]
@@ -1152,15 +1165,25 @@ export async function updateUser(auth, userId, body) {
       },
       { db: conn }
     );
-
-    return getUserDetail(userId);
   });
+
+  return getUserDetail(userId);
 }
 
-export async function changeUserRole(auth, userId, { roleGroup, collegeId = null, officeId = null, reason = null }) {
-  return withTransaction(async (conn) => {
-    const [[user]] = await conn.query('SELECT user_id, status FROM user_account WHERE user_id = ? LIMIT 1', [userId]);
+export async function changeUserRole(auth, userId, body = {}) {
+  const { roleGroup, collegeId = null, officeId = null, reason = null } = body;
+  await withTransaction(async (conn) => {
+    const [[user]] = await conn.query(
+      'SELECT user_id, university_email, status, removed_at FROM user_account WHERE user_id = ? LIMIT 1 FOR UPDATE',
+      [userId]
+    );
     if (!user) throw Errors.notFound('User not found.');
+    if (user.status === 'REMOVED' || user.removed_at) {
+      throw Errors.conflict(
+        ERROR_CODES.ACCOUNT_REMOVED,
+        'Removed accounts cannot change roles.'
+      );
+    }
 
     const [currentRoles] = await conn.query(
       `SELECT ra.assignment_id, r.role_code, ra.college_id, ra.office_id
@@ -1182,6 +1205,7 @@ export async function changeUserRole(auth, userId, { roleGroup, collegeId = null
     let nextScopeType;
     let nextCollegeId = null;
     let nextOfficeId = null;
+    let studentProfileSummary = null;
 
     if (roleGroup === 'SYSTEM_ADMIN') {
       const [[r]] = await conn.query("SELECT role_id, role_code FROM role WHERE role_code = 'ROLE_SYSTEM_ADMIN' LIMIT 1");
@@ -1194,6 +1218,15 @@ export async function changeUserRole(auth, userId, { roleGroup, collegeId = null
           { field: 'collegeId', message: 'Required.' },
         ]);
       }
+      const [[col]] = await conn.query(
+        'SELECT college_id, status FROM college WHERE college_id = ? LIMIT 1',
+        [collegeId]
+      );
+      if (!col || col.status !== 'ACTIVE') {
+        throw Errors.validation('Select an active college for College Administrator.', [
+          { field: 'collegeId', message: 'Active college is required.' },
+        ]);
+      }
       const [[existingAdmin]] = await conn.query(
         `SELECT ra.assignment_id FROM role_assignment ra
            JOIN role r ON r.role_id = ra.role_id
@@ -1204,7 +1237,7 @@ export async function changeUserRole(auth, userId, { roleGroup, collegeId = null
       if (existingAdmin) {
         throw Errors.conflict(
           ERROR_CODES.ADMIN_ALREADY_EXISTS,
-          'This college already has an active College Administrator (FR-010).'
+          'This college already has an active College Administrator.'
         );
       }
       const [[r]] = await conn.query("SELECT role_id, role_code FROM role WHERE role_code = 'ROLE_COLLEGE_ADMIN' LIMIT 1");
@@ -1222,7 +1255,9 @@ export async function changeUserRole(auth, userId, { roleGroup, collegeId = null
         [officeId]
       );
       if (!office) {
-        throw Errors.validation('Select an active office.', [{ field: 'officeId', message: 'Required.' }]);
+        throw Errors.validation('Select an active clearing office.', [
+          { field: 'officeId', message: 'Active clearing office is required.' },
+        ]);
       }
       nextRoleId = office.default_role_id;
       nextRoleCode = office.role_code;
@@ -1230,23 +1265,229 @@ export async function changeUserRole(auth, userId, { roleGroup, collegeId = null
       nextCollegeId = nextScopeType === 'CROSS_COLLEGE' ? null : Number(office.college_id);
       nextOfficeId = Number(office.office_id);
     } else if (roleGroup === 'STUDENT') {
-      const [[sp]] = await conn.query('SELECT college_id FROM student_profile WHERE user_id = ? LIMIT 1', [userId]);
-      const resolvedCollegeId = collegeId ? Number(collegeId) : sp?.college_id ? Number(sp.college_id) : null;
-      if (!resolvedCollegeId) {
-        throw Errors.validation('College is required for Student role.', [{ field: 'collegeId', message: 'Required.' }]);
+      const [[existingSp]] = await conn.query(
+        'SELECT * FROM student_profile WHERE user_id = ? LIMIT 1',
+        [userId]
+      );
+      const studentNumber = String(body.studentNumber ?? existingSp?.student_number ?? '').trim();
+      if (!studentNumber) {
+        throw Errors.validation('Student ID is required for the Student role.', [
+          { field: 'studentNumber', message: 'Student ID is required.' },
+        ]);
       }
+      const [[dupSn]] = await conn.query(
+        'SELECT user_id FROM student_profile WHERE student_number = ? AND user_id <> ? LIMIT 1',
+        [studentNumber, userId]
+      );
+      if (dupSn) {
+        throw Errors.conflict(
+          ERROR_CODES.DUPLICATE_CODE,
+          `Student ID "${studentNumber}" is already assigned to another account.`,
+          [{ field: 'studentNumber', message: 'Duplicate Student ID.' }]
+        );
+      }
+
+      const resolvedCollegeId = collegeId
+        ? Number(collegeId)
+        : existingSp?.college_id
+          ? Number(existingSp.college_id)
+          : null;
+      if (!resolvedCollegeId) {
+        throw Errors.validation('College is required for Student role.', [
+          { field: 'collegeId', message: 'College is required.' },
+        ]);
+      }
+      const [[col]] = await conn.query(
+        'SELECT college_id, status FROM college WHERE college_id = ? LIMIT 1',
+        [resolvedCollegeId]
+      );
+      if (!col || col.status !== 'ACTIVE') {
+        throw Errors.validation('Select an active college or academic unit.', [
+          { field: 'collegeId', message: 'Selected college must be active.' },
+        ]);
+      }
+
+      const resolvedProgramId = body.programId
+        ? Number(body.programId)
+        : existingSp?.program_id
+          ? Number(existingSp.program_id)
+          : null;
+      if (!resolvedProgramId) {
+        throw Errors.validation('Academic program is required for Student role.', [
+          { field: 'programId', message: 'Academic program is required.' },
+        ]);
+      }
+      const [[prog]] = await conn.query(
+        'SELECT program_id, college_id, school_unit_id, department_id, level, qualification_code, modality, status FROM program WHERE program_id = ? LIMIT 1',
+        [resolvedProgramId]
+      );
+      if (!prog || prog.status !== 'ACTIVE' || Number(prog.college_id) !== resolvedCollegeId) {
+        throw Errors.validation('Select an active academic program belonging to the chosen college.', [
+          { field: 'programId', message: 'Program must be active and match the selected college.' },
+        ]);
+      }
+      if (body.level && body.level !== prog.level) {
+        throw Errors.validation('Selected study level does not match the chosen academic program.', [
+          { field: 'level', message: `Selected program is ${prog.level.toLowerCase()}.` },
+        ]);
+      }
+
+      let resolvedDeptId =
+        body.departmentId !== undefined
+          ? body.departmentId
+            ? Number(body.departmentId)
+            : null
+          : prog.department_id
+            ? Number(prog.department_id)
+            : existingSp?.department_id
+              ? Number(existingSp.department_id)
+              : null;
+      let deptSchoolUnitId = null;
+      if (resolvedDeptId) {
+        const [[dept]] = await conn.query(
+          'SELECT department_id, school_unit_id, status FROM department WHERE department_id = ? AND college_id = ? LIMIT 1',
+          [resolvedDeptId, resolvedCollegeId]
+        );
+        if (!dept || dept.status !== 'ACTIVE') {
+          throw Errors.validation('Select an active department belonging to the chosen college.', [
+            { field: 'departmentId', message: 'Department does not belong to the selected college.' },
+          ]);
+        }
+        if (prog.department_id && Number(prog.department_id) !== resolvedDeptId) {
+          throw Errors.validation('Selected program belongs to a different department.', [
+            { field: 'departmentId', message: 'Department does not match the selected program.' },
+          ]);
+        }
+        deptSchoolUnitId = dept.school_unit_id ? Number(dept.school_unit_id) : null;
+      }
+
+      let resolvedSchoolUnitId = body.schoolUnitId
+        ? Number(body.schoolUnitId)
+        : prog.school_unit_id
+          ? Number(prog.school_unit_id)
+          : deptSchoolUnitId ?? (existingSp?.school_unit_id ? Number(existingSp.school_unit_id) : null);
+      if (body.schoolUnitId) {
+        const [[school]] = await conn.query(
+          "SELECT unit_id FROM academic_unit WHERE unit_id = ? AND college_id = ? AND unit_type = 'SCHOOL' AND status = 'ACTIVE' LIMIT 1",
+          [body.schoolUnitId, resolvedCollegeId]
+        );
+        if (!school) {
+          throw Errors.validation('Selected constituent school does not belong to the chosen college.', [
+            { field: 'schoolUnitId', message: 'Constituent school must belong to the selected college.' },
+          ]);
+        }
+        resolvedSchoolUnitId = Number(school.unit_id);
+      }
+
+      let resolvedLegacyModality = body.modality || prog.modality || existingSp?.modality || MODALITY.REGULAR;
+      if (body.deliveryModalityCode) {
+        const [[refMod]] = await conn.query(
+          'SELECT legacy_modality FROM ref_delivery_modality WHERE code = ? LIMIT 1',
+          [body.deliveryModalityCode]
+        );
+        if (refMod?.legacy_modality) resolvedLegacyModality = refMod.legacy_modality;
+      }
+
+      const sponsorship =
+        body.sponsorshipStatus || existingSp?.sponsorship_status || SPONSORSHIP_STATUS.GOVERNMENT_SPONSORED;
+      const population =
+        body.studentPopulationCode ||
+        existingSp?.student_population_code ||
+        (sponsorship === SPONSORSHIP_STATUS.FOREIGN ? 'INTERNATIONAL' : 'LOCAL_DOMESTIC');
+      const isInternational =
+        sponsorship === SPONSORSHIP_STATUS.FOREIGN || population === 'INTERNATIONAL';
+      const resolvedLevel = body.level || prog.level || STUDY_LEVEL.UNDERGRADUATE;
+      const resolvedQual = body.qualificationCode || prog.qualification_code || existingSp?.qualification_code || null;
+      const resolvedDelivery =
+        body.deliveryModalityCode ||
+        existingSp?.delivery_modality_code ||
+        (resolvedLegacyModality === 'EVENING' ? 'EXTENSION' : 'REGULAR');
+      const resolvedSchedule =
+        body.scheduleCode ||
+        existingSp?.schedule_code ||
+        (resolvedLegacyModality === 'EVENING' ? 'EVENING' : 'DAYTIME');
+      const resolvedTerm = body.termCategoryCode || existingSp?.term_category_code || 'REGULAR_SEMESTER';
+      const resolvedPathway = body.admissionPathwayCode || existingSp?.admission_pathway_code || 'STANDARD';
+      const resolvedArrangement =
+        body.programArrangementCode || existingSp?.program_arrangement_code || 'SINGLE_MAJOR';
+      const resolvedAcademic = body.academicStatus || existingSp?.academic_status || 'ACTIVE';
+      const resolvedYear =
+        body.yearClass !== undefined
+          ? body.yearClass
+            ? Number(body.yearClass)
+            : null
+          : existingSp?.year_class ?? 1;
+
+      await conn.query(
+        `INSERT INTO student_profile
+           (user_id, student_number, college_id, school_unit_id, program_id, department_id,
+            modality, delivery_modality_code, schedule_code, term_category_code,
+            level, qualification_code, is_foreign, sponsorship_status,
+            student_population_code, admission_pathway_code, program_arrangement_code,
+            academic_status, year_class)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           student_number = VALUES(student_number),
+           college_id = VALUES(college_id),
+           school_unit_id = VALUES(school_unit_id),
+           program_id = VALUES(program_id),
+           department_id = VALUES(department_id),
+           modality = VALUES(modality),
+           delivery_modality_code = VALUES(delivery_modality_code),
+           schedule_code = VALUES(schedule_code),
+           term_category_code = VALUES(term_category_code),
+           level = VALUES(level),
+           qualification_code = VALUES(qualification_code),
+           is_foreign = VALUES(is_foreign),
+           sponsorship_status = VALUES(sponsorship_status),
+           student_population_code = VALUES(student_population_code),
+           admission_pathway_code = VALUES(admission_pathway_code),
+           program_arrangement_code = VALUES(program_arrangement_code),
+           academic_status = VALUES(academic_status),
+           year_class = VALUES(year_class)`,
+        [
+          userId,
+          studentNumber,
+          resolvedCollegeId,
+          resolvedSchoolUnitId ?? null,
+          Number(prog.program_id),
+          resolvedDeptId,
+          resolvedLegacyModality,
+          resolvedDelivery,
+          resolvedSchedule,
+          resolvedTerm,
+          resolvedLevel,
+          resolvedQual,
+          isInternational ? 1 : 0,
+          sponsorship,
+          population,
+          resolvedPathway,
+          resolvedArrangement,
+          resolvedAcademic,
+          resolvedYear,
+        ]
+      );
+
       const [[r]] = await conn.query("SELECT role_id, role_code FROM role WHERE role_code = 'ROLE_STUDENT' LIMIT 1");
       nextRoleId = r.role_id;
       nextRoleCode = r.role_code;
       nextScopeType = 'COLLEGE';
       nextCollegeId = resolvedCollegeId;
+      studentProfileSummary = {
+        studentNumber,
+        collegeId: resolvedCollegeId,
+        departmentId: resolvedDeptId,
+        programId: Number(prog.program_id),
+        level: resolvedLevel,
+        yearClass: resolvedYear,
+      };
     } else {
       throw Errors.validation('Invalid role group.');
     }
 
-    // Check BR-007 role conflict just in case (single active role replacement avoids conflicts)
     assertNoAdminRegistrarConflict([], nextRoleCode);
 
+    // Replace all active role assignments and immediately revoke existing sessions
     await conn.query("UPDATE role_assignment SET status = 'INACTIVE' WHERE user_id = ? AND status = 'ACTIVE'", [
       userId,
     ]);
@@ -1255,6 +1496,10 @@ export async function changeUserRole(auth, userId, { roleGroup, collegeId = null
          (user_id, role_id, scope_type, college_id, office_id, valid_from, status, created_by)
        VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)`,
       [userId, nextRoleId, nextScopeType, nextCollegeId, nextOfficeId, relativeDate(0), auth.userId]
+    );
+    await conn.query(
+      'UPDATE user_account SET sessions_revoked_before = CURRENT_TIMESTAMP(3) WHERE user_id = ?',
+      [userId]
     );
 
     await writeAudit(
@@ -1267,14 +1512,110 @@ export async function changeUserRole(auth, userId, { roleGroup, collegeId = null
         entityId: userId,
         detail: {
           before: { roles: currentCodes },
-          after: { roleCode: nextRoleCode, scopeType: nextScopeType, collegeId: nextCollegeId, officeId: nextOfficeId },
+          after: {
+            roleCode: nextRoleCode,
+            scopeType: nextScopeType,
+            collegeId: nextCollegeId,
+            officeId: nextOfficeId,
+            ...(studentProfileSummary ? { studentProfile: studentProfileSummary } : {}),
+          },
+          sessionsRevoked: true,
           reason: reason?.trim() || null,
         },
       },
       { db: conn }
     );
+  });
 
-    return getUserDetail(userId);
+  return getUserDetail(userId);
+}
+
+export async function removeUserAccount(auth, userId, { reason, confirmEmail }) {
+  const cleanReason = String(reason || '').trim();
+  const cleanConfirm = String(confirmEmail || '').trim().toLowerCase();
+
+  if (cleanReason.length < 5) {
+    throw Errors.validation('Please provide a reason (at least 5 characters).', [
+      { field: 'reason', message: 'Reason must be at least 5 characters.' },
+    ]);
+  }
+  assertNotSelfTarget(auth.userId, userId, 'remove');
+
+  return withTransaction(async (conn) => {
+    const [[u]] = await conn.query(
+      'SELECT user_id, university_email, full_name, status, removed_at FROM user_account WHERE user_id = ? LIMIT 1 FOR UPDATE',
+      [userId]
+    );
+    if (!u) throw Errors.notFound('User not found.');
+    if (u.status === 'REMOVED' || u.removed_at) {
+      throw Errors.conflict(ERROR_CODES.ACCOUNT_REMOVED, 'This account has already been removed.');
+    }
+    if (cleanConfirm !== String(u.university_email).toLowerCase()) {
+      throw Errors.validation('Confirmation email does not match this account.', [
+        { field: 'confirmEmail', message: 'Enter the exact account email to confirm removal.' },
+      ]);
+    }
+
+    await assertNotLastActiveSystemAdmin(conn, [userId]);
+
+    const [activeRoles] = await conn.query(
+      `SELECT r.role_code, ra.college_id, ra.office_id
+         FROM role_assignment ra
+         JOIN role r ON r.role_id = ra.role_id
+        WHERE ra.user_id = ? AND ra.status = 'ACTIVE'`,
+      [userId]
+    );
+
+    const nowSql = toMysqlDatetime(new Date());
+    await conn.query(
+      `UPDATE user_account
+          SET status = 'REMOVED',
+              google_subject = NULL,
+              sessions_revoked_before = ?,
+              removed_at = ?,
+              removed_by = ?,
+              removed_reason = ?,
+              deactivated_at = COALESCE(deactivated_at, ?),
+              deactivated_reason = COALESCE(deactivated_reason, ?)
+        WHERE user_id = ?`,
+      [nowSql, nowSql, auth.userId, cleanReason, nowSql, cleanReason, userId]
+    );
+    await conn.query("UPDATE role_assignment SET status = 'INACTIVE' WHERE user_id = ? AND status = 'ACTIVE'", [
+      userId,
+    ]);
+
+    const auditCollegeId = activeRoles[0]?.college_id ? Number(activeRoles[0].college_id) : null;
+    await writeAudit(
+      {
+        actorId: auth.userId,
+        actorRoleCode: auth.primaryRoleCode,
+        collegeId: auditCollegeId,
+        action: 'USER_REMOVED',
+        entityType: 'USER_ACCOUNT',
+        entityId: Number(userId),
+        detail: {
+          before: {
+            status: u.status,
+            roles: activeRoles.map((r) => r.role_code),
+          },
+          after: {
+            status: 'REMOVED',
+            roles: [],
+            emailReserved: true,
+          },
+          reason: cleanReason,
+        },
+      },
+      { db: conn }
+    );
+
+    return {
+      userId: Number(userId),
+      email: u.university_email,
+      fullName: u.full_name,
+      status: 'REMOVED',
+      removedAt: new Date().toISOString(),
+    };
   });
 }
 
@@ -1302,6 +1643,12 @@ export async function changeUserStatus(
       [userId]
     );
     if (!u) throw Errors.notFound('User not found.');
+    if (u.status === 'REMOVED') {
+      throw Errors.conflict(
+        ERROR_CODES.ACCOUNT_REMOVED,
+        'Removed accounts cannot be reactivated or modified.'
+      );
+    }
 
     if (nextStatus === 'SUSPENDED' || nextStatus === 'INACTIVE') {
       assertNotSelfTarget(auth.userId, userId, nextStatus === 'SUSPENDED' ? 'suspend' : 'deactivate');
@@ -1310,15 +1657,17 @@ export async function changeUserStatus(
 
     let roleLabel = null;
     if (nextStatus === 'INACTIVE') {
+      const nowSql = toMysqlDatetime(new Date());
       await conn.query(
-        'UPDATE user_account SET status = ?, deactivated_at = ?, deactivated_reason = ? WHERE user_id = ?',
-        ['INACTIVE', toMysqlDatetime(new Date()), cleanReason, userId]
+        'UPDATE user_account SET status = ?, sessions_revoked_before = ?, deactivated_at = ?, deactivated_reason = ? WHERE user_id = ?',
+        ['INACTIVE', nowSql, nowSql, cleanReason, userId]
       );
       await conn.query("UPDATE role_assignment SET status = 'INACTIVE' WHERE user_id = ?", [userId]);
     } else if (nextStatus === 'SUSPENDED') {
+      const nowSql = toMysqlDatetime(new Date());
       await conn.query(
-        'UPDATE user_account SET status = ?, deactivated_at = ?, deactivated_reason = ? WHERE user_id = ?',
-        ['SUSPENDED', toMysqlDatetime(new Date()), cleanReason, userId]
+        'UPDATE user_account SET status = ?, sessions_revoked_before = ?, deactivated_at = ?, deactivated_reason = ? WHERE user_id = ?',
+        ['SUSPENDED', nowSql, nowSql, cleanReason, userId]
       );
     } else {
       // Reactivate -> ACTIVE

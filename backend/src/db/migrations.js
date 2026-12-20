@@ -19,9 +19,13 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
         AND COLUMN_NAME = 'status'
       LIMIT 1`
   );
-  if (userStatusCol && !String(userStatusCol.colType || '').includes("'SUSPENDED'")) {
+  if (
+    userStatusCol &&
+    (!String(userStatusCol.colType || '').includes("'SUSPENDED'") ||
+      !String(userStatusCol.colType || '').includes("'REMOVED'"))
+  ) {
     await db.query(
-      "ALTER TABLE user_account MODIFY COLUMN status ENUM('INVITED','ACTIVE','SUSPENDED','INACTIVE') NOT NULL DEFAULT 'INVITED'"
+      "ALTER TABLE user_account MODIFY COLUMN status ENUM('INVITED','ACTIVE','SUSPENDED','INACTIVE','REMOVED') NOT NULL DEFAULT 'INVITED'"
     );
   }
 
@@ -171,6 +175,26 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
       table: 'office',
       column: 'deactivated_reason',
       ddl: 'ALTER TABLE office ADD COLUMN deactivated_reason VARCHAR(255) NULL AFTER deactivated_by',
+    },
+    {
+      table: 'user_account',
+      column: 'sessions_revoked_before',
+      ddl: 'ALTER TABLE user_account ADD COLUMN sessions_revoked_before DATETIME(3) NULL AFTER welcome_email_sent_at',
+    },
+    {
+      table: 'user_account',
+      column: 'removed_at',
+      ddl: 'ALTER TABLE user_account ADD COLUMN removed_at DATETIME(3) NULL AFTER deactivated_reason',
+    },
+    {
+      table: 'user_account',
+      column: 'removed_by',
+      ddl: 'ALTER TABLE user_account ADD COLUMN removed_by BIGINT UNSIGNED NULL AFTER removed_at',
+    },
+    {
+      table: 'user_account',
+      column: 'removed_reason',
+      ddl: 'ALTER TABLE user_account ADD COLUMN removed_reason VARCHAR(500) NULL AFTER removed_by',
     },
   ];
   for (const col of additiveCols) {

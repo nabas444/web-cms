@@ -13,6 +13,7 @@ import {
   Card,
   Dialog,
   ErrorState,
+  Field,
   InfoBanner,
   PageHeader,
   Skeleton,
@@ -29,6 +30,7 @@ const STATUS_BADGE = {
   INVITED: { tone: 'info', label: 'Pending invite' },
   SUSPENDED: { tone: 'warning', label: 'Suspended' },
   INACTIVE: { tone: 'neutral', label: 'Deactivated' },
+  REMOVED: { tone: 'danger', label: 'Removed' },
 };
 
 const DETAIL_TABS = [
@@ -83,15 +85,19 @@ export function AdminUserDetailPage() {
   const { userId } = useParams();
   const { user: currentUser } = useAuth();
   const [tab, setTab] = useState('profile');
-  const [modal, setModal] = useState(null); // 'suspend' | 'deactivate' | 'reactivate' | 'reset' | 'flag-email' | 'restore-email'
+  const [modal, setModal] = useState(null); // 'suspend' | 'deactivate' | 'reactivate' | 'reset' | 'remove' | 'flag-email' | 'restore-email'
   const [reason, setReason] = useState('');
+  const [confirmEmail, setConfirmEmail] = useState('');
   const [modalErr, setModalErr] = useState(null);
   const [toast, setToast] = useState(null);
   const [resendingLogId, setResendingLogId] = useState(null);
   const [savingEmailFlag, setSavingEmailFlag] = useState(false);
 
   const { user, isLoading, error, refetch } = useAdminUserDetail(userId);
-  const { changeStatus, resendInvite, resetAccess, isMutating } = useUsersAdmin({ page: 1, pageSize: 1 });
+  const { changeStatus, removeAccount, resendInvite, resetAccess, isMutating } = useUsersAdmin({
+    page: 1,
+    pageSize: 1,
+  });
 
   if (isLoading) {
     return (
@@ -132,6 +138,20 @@ export function AdminUserDetailPage() {
         }
         await resetAccess({ userId: user.userId, reason: reason.trim() });
         setToast({ tone: 'success', message: 'Google sign-in link reset.' });
+      } else if (modal === 'remove') {
+        if (reason.trim().length < 5) {
+          setModalErr('A reason (at least 5 characters) is required to remove an account.');
+          return;
+        }
+        if (confirmEmail.trim().toLowerCase() !== String(user.email).toLowerCase()) {
+          setModalErr('Type the exact account email to confirm permanent removal.');
+          return;
+        }
+        await removeAccount({
+          userId: user.userId,
+          payload: { reason: reason.trim(), confirmEmail: confirmEmail.trim().toLowerCase() },
+        });
+        setToast({ tone: 'success', message: 'Account removed. History preserved and email reserved.' });
       } else if (modal === 'flag-email' || modal === 'restore-email') {
         setSavingEmailFlag(true);
         try {
@@ -204,77 +224,92 @@ export function AdminUserDetailPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {user.status !== 'INACTIVE' && user.status !== 'SUSPENDED' && (
+          {user.status !== 'REMOVED' && (
+            <div className="flex flex-wrap items-center gap-2">
+              {user.status !== 'INACTIVE' && user.status !== 'SUSPENDED' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={isMutating}
+                  onClick={() =>
+                    resendInvite(user.userId)
+                      .then((res) => {
+                        setToast(formatEmailOutcomeToast('Invite processed.', res?.emailDelivery));
+                        refetch();
+                      })
+                      .catch((err) => setToast({ tone: 'danger', message: err.message }))
+                  }
+                >
+                  Resend invite
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 size="sm"
-                loading={isMutating}
-                onClick={() =>
-                  resendInvite(user.userId)
-                    .then((res) => {
-                      setToast(formatEmailOutcomeToast('Invite processed.', res?.emailDelivery));
-                      refetch();
-                    })
-                    .catch((err) => setToast({ tone: 'danger', message: err.message }))
-                }
+                disabled={isSelf}
+                onClick={() => {
+                  setReason('');
+                  setModalErr(null);
+                  setModal('reset');
+                }}
               >
-                Resend invite
+                Reset access
               </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={isSelf}
-              onClick={() => {
-                setReason('');
-                setModalErr(null);
-                setModal('reset');
-              }}
-            >
-              Reset access
-            </Button>
-            {user.status === 'ACTIVE' || user.status === 'INVITED' ? (
+              {user.status === 'ACTIVE' || user.status === 'INVITED' ? (
+                <Button
+                  variant="danger-outline"
+                  size="sm"
+                  disabled={isSelf}
+                  onClick={() => {
+                    setReason('');
+                    setModalErr(null);
+                    setModal('suspend');
+                  }}
+                >
+                  Suspend
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setReason('');
+                    setModalErr(null);
+                    setModal('reactivate');
+                  }}
+                >
+                  Reactivate
+                </Button>
+              )}
+              {user.status !== 'INACTIVE' && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={isSelf}
+                  onClick={() => {
+                    setReason('');
+                    setModalErr(null);
+                    setModal('deactivate');
+                  }}
+                >
+                  Deactivate
+                </Button>
+              )}
               <Button
                 variant="danger-outline"
                 size="sm"
                 disabled={isSelf}
                 onClick={() => {
                   setReason('');
+                  setConfirmEmail('');
                   setModalErr(null);
-                  setModal('suspend');
+                  setModal('remove');
                 }}
               >
-                Suspend
+                Remove account
               </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  setReason('');
-                  setModalErr(null);
-                  setModal('reactivate');
-                }}
-              >
-                Reactivate
-              </Button>
-            )}
-            {user.status !== 'INACTIVE' && (
-              <Button
-                variant="danger"
-                size="sm"
-                disabled={isSelf}
-                onClick={() => {
-                  setReason('');
-                  setModalErr(null);
-                  setModal('deactivate');
-                }}
-              >
-                Deactivate
-              </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </Card>
 
@@ -556,13 +591,15 @@ export function AdminUserDetailPage() {
             ? `Suspend ${user.fullName}?`
             : modal === 'deactivate'
               ? `Deactivate ${user.fullName}?`
-              : modal === 'reset'
-                ? `Reset Google access for ${user.fullName}?`
-                : modal === 'flag-email'
-                  ? `Disable outbound email for ${user.fullName}?`
-                  : modal === 'restore-email'
-                    ? `Restore email deliverability for ${user.fullName}?`
-                    : `Reactivate ${user.fullName}?`
+              : modal === 'remove'
+                ? `Remove account: ${user.fullName}?`
+                : modal === 'reset'
+                  ? `Reset Google access for ${user.fullName}?`
+                  : modal === 'flag-email'
+                    ? `Disable outbound email for ${user.fullName}?`
+                    : modal === 'restore-email'
+                      ? `Restore email deliverability for ${user.fullName}?`
+                      : `Reactivate ${user.fullName}?`
         }
         onClose={() => setModal(null)}
         footer={
@@ -571,18 +608,41 @@ export function AdminUserDetailPage() {
               Cancel
             </Button>
             <Button
-              variant={modal === 'suspend' || modal === 'deactivate' ? 'danger' : 'primary'}
+              variant={modal === 'suspend' || modal === 'deactivate' || modal === 'remove' ? 'danger' : 'primary'}
               loading={isMutating || savingEmailFlag}
               onClick={handleConfirm}
             >
-              Confirm
+              {modal === 'remove' ? 'Remove account' : 'Confirm'}
             </Button>
           </>
         }
       >
         <div className="space-y-3">
           {modalErr && <InfoBanner tone="danger">{modalErr}</InfoBanner>}
-          {modal === 'reactivate' ? (
+          {modal === 'remove' ? (
+            <>
+              <InfoBanner tone="danger">
+                This permanently removes sign-in access. Clearance and audit history remain preserved,
+                and neither the email address nor Student ID can be reused.
+              </InfoBanner>
+              <Field
+                id="detail-remove-confirm-email"
+                label={`Type ${user.email} to confirm`}
+                required
+                value={confirmEmail}
+                onChange={(e) => setConfirmEmail(e.target.value)}
+                placeholder={user.email}
+              />
+              <Textarea
+                id="detail-action-reason"
+                label="Reason (required, at least 5 characters)"
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={3}
+              />
+            </>
+          ) : modal === 'reactivate' ? (
             <p className="text-sm text-ink-muted">Restore active sign-in access for this account.</p>
           ) : modal === 'restore-email' ? (
             <p className="text-sm text-ink-muted">

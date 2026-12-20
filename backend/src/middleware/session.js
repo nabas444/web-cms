@@ -5,7 +5,7 @@ import {
   signSessionToken,
   cookieOptions,
   getInactivityMinutes,
-  pickPrimaryAssignment,
+  validateResolvedRoleIntegrity,
 } from '../services/sessionService.js';
 import { recordSessionExpiredAudit } from '../services/auditService.js';
 import { findUserSessionById } from '../modules/auth/repo.js';
@@ -48,6 +48,13 @@ export function createSessionMiddleware({
       if (!record) {
         throw Errors.unauthenticated(ERROR_CODES.UNAUTHENTICATED, 'Sign in required.');
       }
+      if (record.user.status === 'REMOVED' || record.user.removed_at) {
+        res.clearCookie(env.SESSION_COOKIE_NAME, { path: '/' });
+        throw Errors.forbidden(
+          ERROR_CODES.ACCOUNT_REMOVED,
+          'This account has been removed and can no longer access the system. Contact the System Administrator if you believe this is an error.'
+        );
+      }
       if (record.user.status === 'SUSPENDED') {
         res.clearCookie(env.SESSION_COOKIE_NAME, { path: '/' });
         throw Errors.forbidden(
@@ -60,9 +67,23 @@ export function createSessionMiddleware({
         throw Errors.forbidden(ERROR_CODES.ACCOUNT_INACTIVE, 'This account is inactive.');
       }
 
-      const primary = pickPrimaryAssignment(record.assignments);
-      if (!primary) {
-        throw Errors.forbidden(ERROR_CODES.NO_ROLE, 'No role is assigned to this account.');
+      if (record.user.sessions_revoked_before && typeof decoded.iat === 'number') {
+        const revokedBeforeMs = new Date(record.user.sessions_revoked_before).getTime();
+        if (Number.isFinite(revokedBeforeMs) && decoded.iat * 1000 < revokedBeforeMs) {
+          res.clearCookie(env.SESSION_COOKIE_NAME, { path: '/' });
+          throw Errors.unauthenticated(
+            ERROR_CODES.SESSION_REVOKED,
+            'Your role or account permissions were updated. Please sign in again.'
+          );
+        }
+      }
+
+      let primary;
+      try {
+        primary = validateResolvedRoleIntegrity(record);
+      } catch (roleErr) {
+        res.clearCookie(env.SESSION_COOKIE_NAME, { path: '/' });
+        throw roleErr;
       }
 
       const inactivityMinutes = await getInactivityMinutes();

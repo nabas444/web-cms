@@ -29,12 +29,14 @@ import {
 } from '../../design-system/components/index.js';
 import { formatDateTime } from '../shared/formatters.js';
 import { AddUserDialog } from './AddUserDialog.jsx';
+import { ChangeRoleDialog } from './ChangeRoleDialog.jsx';
 
 const STATUS_BADGE = {
   ACTIVE: { tone: 'success', label: 'Active' },
   INVITED: { tone: 'info', label: 'Pending invite' },
   SUSPENDED: { tone: 'warning', label: 'Suspended' },
   INACTIVE: { tone: 'neutral', label: 'Deactivated' },
+  REMOVED: { tone: 'danger', label: 'Removed' },
 };
 
 const EMAIL_DELIVERY_BADGE = {
@@ -101,80 +103,94 @@ function UserRowActions({ row, isSelf, onAction }) {
             <Icons.User aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
             View profile
           </Link>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => trigger('edit')}
-            className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle"
-          >
-            <Icons.Settings aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
-            Edit details
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            disabled={isSelf && row.roleGroup === 'SYSTEM_ADMIN'}
-            onClick={() => trigger('role')}
-            className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:text-ink-disabled"
-          >
-            <Icons.Shield aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
-            Change role
-          </button>
-          {row.status === 'ACTIVE' || row.status === 'INVITED' ? (
-            <button
-              type="button"
-              role="menuitem"
-              disabled={isSelf}
-              onClick={() => trigger('suspend')}
-              className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-warning-text hover:bg-status-warning-bg disabled:cursor-not-allowed disabled:text-ink-disabled"
-            >
-              <Icons.AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
-              Suspend
-            </button>
-          ) : (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => trigger('reactivate')}
-              className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-success-text hover:bg-status-success-bg"
-            >
-              <Icons.CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
-              Reactivate
-            </button>
+          {row.status !== 'REMOVED' && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => trigger('edit')}
+                className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle"
+              >
+                <Icons.Settings aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
+                Edit details
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={isSelf && row.roleGroup === 'SYSTEM_ADMIN'}
+                onClick={() => trigger('role')}
+                className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:text-ink-disabled"
+              >
+                <Icons.Shield aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
+                Change role
+              </button>
+              {row.status === 'ACTIVE' || row.status === 'INVITED' ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={isSelf}
+                  onClick={() => trigger('suspend')}
+                  className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-warning-text hover:bg-status-warning-bg disabled:cursor-not-allowed disabled:text-ink-disabled"
+                >
+                  <Icons.AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
+                  Suspend
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => trigger('reactivate')}
+                  className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-success-text hover:bg-status-success-bg"
+                >
+                  <Icons.CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
+                  Reactivate
+                </button>
+              )}
+              {row.status !== 'INACTIVE' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={isSelf}
+                  onClick={() => trigger('deactivate')}
+                  className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-danger-text hover:bg-status-danger-bg disabled:cursor-not-allowed disabled:text-ink-disabled"
+                >
+                  <Icons.XCircle aria-hidden="true" className="h-3.5 w-3.5" />
+                  Deactivate
+                </button>
+              )}
+              {row.status !== 'INACTIVE' && row.status !== 'SUSPENDED' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => trigger('invite')}
+                  className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle"
+                >
+                  <Icons.Mail aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
+                  Resend invite
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                disabled={isSelf}
+                onClick={() => trigger('reset')}
+                className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:text-ink-disabled"
+              >
+                <Icons.RotateCcw aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
+                Reset access
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={isSelf}
+                onClick={() => trigger('remove')}
+                className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-danger-text hover:bg-status-danger-bg disabled:cursor-not-allowed disabled:text-ink-disabled"
+              >
+                <Icons.Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                Remove account
+              </button>
+            </>
           )}
-          {row.status !== 'INACTIVE' && (
-            <button
-              type="button"
-              role="menuitem"
-              disabled={isSelf}
-              onClick={() => trigger('deactivate')}
-              className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-status-danger-text hover:bg-status-danger-bg disabled:cursor-not-allowed disabled:text-ink-disabled"
-            >
-              <Icons.XCircle aria-hidden="true" className="h-3.5 w-3.5" />
-              Deactivate
-            </button>
-          )}
-          {row.status !== 'INACTIVE' && row.status !== 'SUSPENDED' && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => trigger('invite')}
-              className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle"
-            >
-              <Icons.Mail aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
-              Resend invite
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            disabled={isSelf}
-            onClick={() => trigger('reset')}
-            className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:text-ink-disabled"
-          >
-            <Icons.RotateCcw aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
-            Reset access
-          </button>
         </div>
       </Popover>
     </div>
@@ -197,10 +213,11 @@ export function AdminUsersPage() {
 
   const [selectedIds, setSelectedIds] = useState([]);
   const [addOpen, setAddOpen] = useState(false);
+  const [roleTarget, setRoleTarget] = useState(null);
   const [modal, setModal] = useState(null); // { type, row } | { type: 'bulk-suspend' | 'bulk-college' }
   const [reason, setReason] = useState('');
+  const [confirmEmail, setConfirmEmail] = useState('');
   const [editForm, setEditForm] = useState({ fullName: '', phone: '' });
-  const [roleForm, setRoleForm] = useState({ roleGroup: 'OFFICER', collegeId: '', officeId: '' });
   const [bulkCollegeId, setBulkCollegeId] = useState('');
   const [modalErr, setModalErr] = useState(null);
   const [toast, setToast] = useState(null);
@@ -232,6 +249,7 @@ export function AdminUsersPage() {
     updateUser,
     changeRole,
     changeStatus,
+    removeAccount,
     resendInvite,
     resetAccess,
     runBulkAction,
@@ -324,6 +342,7 @@ export function AdminUsersPage() {
   function handleRowAction(type, row) {
     setModalErr(null);
     setReason('');
+    setConfirmEmail('');
     if (type === 'invite') {
       resendInvite(row.userId)
         .then((res) =>
@@ -332,14 +351,12 @@ export function AdminUsersPage() {
         .catch((err) => setToast({ tone: 'danger', message: err.message }));
       return;
     }
+    if (type === 'role') {
+      setRoleTarget(row);
+      return;
+    }
     if (type === 'edit') {
       setEditForm({ fullName: row.fullName, phone: row.phone || '' });
-    } else if (type === 'role') {
-      setRoleForm({
-        roleGroup: row.roleGroup || 'OFFICER',
-        collegeId: row.collegeId ? String(row.collegeId) : '',
-        officeId: row.officeId ? String(row.officeId) : '',
-      });
     }
     setModal({ type, row });
   }
@@ -382,17 +399,23 @@ export function AdminUsersPage() {
           payload: { fullName: editForm.fullName.trim(), phone: editForm.phone.trim() || null },
         });
         setToast({ tone: 'success', message: `Updated details for ${modal.row.fullName}.` });
-      } else if (modal.type === 'role') {
-        await changeRole({
+      } else if (modal.type === 'remove') {
+        if (reason.trim().length < 5) {
+          setModalErr('Please enter a reason (at least 5 characters).');
+          return;
+        }
+        if (confirmEmail.trim().toLowerCase() !== String(modal.row.email).toLowerCase()) {
+          setModalErr('Type the exact account email to confirm permanent removal.');
+          return;
+        }
+        await removeAccount({
           userId: modal.row.userId,
-          payload: {
-            roleGroup: roleForm.roleGroup,
-            collegeId: roleForm.collegeId ? Number(roleForm.collegeId) : null,
-            officeId: roleForm.officeId ? Number(roleForm.officeId) : null,
-            reason: reason.trim() || null,
-          },
+          payload: { reason: reason.trim(), confirmEmail: confirmEmail.trim().toLowerCase() },
         });
-        setToast({ tone: 'success', message: `Updated role for ${modal.row.fullName}.` });
+        setToast({
+          tone: 'success',
+          message: `Removed account ${modal.row.fullName}. History preserved and email reserved.`,
+        });
       } else if (modal.type === 'bulk-suspend') {
         if (reason.trim().length < 3) {
           setModalErr('A short reason is required for bulk suspend.');
@@ -697,6 +720,7 @@ export function AdminUsersPage() {
               { value: 'INVITED', label: 'Pending invite' },
               { value: 'SUSPENDED', label: 'Suspended' },
               { value: 'INACTIVE', label: 'Deactivated' },
+              { value: 'REMOVED', label: 'Removed' },
             ],
           },
         ]}
@@ -822,6 +846,21 @@ export function AdminUsersPage() {
         }}
       />
 
+      <ChangeRoleDialog
+        open={Boolean(roleTarget)}
+        userRow={roleTarget}
+        lookups={lookups}
+        onRefreshLookups={refetchLookups}
+        onClose={() => setRoleTarget(null)}
+        onConfirm={async (uid, payload) => {
+          await changeRole({ userId: uid, payload });
+          setToast({
+            tone: 'success',
+            message: `Updated role for ${roleTarget?.fullName}. Previous sessions signed out.`,
+          });
+        }}
+      />
+
       {/* Action Confirmation & Edit Dialogs */}
       <Dialog
         open={Boolean(modal)}
@@ -830,14 +869,14 @@ export function AdminUsersPage() {
             ? `Suspend ${modal.row.fullName}?`
             : modal?.type === 'deactivate'
               ? `Deactivate ${modal.row.fullName}?`
-              : modal?.type === 'reactivate'
-                ? `Reactivate ${modal.row.fullName}?`
-                : modal?.type === 'reset'
-                  ? `Reset Google access for ${modal.row.fullName}?`
-                  : modal?.type === 'edit'
-                    ? `Edit ${modal.row.fullName}`
-                    : modal?.type === 'role'
-                      ? `Change role for ${modal.row.fullName}`
+              : modal?.type === 'remove'
+                ? `Remove account: ${modal.row.fullName}?`
+                : modal?.type === 'reactivate'
+                  ? `Reactivate ${modal.row.fullName}?`
+                  : modal?.type === 'reset'
+                    ? `Reset Google access for ${modal.row.fullName}?`
+                    : modal?.type === 'edit'
+                      ? `Edit ${modal.row.fullName}`
                       : modal?.type === 'bulk-suspend'
                         ? `Suspend ${selectedIds.length} selected users?`
                         : modal?.type === 'bulk-college'
@@ -852,14 +891,17 @@ export function AdminUsersPage() {
             </Button>
             <Button
               variant={
-                modal?.type === 'deactivate' || modal?.type === 'suspend' || modal?.type === 'bulk-suspend'
+                modal?.type === 'deactivate' ||
+                modal?.type === 'suspend' ||
+                modal?.type === 'remove' ||
+                modal?.type === 'bulk-suspend'
                   ? 'danger'
                   : 'primary'
               }
               loading={isMutating}
               onClick={handleConfirmModal}
             >
-              Confirm
+              {modal?.type === 'remove' ? 'Remove account' : 'Confirm'}
             </Button>
           </>
         }
@@ -913,55 +955,28 @@ export function AdminUsersPage() {
             </div>
           )}
 
-          {modal?.type === 'role' && (
+          {modal?.type === 'remove' && (
             <div className="space-y-3">
-              <Select
-                id="change-role-group"
-                label="New role"
-                value={roleForm.roleGroup}
-                onChange={(e) => setRoleForm({ ...roleForm, roleGroup: e.target.value })}
-                options={[
-                  { value: 'STUDENT', label: 'Student' },
-                  { value: 'OFFICER', label: 'Approving Officer' },
-                  { value: 'COLLEGE_ADMIN', label: 'College Administrator' },
-                  { value: 'SYSTEM_ADMIN', label: 'System Administrator' },
-                ]}
-              />
-              {(roleForm.roleGroup === 'COLLEGE_ADMIN' || roleForm.roleGroup === 'STUDENT') && (
-                <Select
-                  id="change-role-college"
-                  label="College"
-                  value={roleForm.collegeId}
-                  onChange={(e) => setRoleForm({ ...roleForm, collegeId: e.target.value })}
-                  options={[
-                    { value: '', label: 'Select college…' },
-                    ...(lookups.colleges || []).map((c) => ({
-                      value: String(c.collegeId),
-                      label: `${c.code} — ${c.name}`,
-                    })),
-                  ]}
-                />
-              )}
-              {roleForm.roleGroup === 'OFFICER' && (
-                <Select
-                  id="change-role-office"
-                  label="Office"
-                  value={roleForm.officeId}
-                  onChange={(e) => setRoleForm({ ...roleForm, officeId: e.target.value })}
-                  options={[
-                    { value: '', label: 'Select active office…' },
-                    ...(lookups.offices || []).map((o) => ({
-                      value: String(o.officeId),
-                      label: o.collegeCode ? `${o.collegeCode} · ${o.title}` : `${o.title} (Cross-college)`,
-                    })),
-                  ]}
-                />
-              )}
+              <InfoBanner tone="danger">
+                This permanently removes sign-in access for <strong>{modal.row.fullName}</strong>.
+                Clearance and audit records remain preserved, and neither the email address nor Student ID can be reused.
+              </InfoBanner>
               <Field
-                id="change-role-reason"
-                label="Reason (optional)"
+                id="remove-user-confirm-email"
+                label={`Type ${modal.row.email} to confirm`}
+                required
+                value={confirmEmail}
+                onChange={(e) => setConfirmEmail(e.target.value)}
+                placeholder={modal.row.email}
+              />
+              <Textarea
+                id="remove-user-reason"
+                label="Reason (required, at least 5 characters)"
+                required
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
+                placeholder="State the administrative reason for removing this account…"
+                rows={3}
               />
             </div>
           )}

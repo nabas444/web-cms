@@ -209,9 +209,30 @@ export const updateAdminUserSchema = z.object({
 
 export const changeUserRoleSchema = z.object({
   roleGroup: z.enum(['STUDENT', 'OFFICER', 'COLLEGE_ADMIN', 'SYSTEM_ADMIN']),
+  studentNumber: z.string().trim().max(30).optional().nullable(),
   collegeId: z.number().int().positive().optional().nullable(),
+  schoolUnitId: z.number().int().positive().optional().nullable(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  programId: z.number().int().positive().optional().nullable(),
+  level: z.enum(['UNDERGRADUATE', 'GRADUATE']).optional().nullable(),
+  qualificationCode: z.string().trim().max(40).optional().nullable(),
+  modality: z.enum(['REGULAR', 'EVENING']).optional().nullable(),
+  deliveryModalityCode: z.string().trim().max(40).optional().nullable(),
+  scheduleCode: z.string().trim().max(40).optional().nullable(),
+  termCategoryCode: z.string().trim().max(40).optional().nullable(),
+  studentPopulationCode: z.string().trim().max(40).optional().nullable(),
+  admissionPathwayCode: z.string().trim().max(40).optional().nullable(),
+  programArrangementCode: z.string().trim().max(40).optional().nullable(),
+  yearClass: z.number().int().min(1).max(8).optional().nullable(),
+  sponsorshipStatus: z.enum(['GOVERNMENT_SPONSORED', 'SELF_SPONSORED', 'FOREIGN']).optional().nullable(),
+  academicStatus: z.enum(['ACTIVE', 'DROPPED', 'WITHDRAWN', 'GRADUATED', 'LEFT']).optional().nullable(),
   officeId: z.number().int().positive().optional().nullable(),
   reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const removeUserAccountSchema = z.object({
+  reason: z.string().trim().min(5, 'Please provide a reason (at least 5 characters).').max(500),
+  confirmEmail: z.string().trim().email().max(160),
 });
 
 export const changeUserStatusSchema = z.object({

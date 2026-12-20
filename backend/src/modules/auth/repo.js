@@ -6,6 +6,7 @@ async function loadSessionBundle(user, db) {
     `SELECT ra.assignment_id, r.role_code, r.default_title, ra.scope_type,
             ra.college_id, c.code AS college_code, c.name_en AS college_name, c.campus AS college_campus,
             ra.office_id, o.title_en AS office_title, o.scope_type AS office_scope_type,
+            o.status AS office_status,
             ot.type_code AS office_type_code,
             od.name_en AS office_department_name,
             ra.valid_from, ra.valid_until, ra.status
@@ -24,7 +25,8 @@ async function loadSessionBundle(user, db) {
 
   const [students] = await db.query(
     `SELECT sp.student_number, sp.level, sp.modality, sp.is_foreign, sp.sponsorship_status,
-            sp.academic_status, sp.college_id, c.code AS college_code, c.name_en AS college_name, c.campus AS college_campus,
+            sp.academic_status, sp.college_id, sp.program_id, sp.department_id,
+            c.code AS college_code, c.name_en AS college_name, c.campus AS college_campus,
             d.name_en AS department_name, p.name_en AS program_name
        FROM student_profile sp
        JOIN college c ON c.college_id = sp.college_id
@@ -70,7 +72,7 @@ export async function findSeededUsers(db = getPool()) {
 export async function findUserSessionByEmail(email, db = getPool()) {
   const [users] = await db.query(
     `SELECT user_id, university_email, full_name, language, status, photo_file_id,
-            google_subject, last_sign_in_at
+            google_subject, last_sign_in_at, sessions_revoked_before, removed_at
        FROM user_account
       WHERE university_email = ?
       LIMIT 1`,
@@ -84,7 +86,7 @@ export async function findUserSessionByEmail(email, db = getPool()) {
 export async function findUserSessionById(userId, db = getPool()) {
   const [users] = await db.query(
     `SELECT user_id, university_email, full_name, language, status, photo_file_id,
-            google_subject, last_sign_in_at
+            google_subject, last_sign_in_at, sessions_revoked_before, removed_at
        FROM user_account
       WHERE user_id = ?
       LIMIT 1`,

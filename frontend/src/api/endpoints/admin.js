@@ -79,6 +79,10 @@ export function changeAdminUserStatus(userId, payload) {
   return apiRequest(`/admin/users/${userId}/status`, { method: 'POST', body: payload });
 }
 
+export function removeAdminUserAccount(userId, payload) {
+  return apiRequest(`/admin/users/${userId}/remove`, { method: 'POST', body: payload });
+}
+
 export function resendAdminUserInvite(userId) {
   return apiRequest(`/admin/users/${userId}/resend-invite`, { method: 'POST' });
 }

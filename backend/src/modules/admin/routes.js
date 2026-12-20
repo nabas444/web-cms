@@ -32,6 +32,7 @@ import {
   updateAdminUserSchema,
   changeUserRoleSchema,
   changeUserStatusSchema,
+  removeUserAccountSchema,
   resetUserAccessSchema,
   bulkUserActionSchema,
   commitUserImportSchema,
@@ -105,6 +106,7 @@ import {
   updateUser,
   changeUserRole,
   changeUserStatus,
+  removeUserAccount,
   resendUserInvite,
   resetUserAccess,
   bulkUserAction,
@@ -359,6 +361,12 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
     ...guard,
     validateBody(changeUserStatusSchema),
     wrap((req) => changeUserStatus(req.auth, Number(req.params.userId), req.body))
+  );
+  router.post(
+    '/users/:userId/remove',
+    ...guard,
+    validateBody(removeUserAccountSchema),
+    wrap((req) => removeUserAccount(req.auth, Number(req.params.userId), req.body))
   );
   router.post(
     '/users/:userId/deactivate',

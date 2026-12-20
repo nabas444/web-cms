@@ -1,9 +1,93 @@
 import jwt from 'jsonwebtoken';
 import { getEnv } from '../config/env.js';
-import { ROLE_PRIORITY, homePathForRole } from '../config/constants.js';
+import { ROLE_CODE, ROLE_PRIORITY, homePathForRole } from '../config/constants.js';
 import { configService } from './configService.js';
 import { Errors, ERROR_CODES } from '../utils/errors.js';
 import { addMinutes, toIsoDate } from '../utils/dates.js';
+
+const RECOGNIZED_ROLES = new Set(Object.values(ROLE_CODE));
+
+/**
+ * Validates that an authenticated user's resolved role assignments are
+ * recognised, mutually consistent (a student cannot also hold a staff role),
+ * and backed by the required data for that role.
+ * Throws a 403 AppError with an actionable message if invalid or incomplete.
+ */
+export function validateResolvedRoleIntegrity(record) {
+  const assignments = Array.isArray(record?.assignments) ? record.assignments : [];
+  if (assignments.length === 0) {
+    throw Errors.forbidden(
+      ERROR_CODES.NO_ROLE,
+      'No active role is assigned to this account. Contact the System Administrator to assign your role.'
+    );
+  }
+
+  for (const a of assignments) {
+    if (!a?.role_code || !RECOGNIZED_ROLES.has(a.role_code)) {
+      throw Errors.forbidden(
+        ERROR_CODES.ROLE_INVALID,
+        'Your account has an unrecognised role assignment. Contact the System Administrator to restore your access.'
+      );
+    }
+  }
+
+  const roleCodes = [...new Set(assignments.map((a) => a.role_code))];
+  const hasStudent = roleCodes.includes(ROLE_CODE.STUDENT);
+  const hasStaff = roleCodes.some((code) => code !== ROLE_CODE.STUDENT);
+  if (hasStudent && hasStaff) {
+    throw Errors.forbidden(
+      ERROR_CODES.ROLE_CONFLICT,
+      'An account cannot hold both a Student role and a staff role at the same time. Contact the System Administrator to resolve your role assignment.'
+    );
+  }
+
+  const primary = pickPrimaryAssignment(assignments);
+  if (!primary) {
+    throw Errors.forbidden(
+      ERROR_CODES.NO_ROLE,
+      'No active role is assigned to this account. Contact the System Administrator to assign your role.'
+    );
+  }
+
+  if (primary.role_code === ROLE_CODE.STUDENT) {
+    const st = record?.student;
+    const hasStudentNumber = Boolean(st?.student_number && String(st.student_number).trim());
+    const hasCollege = Boolean(st?.college_id);
+    const hasProgram = st && 'program_id' in st ? Boolean(st.program_id) : true;
+    if (!st || !hasStudentNumber || !hasCollege || !hasProgram) {
+      throw Errors.forbidden(
+        ERROR_CODES.ROLE_INCOMPLETE,
+        'Your Student account is missing required academic details (Student ID, college, or program). Contact the System Administrator to complete your profile.'
+      );
+    }
+  } else if (primary.role_code === ROLE_CODE.COLLEGE_ADMIN) {
+    if (!primary.college_id) {
+      throw Errors.forbidden(
+        ERROR_CODES.ROLE_INCOMPLETE,
+        'Your College Administrator account is not linked to an assigned college. Contact the System Administrator to complete your assignment.'
+      );
+    }
+  } else if (primary.role_code !== ROLE_CODE.SYSTEM_ADMIN) {
+    if (!primary.office_id) {
+      throw Errors.forbidden(
+        ERROR_CODES.ROLE_INCOMPLETE,
+        'Your officer account is not linked to an active clearing office. Contact the System Administrator or College Administrator to update your assignment.'
+      );
+    }
+    if (
+      primary.office_status !== undefined &&
+      primary.office_status !== null &&
+      primary.office_status !== 'ACTIVE'
+    ) {
+      throw Errors.forbidden(
+        ERROR_CODES.ROLE_INCOMPLETE,
+        'Your assigned clearing office is currently inactive. Contact the System Administrator or College Administrator for reassignment.'
+      );
+    }
+  }
+
+  return primary;
+}
 
 export function pickPrimaryAssignment(assignments) {
   if (!assignments.length) return null;
@@ -70,6 +154,7 @@ export function verifySessionToken(token, { env = getEnv() } = {}) {
     return {
       userId,
       roleCode: decoded.roleCode,
+      iat: typeof decoded.iat === 'number' ? decoded.iat : null,
       exp: decoded.exp,
     };
   } catch (err) {
