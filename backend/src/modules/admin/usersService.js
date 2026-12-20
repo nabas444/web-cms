@@ -445,18 +445,25 @@ export async function getUserLookups() {
     findProgramsFiltered({}, db),
     findAcademicReferenceClassifications(db),
   ]);
-  const [offices] = await db.query(
-    `SELECT o.office_id, o.college_id, o.scope_type, o.title_en,
-            ot.type_code AS office_type_code, ot.default_role_id,
-            r.role_code AS default_role_code, r.default_title AS default_role_title,
-            c.code AS college_code, c.campus
-       FROM office o
-       JOIN office_type ot ON ot.office_type_id = o.office_type_id
-       JOIN role r ON r.role_id = ot.default_role_id
-       LEFT JOIN college c ON c.college_id = o.college_id
-      WHERE o.status = 'ACTIVE'
-      ORDER BY o.scope_type DESC, c.code, o.title_en`
-  );
+  const [[offices], [officeTypes]] = await Promise.all([
+    db.query(
+      `SELECT o.office_id, o.college_id, o.office_type_id, o.department_id, o.scope_type, o.title_en,
+              ot.type_code AS office_type_code, ot.default_title_en AS office_type_title, ot.default_role_id,
+              r.role_code AS default_role_code, r.default_title AS default_role_title,
+              c.code AS college_code, c.name_en AS college_name, c.campus,
+              d.name_en AS department_name
+         FROM office o
+         JOIN office_type ot ON ot.office_type_id = o.office_type_id
+         JOIN role r ON r.role_id = ot.default_role_id
+         LEFT JOIN college c ON c.college_id = o.college_id
+         LEFT JOIN department d ON d.department_id = o.department_id
+        WHERE o.status = 'ACTIVE'
+        ORDER BY o.scope_type DESC, c.code, o.title_en`
+    ),
+    db.query(
+      'SELECT office_type_id, type_code, default_title_en FROM office_type ORDER BY default_title_en'
+    ),
+  ]);
   const campuses = [...new Set(colleges.map((c) => c.campus).filter(Boolean))].sort();
 
   return {
@@ -484,14 +491,24 @@ export async function getUserLookups() {
     })),
     programs,
     classifications,
+    officeTypes: officeTypes.map((ot) => ({
+      officeTypeId: Number(ot.office_type_id),
+      typeCode: ot.type_code,
+      defaultTitle: ot.default_title_en,
+    })),
     offices: offices.map((o) => ({
       officeId: Number(o.office_id),
       collegeId: o.college_id ? Number(o.college_id) : null,
       collegeCode: o.college_code ?? null,
+      collegeName: o.college_name ?? null,
+      departmentId: o.department_id ? Number(o.department_id) : null,
+      departmentName: o.department_name ?? null,
       campus: o.campus ?? 'All Campuses',
       scopeType: o.scope_type,
       title: o.title_en,
+      officeTypeId: Number(o.office_type_id),
       officeTypeCode: o.office_type_code,
+      officeTypeTitle: o.office_type_title,
       defaultRoleId: Number(o.default_role_id),
       defaultRoleCode: o.default_role_code,
       defaultRoleTitle: o.default_role_title,

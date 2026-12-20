@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   assignExistingCollegeOfficer,
@@ -26,6 +26,8 @@ import {
 export function CollegeStaffPage() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
+  const [assignOfficeTypeFilter, setAssignOfficeTypeFilter] = useState('');
+  const [assignDeptFilter, setAssignDeptFilter] = useState('');
   const [officeId, setOfficeId] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [assignError, setAssignError] = useState(null);
@@ -64,8 +66,59 @@ export function CollegeStaffPage() {
     enabled: assignOpen || Boolean(removeTarget) || Boolean(moveTarget),
   });
 
+  const activeOffices = useMemo(
+    () => (offices || []).filter((o) => o.status === 'ACTIVE'),
+    [offices]
+  );
+
+  const collegeOfficeTypeOptions = useMemo(() => {
+    const seen = new Map();
+    for (const o of activeOffices) {
+      const key = String(o.officeTypeId || o.officeTypeCode);
+      if (key && !seen.has(key)) {
+        seen.set(key, { value: key, label: o.officeTypeCode });
+      }
+    }
+    return [...seen.values()];
+  }, [activeOffices]);
+
+  const collegeDepartmentOptions = useMemo(() => {
+    const seen = new Map();
+    for (const o of activeOffices) {
+      if (o.departmentId && o.departmentName && !seen.has(String(o.departmentId))) {
+        seen.set(String(o.departmentId), {
+          value: String(o.departmentId),
+          label: o.departmentName,
+        });
+      }
+    }
+    return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [activeOffices]);
+
+  const filteredAssignOffices = useMemo(() => {
+    return activeOffices.filter((o) => {
+      if (
+        assignOfficeTypeFilter &&
+        String(o.officeTypeId || o.officeTypeCode) !== assignOfficeTypeFilter
+      ) {
+        return false;
+      }
+      if (assignDeptFilter === '__COLLEGE_WIDE__' && o.departmentId) return false;
+      if (
+        assignDeptFilter &&
+        assignDeptFilter !== '__COLLEGE_WIDE__' &&
+        String(o.departmentId) !== assignDeptFilter
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [activeOffices, assignOfficeTypeFilter, assignDeptFilter]);
+
   function openAssignDialog() {
     setSelectedUserId('');
+    setAssignOfficeTypeFilter('');
+    setAssignDeptFilter('');
     setOfficeId('');
     setValidUntil('');
     setAssignError(null);
@@ -340,17 +393,54 @@ export function CollegeStaffPage() {
               })),
             ]}
           />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Select
+              id="staff-office-type-filter"
+              label="Filter by office type"
+              value={assignOfficeTypeFilter}
+              onChange={(e) => {
+                setAssignOfficeTypeFilter(e.target.value);
+                setOfficeId('');
+              }}
+              options={[
+                { value: '', label: 'All office types' },
+                ...collegeOfficeTypeOptions,
+              ]}
+            />
+            <Select
+              id="staff-office-dept-filter"
+              label="Filter by department"
+              value={assignDeptFilter}
+              onChange={(e) => {
+                setAssignDeptFilter(e.target.value);
+                setOfficeId('');
+              }}
+              options={[
+                { value: '', label: 'All offices in college' },
+                { value: '__COLLEGE_WIDE__', label: 'College-wide offices only' },
+                ...collegeDepartmentOptions,
+              ]}
+            />
+          </div>
           <Select
             id="staff-office"
-            label="Active office (determines role automatically)"
+            label={`Active office (${filteredAssignOffices.length} available — determines role automatically)`}
             required
             value={officeId}
+            disabled={filteredAssignOffices.length === 0}
             onChange={(e) => setOfficeId(e.target.value)}
             options={[
-              { value: '', label: 'Select an active office…' },
-              ...(offices || [])
-                .filter((o) => o.status === 'ACTIVE')
-                .map((o) => ({ value: String(o.officeId), label: o.title })),
+              {
+                value: '',
+                label:
+                  filteredAssignOffices.length === 0
+                    ? 'No offices match the selected filters'
+                    : 'Select an active office…',
+              },
+              ...filteredAssignOffices.map((o) => ({
+                value: String(o.officeId),
+                label: o.departmentName ? `${o.title} · ${o.departmentName}` : o.title,
+              })),
             ]}
           />
           <Field

@@ -140,4 +140,86 @@ describe('AddUserDialog (Fix 6 data integrity)', () => {
       '/admin/academic-structure'
     );
   });
+
+  it('filters Officer clearing offices by scope, office type, college, and department', () => {
+    renderDialog({
+      lookups: {
+        ...BASE_LOOKUPS,
+        officeTypes: [
+          { officeTypeId: 1, typeCode: 'DEPARTMENT', defaultTitle: 'Department Office' },
+          { officeTypeId: 11, typeCode: 'CAMPUS_POLICE', defaultTitle: 'Campus Police' },
+        ],
+        offices: [
+          {
+            officeId: 101,
+            collegeId: 1,
+            collegeCode: 'CNCS',
+            departmentId: 1,
+            departmentName: 'Information Science',
+            scopeType: 'COLLEGE',
+            title: 'Information Science Department Office',
+            officeTypeId: 1,
+            officeTypeCode: 'DEPARTMENT',
+            officeTypeTitle: 'Department Office',
+            defaultRoleTitle: 'Department Officer',
+          },
+          {
+            officeId: 102,
+            collegeId: 1,
+            collegeCode: 'CNCS',
+            departmentId: null,
+            departmentName: null,
+            scopeType: 'COLLEGE',
+            title: 'CNCS Campus Police',
+            officeTypeId: 11,
+            officeTypeCode: 'CAMPUS_POLICE',
+            officeTypeTitle: 'Campus Police',
+            defaultRoleTitle: 'Campus Police Officer',
+          },
+          {
+            officeId: 103,
+            collegeId: null,
+            collegeCode: null,
+            departmentId: null,
+            departmentName: null,
+            scopeType: 'CROSS_COLLEGE',
+            title: 'Central Campus Police',
+            officeTypeId: 11,
+            officeTypeCode: 'CAMPUS_POLICE',
+            officeTypeTitle: 'Campus Police',
+            defaultRoleTitle: 'Campus Police Officer',
+          },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /approving officer/i }));
+    fireEvent.click(screen.getByRole('button', { name: /next: details/i }));
+
+    expect(screen.getByLabelText(/clearing office \(3 available\)/i)).toBeInTheDocument();
+
+    // Filter by University-wide scope -> 1 office
+    fireEvent.change(screen.getByLabelText(/office scope/i), {
+      target: { value: 'CROSS_COLLEGE' },
+    });
+    expect(screen.getByLabelText(/clearing office \(1 available\)/i)).toBeInTheDocument();
+
+    // Switch back to College office + CNCS + Department -> 1 office
+    fireEvent.change(screen.getByLabelText(/office scope/i), {
+      target: { value: 'COLLEGE' },
+    });
+    fireEvent.change(screen.getByLabelText(/college \/ institute \/ school/i), {
+      target: { value: '1' },
+    });
+    fireEvent.change(screen.getByLabelText(/department \/ center/i), {
+      target: { value: '1' },
+    });
+    expect(screen.getByLabelText(/clearing office \(1 available\)/i)).toBeInTheDocument();
+
+    // Select that office and confirm assigned role preview appears
+    fireEvent.change(screen.getByLabelText(/clearing office \(1 available\)/i), {
+      target: { value: '101' },
+    });
+    expect(screen.getByText(/Department Officer/)).toBeInTheDocument();
+  });
 });

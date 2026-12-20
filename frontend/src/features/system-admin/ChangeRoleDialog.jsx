@@ -105,6 +105,26 @@ export function ChangeRoleDialog({
     };
   }, [open, userRow, onRefreshLookups]);
 
+  useEffect(() => {
+    if (!open || !form.officeId || !lookups?.offices?.length) return;
+    const matched = lookups.offices.find((o) => String(o.officeId) === String(form.officeId));
+    if (!matched) return;
+    setForm((prev) => {
+      if (prev.officeCollegeId || prev.officeTypeId || prev.officeScope !== 'ALL') return prev;
+      return {
+        ...prev,
+        officeScope: matched.scopeType || 'ALL',
+        officeCollegeId: matched.collegeId ? String(matched.collegeId) : '',
+        officeTypeId: matched.officeTypeId ? String(matched.officeTypeId) : '',
+        officeDepartmentId: matched.departmentId
+          ? String(matched.departmentId)
+          : matched.scopeType === 'COLLEGE'
+            ? '__COLLEGE_WIDE__'
+            : '',
+      };
+    });
+  }, [open, form.officeId, lookups?.offices]);
+
   const selectedProgram = useMemo(
     () => (lookups?.programs || []).find((p) => String(p.programId) === String(form.programId)) || null,
     [lookups?.programs, form.programId]

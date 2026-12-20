@@ -20,6 +20,10 @@ export const INITIAL_ROLE_FIELDS = {
   admissionPathwayCode: 'STANDARD',
   programArrangementCode: 'SINGLE_MAJOR',
   academicStatus: 'ACTIVE',
+  officeScope: 'ALL',
+  officeCollegeId: '',
+  officeTypeId: '',
+  officeDepartmentId: '',
   officeId: '',
 };
 
@@ -211,6 +215,76 @@ export function RoleFieldsSection({
     }
     return classifications.academicTermCategories || [];
   }, [programOfferings, form.deliveryModalityCode, classifications.academicTermCategories]);
+
+  // Officer office cascading filters (mirrors Create Office hierarchy)
+  const allOffices = useMemo(() => lookups?.offices || [], [lookups?.offices]);
+
+  const officeTypeOptions = useMemo(() => {
+    if (Array.isArray(lookups?.officeTypes) && lookups.officeTypes.length > 0) {
+      return lookups.officeTypes;
+    }
+    const seen = new Map();
+    for (const o of allOffices) {
+      const key = o.officeTypeId ? String(o.officeTypeId) : o.officeTypeCode;
+      if (key && !seen.has(key)) {
+        seen.set(key, {
+          officeTypeId: o.officeTypeId || o.officeTypeCode,
+          typeCode: o.officeTypeCode,
+          defaultTitle: o.officeTypeTitle || o.defaultRoleTitle || o.officeTypeCode,
+        });
+      }
+    }
+    return [...seen.values()];
+  }, [lookups?.officeTypes, allOffices]);
+
+  const officerDepartments = useMemo(() => {
+    if (!form.officeCollegeId) return [];
+    return (lookups?.departments || []).filter(
+      (d) => String(d.collegeId) === String(form.officeCollegeId)
+    );
+  }, [lookups?.departments, form.officeCollegeId]);
+
+  const filteredOffices = useMemo(() => {
+    return allOffices.filter((o) => {
+      const scope = form.officeScope || 'ALL';
+      if (scope === 'COLLEGE' && o.scopeType !== 'COLLEGE') return false;
+      if (scope === 'CROSS_COLLEGE' && o.scopeType !== 'CROSS_COLLEGE') return false;
+      if (scope !== 'CROSS_COLLEGE' && form.officeCollegeId) {
+        if (String(o.collegeId) !== String(form.officeCollegeId)) return false;
+      }
+      if (form.officeTypeId) {
+        const matchId = o.officeTypeId && String(o.officeTypeId) === String(form.officeTypeId);
+        const matchCode = o.officeTypeCode && String(o.officeTypeCode) === String(form.officeTypeId);
+        if (!matchId && !matchCode) return false;
+      }
+      if (scope !== 'CROSS_COLLEGE' && form.officeDepartmentId) {
+        if (form.officeDepartmentId === '__COLLEGE_WIDE__') {
+          if (o.departmentId) return false;
+        } else if (String(o.departmentId) !== String(form.officeDepartmentId)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [
+    allOffices,
+    form.officeScope,
+    form.officeCollegeId,
+    form.officeTypeId,
+    form.officeDepartmentId,
+  ]);
+
+  const selectedOffice = useMemo(
+    () => allOffices.find((o) => String(o.officeId) === String(form.officeId)) || null,
+    [allOffices, form.officeId]
+  );
+
+  const hasOfficeFilters = Boolean(
+    (form.officeScope && form.officeScope !== 'ALL') ||
+      form.officeCollegeId ||
+      form.officeTypeId ||
+      form.officeDepartmentId
+  );
 
   function handleCollegeChange(nextCollegeId) {
     setForm((prev) => ({
@@ -579,31 +653,169 @@ export function RoleFieldsSection({
   }
 
   if (form.roleGroup === 'OFFICER') {
+    const scope = form.officeScope || 'ALL';
     return (
-      <div className="space-y-2">
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Select
+            id={`${idPrefix}-office-scope`}
+            label="Office scope"
+            value={scope}
+            onChange={(e) => {
+              const nextScope = e.target.value;
+              setForm((prev) => ({
+                ...prev,
+                officeScope: nextScope,
+                officeCollegeId: nextScope === 'CROSS_COLLEGE' ? '' : prev.officeCollegeId,
+                officeDepartmentId: nextScope === 'CROSS_COLLEGE' ? '' : prev.officeDepartmentId,
+                officeId: '',
+              }));
+            }}
+            options={[
+              { value: 'ALL', label: 'All scopes' },
+              { value: 'COLLEGE', label: 'College office' },
+              { value: 'CROSS_COLLEGE', label: 'University-wide (Cross-college)' },
+            ]}
+          />
+          <Select
+            id={`${idPrefix}-office-type`}
+            label="Office type"
+            value={form.officeTypeId || ''}
+            onChange={(e) =>
+              setForm((prev) => ({
+                ...prev,
+                officeTypeId: e.target.value,
+                officeId: '',
+              }))
+            }
+            options={[
+              { value: '', label: 'All office types' },
+              ...officeTypeOptions.map((ot) => ({
+                value: String(ot.officeTypeId),
+                label: ot.defaultTitle,
+              })),
+            ]}
+          />
+        </div>
+
+        {scope !== 'CROSS_COLLEGE' && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Select
+              id={`${idPrefix}-office-college`}
+              label="College / Institute / School"
+              value={form.officeCollegeId || ''}
+              onChange={(e) => {
+                const nextCid = e.target.value;
+                setForm((prev) => ({
+                  ...prev,
+                  officeScope: nextCid ? 'COLLEGE' : prev.officeScope,
+                  officeCollegeId: nextCid,
+                  officeDepartmentId: '',
+                  officeId: '',
+                }));
+              }}
+              options={[
+                { value: '', label: 'All colleges & units' },
+                ...(lookups?.colleges || []).map((c) => ({
+                  value: String(c.collegeId),
+                  label: formatUnitLabel(c),
+                })),
+              ]}
+            />
+            <Select
+              id={`${idPrefix}-office-department`}
+              label="Department / Center"
+              value={form.officeDepartmentId || ''}
+              disabled={!form.officeCollegeId}
+              onChange={(e) =>
+                setForm((prev) => ({
+                  ...prev,
+                  officeDepartmentId: e.target.value,
+                  officeId: '',
+                }))
+              }
+              options={[
+                {
+                  value: '',
+                  label: form.officeCollegeId
+                    ? 'All offices in college'
+                    : 'Select a college first…',
+                },
+                ...(form.officeCollegeId
+                  ? [{ value: '__COLLEGE_WIDE__', label: 'College-wide offices only' }]
+                  : []),
+                ...officerDepartments.map((d) => ({
+                  value: String(d.departmentId),
+                  label: d.name,
+                })),
+              ]}
+            />
+          </div>
+        )}
+
         <Select
           id={`${idPrefix}-office`}
-          label="Clearing office"
+          label={`Clearing office (${filteredOffices.length} available)`}
           required
           value={form.officeId}
-          disabled={(lookups?.offices || []).length === 0}
-          onChange={(e) => setForm((prev) => ({ ...prev, officeId: e.target.value }))}
+          disabled={filteredOffices.length === 0}
+          onChange={(e) => {
+            const nextOfficeId = e.target.value;
+            const picked = allOffices.find((o) => String(o.officeId) === String(nextOfficeId));
+            setForm((prev) => ({
+              ...prev,
+              officeId: nextOfficeId,
+              ...(picked
+                ? {
+                    officeScope: picked.scopeType || prev.officeScope,
+                    officeCollegeId: picked.collegeId ? String(picked.collegeId) : '',
+                    officeTypeId: picked.officeTypeId ? String(picked.officeTypeId) : prev.officeTypeId,
+                    officeDepartmentId: picked.departmentId
+                      ? String(picked.departmentId)
+                      : picked.scopeType === 'COLLEGE'
+                        ? '__COLLEGE_WIDE__'
+                        : '',
+                  }
+                : {}),
+            }));
+          }}
           error={errors.officeId}
           options={[
             {
               value: '',
               label:
-                (lookups?.offices || []).length === 0
+                allOffices.length === 0
                   ? 'No active offices available'
-                  : 'Select active office…',
+                  : filteredOffices.length === 0
+                    ? 'No offices match the selected filters'
+                    : 'Select active office…',
             },
-            ...(lookups?.offices || []).map((o) => ({
-              value: String(o.officeId),
-              label: o.collegeCode ? `${o.collegeCode} · ${o.title}` : `${o.title} (Cross-college)`,
-            })),
+            ...filteredOffices.map((o) => {
+              const scopeTag = o.collegeCode
+                ? o.departmentName
+                  ? `${o.collegeCode} · ${o.departmentName}`
+                  : o.collegeCode
+                : 'University-wide';
+              return {
+                value: String(o.officeId),
+                label: `${scopeTag} — ${o.title}`,
+              };
+            }),
           ]}
         />
-        {(lookups?.offices || []).length === 0 && (
+
+        {selectedOffice && (
+          <div className="rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5 text-xs text-ink-muted">
+            Assigned role:{' '}
+            <strong className="font-semibold text-ink">
+              {selectedOffice.defaultRoleTitle || selectedOffice.officeTypeTitle}
+            </strong>
+            {selectedOffice.collegeCode ? ` · ${selectedOffice.collegeCode}` : ' · University-wide'}
+            {selectedOffice.departmentName ? ` · ${selectedOffice.departmentName}` : ''}
+          </div>
+        )}
+
+        {allOffices.length === 0 ? (
           <InfoBanner tone="warning">
             No active clearing offices exist yet.{' '}
             <Link to="/offices" onClick={onNavigateAway} className="font-semibold underline">
@@ -611,7 +823,34 @@ export function RoleFieldsSection({
             </Link>
             .
           </InfoBanner>
-        )}
+        ) : filteredOffices.length === 0 && hasOfficeFilters ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5 text-xs text-ink-muted">
+            <span>
+              No active offices match these filters.{' '}
+              <Link to="/offices" onClick={onNavigateAway} className="font-semibold text-brand-text underline">
+                Create one in Offices
+              </Link>
+              .
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setForm((prev) => ({
+                  ...prev,
+                  officeScope: 'ALL',
+                  officeCollegeId: '',
+                  officeTypeId: '',
+                  officeDepartmentId: '',
+                  officeId: '',
+                }))
+              }
+            >
+              Reset filters
+            </Button>
+          </div>
+        ) : null}
       </div>
     );
   }
