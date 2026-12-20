@@ -8,8 +8,19 @@ function toQuery(params = {}) {
   return qs ? `?${qs}` : '';
 }
 
-export function listNotifications(params = {}) {
-  return apiRequest(`/notifications${toQuery(params)}`);
+export function getUnreadNotificationCount({ signal } = {}) {
+  return apiRequest('/notifications/unread-count', { signal });
+}
+
+export function listNotifications(params = {}, { signal } = {}) {
+  return apiRequest(`/notifications${toQuery(params)}`, { signal });
+}
+
+export function markNotificationsBatchRead(notificationIds) {
+  return apiRequest('/notifications/read-batch', {
+    method: 'POST',
+    body: { notificationIds },
+  });
 }
 
 export function markAllNotificationsRead() {
