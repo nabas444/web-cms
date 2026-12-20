@@ -6,10 +6,12 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  InfoBanner,
   PageHeader,
   Skeleton,
   StatusBadge,
   Tabs,
+  Toggle,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from './formatters.js';
 
@@ -23,16 +25,28 @@ const ANNOUNCEMENT_TABS = [
 export function AnnouncementsPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState('ALL');
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [expandedIds, setExpandedIds] = useState({});
+  const [readError, setReadError] = useState(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['announcements', tab],
-    queryFn: () => listAnnouncements({ tab: tab === 'ALL' ? undefined : tab }),
+    queryKey: ['announcements', tab, unreadOnly],
+    queryFn: () =>
+      listAnnouncements({
+        tab: tab === 'ALL' ? undefined : tab,
+        unreadOnly: unreadOnly ? 'true' : undefined,
+      }),
   });
 
   async function handleAcknowledge(id) {
-    await markAnnouncementRead(id);
-    await qc.invalidateQueries({ queryKey: ['announcements'] });
+    setReadError(null);
+    try {
+      await markAnnouncementRead(id);
+      await qc.invalidateQueries({ queryKey: ['announcements'] });
+      await qc.invalidateQueries({ queryKey: ['student-dashboard'] });
+    } catch (err) {
+      setReadError(err?.message || 'Unable to mark announcement as read.');
+    }
   }
 
   function toggleExpand(id) {
@@ -53,14 +67,24 @@ export function AnnouncementsPage() {
         }
       />
 
+      {readError && <InfoBanner tone="danger">{readError}</InfoBanner>}
+
       <Card>
         <div className="space-y-4">
-          <Tabs
-            items={ANNOUNCEMENT_TABS}
-            activeKey={tab}
-            onChange={setTab}
-            ariaLabel="Announcement scope filter"
-          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Tabs
+              items={ANNOUNCEMENT_TABS}
+              activeKey={tab}
+              onChange={setTab}
+              ariaLabel="Announcement scope filter"
+            />
+            <Toggle
+              id="announcements-unread-only"
+              label="Unread only"
+              checked={unreadOnly}
+              onChange={setUnreadOnly}
+            />
+          </div>
 
           {isLoading ? (
             <div className="space-y-3">
@@ -72,14 +96,22 @@ export function AnnouncementsPage() {
           ) : items.length === 0 ? (
             <EmptyState
               icon="Megaphone"
-              title="No announcements"
-              description="There are no published notices in this category."
+              title={unreadOnly ? 'All caught up' : 'No announcements'}
+              description={
+                unreadOnly
+                  ? 'You have no unread notices in this category.'
+                  : 'There are no published notices in this category.'
+              }
             />
           ) : (
             <ul className="space-y-3">
               {items.map((a) => {
                 const isDeadline = a.category === 'DEADLINE';
                 const expanded = Boolean(expandedIds[a.announcementId]);
+                const scopeLabel =
+                  a.scope === 'UNIVERSITY'
+                    ? 'University'
+                    : a.collegeName || a.collegeCode || 'College';
                 return (
                   <li
                     key={a.announcementId}
@@ -117,8 +149,19 @@ export function AnnouncementsPage() {
                             {a.isPinned && <StatusBadge tone="info" label="Pinned" />}
                             <StatusBadge
                               tone={isDeadline ? 'warning' : 'neutral'}
-                              label={a.scope === 'UNIVERSITY' ? 'University' : 'College'}
+                              label={scopeLabel}
                             />
+                            {a.isEdited && (
+                              <StatusBadge
+                                tone="neutral"
+                                label="Edited"
+                                title={
+                                  a.editedAt
+                                    ? `Edited ${formatDateTime(a.editedAt)}`
+                                    : 'Edited after publication'
+                                }
+                              />
+                            )}
                           </div>
                           <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-subtle tabular-nums">
                             <Icons.Calendar aria-hidden="true" className="h-3 w-3" />
@@ -127,7 +170,7 @@ export function AnnouncementsPage() {
                         </div>
 
                         <p
-                          className={`mt-1.5 text-xs leading-relaxed text-ink-muted ${
+                          className={`mt-1.5 whitespace-pre-line text-xs leading-relaxed text-ink-muted ${
                             expanded ? '' : 'line-clamp-2'
                           }`}
                         >

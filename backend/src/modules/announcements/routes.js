@@ -3,36 +3,49 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
 import { requireSession } from '../../middleware/session.js';
 import { requireRole } from '../../middleware/requireRole.js';
+import { Errors } from '../../utils/errors.js';
 
-export function buildAnnouncementsRouter({ sessionMiddleware = requireSession } = {}) {
+function buildVisibilityFilters(auth) {
+  const isStudent = auth.roleCodes.includes(ROLE_CODE.STUDENT);
+  const collegeId = auth.student?.college_id ?? auth.primaryAssignment?.college_id ?? null;
+  const clauses = ["a.status = 'PUBLISHED'"];
+  const params = [];
+
+  clauses.push(isStudent ? 'a.audience_students = 1' : 'a.audience_staff = 1');
+  if (collegeId) {
+    clauses.push("(a.scope = 'UNIVERSITY' OR a.college_id = ?)");
+    params.push(Number(collegeId));
+  } else {
+    clauses.push("a.scope = 'UNIVERSITY'");
+  }
+  return { clauses, params };
+}
+
+export function buildAnnouncementsRouter({ sessionMiddleware = requireSession, db = null } = {}) {
   const router = Router();
+  const getDb = () => db || getPool();
   const authed = [sessionMiddleware, requireRole('ANY_AUTHENTICATED')];
 
   router.get('/', ...authed, async (req, res, next) => {
     try {
-      const db = getPool();
-      const isStudent = req.auth.roleCodes.includes(ROLE_CODE.STUDENT);
-      const collegeId = req.auth.student?.college_id ?? req.auth.primaryAssignment?.college_id ?? null;
-      const where = ["a.status = 'PUBLISHED'"];
-      const params = [req.auth.userId];
+      const { clauses, params: visParams } = buildVisibilityFilters(req.auth);
+      const where = [...clauses];
+      const params = [req.auth.userId, ...visParams];
 
-      where.push(isStudent ? 'a.audience_students = 1' : 'a.audience_staff = 1');
-      if (collegeId) {
-        where.push('(a.scope = \'UNIVERSITY\' OR a.college_id = ?)');
-        params.push(collegeId);
-      } else {
-        where.push("a.scope = 'UNIVERSITY'");
-      }
       if (req.query.tab === 'DEADLINES') where.push("a.category = 'DEADLINE'");
       if (req.query.tab === 'UNIVERSITY') where.push("a.scope = 'UNIVERSITY'");
       if (req.query.tab === 'COLLEGE') where.push("a.scope = 'COLLEGE'");
       if (req.query.unreadOnly === 'true') where.push('ar.user_id IS NULL');
 
-      const [rows] = await db.query(
-        `SELECT a.announcement_id, a.scope, a.category, a.is_pinned, a.publish_at,
-                atxt.title, atxt.body, IF(ar.user_id IS NULL, 0, 1) AS is_read
+      const [rows] = await getDb().query(
+        `SELECT a.announcement_id, a.scope, a.college_id, a.category, a.is_pinned,
+                a.publish_at, a.edited_at,
+                atxt.title, atxt.body,
+                c.name_en AS college_name, c.code AS college_code,
+                IF(ar.user_id IS NULL, 0, 1) AS is_read
            FROM announcement a
            JOIN announcement_text atxt ON atxt.announcement_id = a.announcement_id AND atxt.language = 'en'
+           LEFT JOIN college c ON c.college_id = a.college_id
            LEFT JOIN announcement_read ar ON ar.announcement_id = a.announcement_id AND ar.user_id = ?
           WHERE ${where.join(' AND ')}
           ORDER BY a.is_pinned DESC, a.publish_at DESC`,
@@ -43,11 +56,16 @@ export function buildAnnouncementsRouter({ sessionMiddleware = requireSession } 
         rows.map((a) => ({
           announcementId: Number(a.announcement_id),
           scope: a.scope,
+          collegeId: a.college_id ? Number(a.college_id) : null,
+          collegeName: a.college_name ?? null,
+          collegeCode: a.college_code ?? null,
           category: a.category,
           isPinned: Boolean(a.is_pinned),
           title: a.title,
           body: a.body,
           publishedAt: a.publish_at ? new Date(a.publish_at).toISOString() : null,
+          editedAt: a.edited_at ? new Date(a.edited_at).toISOString() : null,
+          isEdited: Boolean(a.edited_at),
           isRead: Boolean(a.is_read),
         }))
       );
@@ -58,11 +76,30 @@ export function buildAnnouncementsRouter({ sessionMiddleware = requireSession } 
 
   router.post('/:announcementId/read', ...authed, async (req, res, next) => {
     try {
-      await getPool().query(
+      const announcementId = Number(req.params.announcementId);
+      if (!Number.isInteger(announcementId) || announcementId <= 0) {
+        throw Errors.notFound();
+      }
+
+      const { clauses, params: visParams } = buildVisibilityFilters(req.auth);
+      const [visibleRows] = await getDb().query(
+        `SELECT a.announcement_id
+           FROM announcement a
+          WHERE a.announcement_id = ?
+            AND ${clauses.join(' AND ')}
+          LIMIT 1`,
+        [announcementId, ...visParams]
+      );
+
+      if (!visibleRows || visibleRows.length === 0) {
+        throw Errors.notFound();
+      }
+
+      await getDb().query(
         `INSERT INTO announcement_read (announcement_id, user_id)
          VALUES (?, ?)
          ON DUPLICATE KEY UPDATE read_at = read_at`,
-        [Number(req.params.announcementId), req.auth.userId]
+        [announcementId, req.auth.userId]
       );
       res.status(204).end();
     } catch (err) {

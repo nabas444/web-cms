@@ -874,6 +874,7 @@ CREATE TABLE announcement (
   audience_staff    TINYINT(1) NOT NULL DEFAULT 1,
   status            ENUM('DRAFT','SCHEDULED','PUBLISHED','UNPUBLISHED') NOT NULL DEFAULT 'DRAFT',
   publish_at        DATETIME(3) NULL,
+  edited_at         DATETIME(3) NULL,
   is_pinned         TINYINT(1) NOT NULL DEFAULT 0,
   published_by      BIGINT UNSIGNED NOT NULL,
   created_at        DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

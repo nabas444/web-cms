@@ -8,9 +8,10 @@ const TONE_CLASSES = {
   central: 'bg-status-info-bg text-status-info-text border-status-info-border',
 };
 
-export function StatusPill({ tone = 'neutral', label, className = '' }) {
+export function StatusPill({ tone = 'neutral', label, title = undefined, className = '' }) {
   return (
     <span
+      title={title}
       className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap ${
         TONE_CLASSES[tone] || TONE_CLASSES.neutral
       } ${className}`}

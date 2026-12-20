@@ -34,11 +34,13 @@ export async function findTasksForRequest(requestId, db = getPool()) {
 
 export async function findLatestAnnouncementsForStudent(collegeId, userId, db = getPool()) {
   const [rows] = await db.query(
-    `SELECT a.announcement_id, a.scope, a.category, a.is_pinned, a.publish_at,
+    `SELECT a.announcement_id, a.scope, a.category, a.is_pinned, a.publish_at, a.edited_at,
             atxt.title, atxt.body,
+            c.name_en AS college_name,
             IF(ar.user_id IS NULL, 0, 1) AS is_read
        FROM announcement a
        JOIN announcement_text atxt ON atxt.announcement_id = a.announcement_id AND atxt.language = 'en'
+       LEFT JOIN college c ON c.college_id = a.college_id
        LEFT JOIN announcement_read ar ON ar.announcement_id = a.announcement_id AND ar.user_id = ?
       WHERE a.status = 'PUBLISHED'
         AND a.audience_students = 1

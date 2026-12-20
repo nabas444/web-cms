@@ -276,7 +276,12 @@ export function StudentDashboardPage() {
                         )}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-ink">{notice.title}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-xs font-semibold text-ink">{notice.title}</p>
+                          {notice.isEdited && (
+                            <StatusBadge tone="neutral" label="Edited" />
+                          )}
+                        </div>
                         <p className="line-clamp-1 text-[11px] text-ink-muted">{notice.body}</p>
                       </div>
                     </div>

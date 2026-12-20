@@ -152,6 +152,11 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
       column: 'deleted_at',
       ddl: 'ALTER TABLE uploaded_file ADD COLUMN deleted_at DATETIME(3) NULL AFTER is_current',
     },
+    {
+      table: 'announcement',
+      column: 'edited_at',
+      ddl: 'ALTER TABLE announcement ADD COLUMN edited_at DATETIME(3) NULL AFTER publish_at',
+    },
   ];
   for (const col of additiveCols) {
     const [foundRows] = await db.query(

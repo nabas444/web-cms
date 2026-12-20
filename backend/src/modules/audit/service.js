@@ -80,7 +80,12 @@ const EVENT_CATALOG = {
   OFFICE_CREATED: { label: 'Created clearing office', category: 'ADMIN', tone: 'info' },
   OFFICE_UPDATED: { label: 'Updated clearing office', category: 'ADMIN', tone: 'info' },
   OFFICE_DEACTIVATED: { label: 'Deactivated clearing office', category: 'ADMIN', tone: 'warning' },
-  ANNOUNCEMENT_PUBLISHED: { label: 'Published announcement', category: 'ADMIN', tone: 'info' },
+  ANNOUNCEMENT_CREATED: { label: 'Created announcement draft', category: 'ADMIN', tone: 'info' },
+  ANNOUNCEMENT_SCHEDULED: { label: 'Scheduled announcement', category: 'ADMIN', tone: 'info' },
+  ANNOUNCEMENT_PUBLISHED: { label: 'Published announcement', category: 'ADMIN', tone: 'success' },
+  ANNOUNCEMENT_UPDATED: { label: 'Updated announcement', category: 'ADMIN', tone: 'warning' },
+  ANNOUNCEMENT_UNPUBLISHED: { label: 'Unpublished announcement', category: 'ADMIN', tone: 'neutral' },
+  ANNOUNCEMENT_DELETED: { label: 'Deleted announcement draft', category: 'ADMIN', tone: 'danger' },
   PROFILE_PHOTO_REMOVED: { label: 'Removed profile photo', category: 'PROFILE', tone: 'neutral' },
   STORAGE_ORPHANS_CLEANED: { label: 'Cleaned orphaned storage objects', category: 'ADMIN', tone: 'warning' },
 };
