@@ -14,6 +14,8 @@ import {
 } from './navConfig.js';
 
 const STORAGE_PREFIX = 'aau-nav-groups-v1:';
+const HOVER_OPEN_DELAY_MS = 120;
+const HOVER_CLOSE_DELAY_MS = 200;
 
 function getStorageKey(user) {
   const idPart = user?.userId ?? user?.email ?? 'guest';
@@ -210,18 +212,53 @@ function CollapsibleNavGroup({
   onNavigate,
   pathname,
   t,
+  hoverEnabled = false,
 }) {
   const listId = `nav-group-list-${group.id}`;
   const headingText = t(group.labelKey);
+  const [hovered, setHovered] = useState(false);
+  const timerRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  // Hover preview: on mouse devices only, a closed group opens while the pointer
+  // rests on it and closes again when the pointer leaves. Clicking still pins it.
+  const canHover = () => {
+    try {
+      return window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches === true;
+    } catch {
+      return false;
+    }
+  };
+  const handleMouseEnter = () => {
+    if (!hoverEnabled || !canHover()) return;
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setHovered(true), HOVER_OPEN_DELAY_MS);
+  };
+  const handleMouseLeave = () => {
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setHovered(false), HOVER_CLOSE_DELAY_MS);
+  };
+  const effectiveOpen = isOpen || hovered;
 
   return (
-    <div className="mb-1.5 last:mb-0">
+    <div
+      className="mb-1.5 last:mb-0"
+      data-hover-open={hovered && !isOpen ? 'true' : 'false'}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+    >
       <button
         type="button"
-        aria-expanded={isOpen}
+        aria-expanded={effectiveOpen}
         aria-controls={listId}
         data-active-section={hasActiveItem ? 'true' : 'false'}
-        onClick={() => onToggle(group.id)}
+        onClick={() => {
+          clearTimeout(timerRef.current);
+          // A click on a hover-opened group pins it open; otherwise it toggles.
+          setHovered(false);
+          onToggle(group.id);
+        }}
         className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-left text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 lg:min-h-[38px] ${
           hasActiveItem
             ? 'border-l-2 border-brand bg-brand-soft/60 text-brand-text'
@@ -232,7 +269,7 @@ function CollapsibleNavGroup({
           <span className="truncate">{headingText}</span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
-          {!isOpen && groupBadgeTotal > 0 && (
+          {!effectiveOpen && groupBadgeTotal > 0 && (
             <span
               data-testid={`group-badge-dot-${group.id}`}
               aria-label={`${groupBadgeTotal} pending`}
@@ -243,24 +280,24 @@ function CollapsibleNavGroup({
             aria-hidden="true"
             className={`h-4 w-4 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${
               hasActiveItem ? 'text-brand-text' : 'text-ink-subtle'
-            } ${isOpen ? 'rotate-90' : ''}`}
+            } ${effectiveOpen ? 'rotate-90' : ''}`}
           />
         </span>
       </button>
 
       <div
         className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${
-          isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+          effectiveOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
         }`}
       >
         <div
           className={`overflow-hidden transition-opacity duration-150 motion-reduce:transition-none ${
-            isOpen ? 'visible opacity-100' : 'invisible opacity-0'
+            effectiveOpen ? 'visible opacity-100' : 'invisible opacity-0'
           }`}
         >
           <ul
             id={listId}
-            aria-hidden={!isOpen}
+            aria-hidden={!effectiveOpen}
             className="mt-1 space-y-0.5 border-l border-border/70 pl-2.5 ml-2.5"
           >
             {group.items.map((item) => (
@@ -269,7 +306,7 @@ function CollapsibleNavGroup({
                 item={item}
                 collapsed={false}
                 indented
-                isHidden={!isOpen}
+                isHidden={!effectiveOpen}
                 badgeCount={item.badgeKey ? badgeCounts[item.badgeKey] || 0 : 0}
                 onNavigate={onNavigate}
                 pathname={pathname}
@@ -283,7 +320,7 @@ function CollapsibleNavGroup({
   );
 }
 
-function NavContent({ collapsed, onNavigate }) {
+function NavContent({ collapsed, onNavigate, hoverEnabled = false }) {
   const { user, signOut } = useAuth();
   const { t } = useTranslation();
   const location = useLocation();
@@ -391,6 +428,7 @@ function NavContent({ collapsed, onNavigate }) {
                 onNavigate={onNavigate}
                 pathname={location.pathname}
                 t={t}
+                hoverEnabled={hoverEnabled}
               />
             );
           }
@@ -467,7 +505,7 @@ export function Sidebar({ collapsed, onToggleCollapse, drawerOpen, onCloseDrawer
         }`}
       >
         <div className={`min-h-0 flex-1 ${collapsed ? 'overflow-visible' : 'overflow-hidden'}`}>
-          <NavContent collapsed={collapsed} />
+          <NavContent collapsed={collapsed} hoverEnabled />
         </div>
         <button
           type="button"
