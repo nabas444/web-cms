@@ -15,11 +15,6 @@ const OFFICE_PROFILES = {
     waitingHint: 'Locked until earlier stages approve (BR-028)',
     decidedLabel: 'Completed Clearances',
     deadlineBadge: 'Registrar',
-    deadlines: [
-      { dayOffset: 0, title: 'Daily Registrar final sign-off & PDF issuance' },
-      { dayOffset: 3, title: 'Lost ID Payment 2 receipt verification batch' },
-      { dayOffset: 7, title: '6 Kilo graduating record handover cutoff (BR-055)' },
-    ],
   },
   LIBRARY: {
     subtitle: 'Book returns, thesis copies, and library obligations.',
@@ -30,11 +25,6 @@ const OFFICE_PROFILES = {
     resubmittedLabel: 'Resubmitted to Library',
     decidedLabel: 'Cleared by Library',
     deadlineBadge: 'Library',
-    deadlines: [
-      { dayOffset: 0, title: 'Overdue book & thesis return reconciliation' },
-      { dayOffset: 4, title: 'Graduate thesis repository deposit check' },
-      { dayOffset: 8, title: 'End-of-semester library clearance cutoff' },
-    ],
   },
   FINANCIAL_SERVICES: {
     subtitle: 'Tuition, cost-sharing, and sponsorship clearance (FR-053).',
@@ -45,10 +35,6 @@ const OFFICE_PROFILES = {
     resubmittedLabel: 'Resubmitted Receipts',
     decidedLabel: 'Cleared Financially',
     deadlineBadge: 'Finance',
-    deadlines: [
-      { dayOffset: 0, title: 'Tuition & fee receipt verification run' },
-      { dayOffset: 5, title: 'Sponsorship & cost-sharing ledger sync' },
-    ],
   },
   DEPARTMENT: {
     subtitle: 'Department labs, equipment, and academic obligations.',
@@ -59,10 +45,6 @@ const OFFICE_PROFILES = {
     resubmittedLabel: 'Resubmitted to Department',
     decidedLabel: 'Approved by Department',
     deadlineBadge: 'Department',
-    deadlines: [
-      { dayOffset: 0, title: 'Department lab & borrowed equipment check' },
-      { dayOffset: 4, title: 'Undergraduate Form CWR/01/2015 department cutoff' },
-    ],
   },
   STUDENT_SERVICES: {
     subtitle: 'Dormitory, cafeteria, and student services obligations.',
@@ -73,10 +55,6 @@ const OFFICE_PROFILES = {
     resubmittedLabel: 'Resubmitted Checks',
     decidedLabel: 'Cleared by Student Services',
     deadlineBadge: 'Student Svc',
-    deadlines: [
-      { dayOffset: 0, title: 'Dormitory key & property return inspection' },
-      { dayOffset: 5, title: 'Cafeteria card clearance verification' },
-    ],
   },
   CAMPUS_POLICE: {
     subtitle: 'Woreda Police confirmation & Lost ID receipts (FR-082).',
@@ -87,10 +65,6 @@ const OFFICE_PROFILES = {
     resubmittedLabel: 'Resubmitted Police Receipts',
     decidedLabel: 'Verified by Campus Police',
     deadlineBadge: 'Police',
-    deadlines: [
-      { dayOffset: 0, title: 'Woreda Police receipt confirmation check' },
-      { dayOffset: 6, title: 'Lost ID access log compliance review' },
-    ],
   },
   DEFAULT: {
     subtitle: 'Sequential clearance review for your office.',
@@ -101,26 +75,13 @@ const OFFICE_PROFILES = {
     resubmittedLabel: 'Resubmitted',
     decidedLabel: 'Approved by This Office',
     deadlineBadge: 'Office',
-    deadlines: [
-      { dayOffset: 0, title: 'Pending queue SLA check' },
-      { dayOffset: 4, title: 'Semester clearance cutoff reminder' },
-    ],
   },
 };
 
-const WORKLOAD_BASE = [
-  { label: 'Mon', cleared: 5, received: 6, pace: 72 },
-  { label: 'Tue', cleared: 8, received: 9, pace: 84 },
-  { label: 'Wed', cleared: 6, received: 7, pace: 78 },
-  { label: 'Thu', cleared: 10, received: 10, pace: 92 },
-  { label: 'Fri', cleared: 9, received: 11, pace: 86 },
-  { label: 'Today', cleared: 7, received: 8, pace: 88 },
-];
-
 /**
  * Tailored Approving Officer dashboard hook.
- * Wraps live `GET /api/v1/office/dashboard` with office-specific labels,
- * BR-028/BR-050 gating helpers, workload trend, and office deadlines.
+ * Strictly consumes live `GET /api/v1/office/dashboard` data with zero
+ * fabricated workload series or hard-coded deadline offsets.
  */
 export function useOfficeDashboardData() {
   const query = useQuery({
@@ -213,23 +174,6 @@ export function useOfficeDashboardData() {
       return { ...task, isGated };
     });
 
-    const scale = Math.max(1, Math.round(((counts.pending || 0) + (counts.decided || 0)) / 3));
-    const workloadSeries = WORKLOAD_BASE.map((pt) => ({
-      label: pt.label,
-      cleared: Math.max(1, Math.round((pt.cleared * scale) / 4)),
-      received: Math.max(1, Math.round((pt.received * scale) / 4)),
-      pacePct: pt.pace,
-    }));
-
-    const today = new Date();
-    const calendarEvents = profile.deadlines.map((ev) => {
-      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + ev.dayOffset);
-      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-        d.getDate()
-      ).padStart(2, '0')}`;
-      return { date: iso, title: ev.title };
-    });
-
     return {
       office: raw.office,
       profile,
@@ -239,8 +183,8 @@ export function useOfficeDashboardData() {
       kpis,
       queueTasks,
       scopeBreakdown: raw.scopeBreakdown || null,
-      workloadSeries,
-      calendarEvents,
+      workloadSeries: Array.isArray(raw.workloadSeries) ? raw.workloadSeries : [],
+      calendarEvents: Array.isArray(raw.calendarEvents) ? raw.calendarEvents : [],
     };
   }, [query.data]);
 

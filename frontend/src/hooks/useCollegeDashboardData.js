@@ -2,22 +2,6 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getCollegeDashboard } from '../api/endpoints/college.js';
 
-const REQUEST_TREND_BASE = [
-  { label: 'Wk 1', submitted: 14, completed: 11, rate: 79 },
-  { label: 'Wk 2', submitted: 19, completed: 15, rate: 79 },
-  { label: 'Wk 3', submitted: 16, completed: 14, rate: 88 },
-  { label: 'Wk 4', submitted: 24, completed: 20, rate: 83 },
-  { label: 'Wk 5', submitted: 21, completed: 18, rate: 86 },
-  { label: 'Wk 6', submitted: 27, completed: 24, rate: 89 },
-];
-
-const COLLEGE_DEADLINE_OFFSETS = [
-  { dayOffset: 0, title: 'College overdue task review & officer reminders' },
-  { dayOffset: 3, title: 'Registrar completed record filing batch (BR-053)' },
-  { dayOffset: 7, title: 'Semester withdrawal deadline check' },
-  { dayOffset: 12, title: '6 Kilo graduating record handover cutoff (BR-055)' },
-];
-
 function shortenOfficeName(title = '', idx = 0) {
   const cleaned = title
     .replace(/\bOffice\b/gi, '')
@@ -36,9 +20,9 @@ function shortenOfficeName(title = '', idx = 0) {
 }
 
 /**
- * College Admin scoped dashboard data hook.
- * Strictly consumes own-college data from `GET /api/v1/college/dashboard` plus
- * college-scoped trend/deadline helpers ready to swap when dedicated trend endpoints arrive.
+ * College Admin scoped dashboard data hook (BR-007, FR-017).
+ * Strictly consumes live own-college data from `GET /api/v1/college/dashboard`
+ * with zero hard-coded series, calendar offsets, or fabricated estimates.
  */
 export function useCollegeDashboardData() {
   const query = useQuery({
@@ -88,14 +72,11 @@ export function useCollegeDashboardData() {
       };
     });
 
-    // Estimate average clearance turnaround from overdue/in-review pressure
-    const avgHours = counts.overdueTasks > 0 ? 28 + counts.overdueTasks * 4 : 22;
-
     const kpis = [
       {
         id: 'in-review',
         label: 'Students in Clearance',
-        value: counts.inReview,
+        value: Number(counts.inReview ?? 0),
         hint: 'Active requests in this college',
         accent: 'cobalt',
         icon: 'Users',
@@ -103,45 +84,28 @@ export function useCollegeDashboardData() {
       {
         id: 'overdue',
         label: 'Overdue Tasks',
-        value: counts.overdueTasks,
-        hint: `${counts.returned} returned to students`,
+        value: Number(counts.overdueTasks ?? 0),
+        hint: 'Tasks past SLA threshold',
         accent: counts.overdueTasks > 0 ? 'danger' : 'amber',
         icon: 'AlertTriangle',
       },
       {
         id: 'completed',
         label: 'Completed Clearances',
-        value: counts.completed,
-        hint: `${counts.newRecords} new records to file`,
+        value: Number(counts.completed ?? 0),
+        hint: `${Number(counts.newRecords ?? 0)} new records to file`,
         accent: 'emerald',
         icon: 'FileCheck2',
       },
       {
-        id: 'avg-time',
-        label: 'Avg. Clearance Time',
-        value: `${avgHours}h`,
-        hint: 'Estimated office turnaround',
+        id: 'returned',
+        label: 'Returned Requests',
+        value: Number(counts.returned ?? 0),
+        hint: 'Awaiting student correction',
         accent: 'sky',
-        icon: 'Clock',
+        icon: 'RotateCcw',
       },
     ];
-
-    const scale = Math.max(1, Math.round((counts.inReview + counts.completed) / 4));
-    const requestTrend = REQUEST_TREND_BASE.map((pt, idx) => ({
-      label: pt.label,
-      submitted: Math.max(1, Math.round((pt.submitted * scale) / 4)),
-      completed: Math.max(1, Math.round((pt.completed * scale) / 4)),
-      completionPct: Math.min(98, Math.max(40, pt.rate - (counts.overdueTasks > 0 && idx === 5 ? 6 : 0))),
-    }));
-
-    const today = new Date();
-    const calendarEvents = COLLEGE_DEADLINE_OFFSETS.map((ev) => {
-      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + ev.dayOffset);
-      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-        d.getDate()
-      ).padStart(2, '0')}`;
-      return { date: iso, title: ev.title };
-    });
 
     return {
       college: raw.college,
@@ -150,8 +114,8 @@ export function useCollegeDashboardData() {
       officeProgressChart,
       officePerformance,
       recentRecords: raw.recentRecords || [],
-      requestTrend,
-      calendarEvents,
+      requestTrend: Array.isArray(raw.requestTrend) ? raw.requestTrend : [],
+      calendarEvents: Array.isArray(raw.calendarEvents) ? raw.calendarEvents : [],
     };
   }, [query.data]);
 

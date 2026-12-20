@@ -7,7 +7,13 @@ import { seedPeople } from './people.js';
 import { seedRequests } from './requests.js';
 
 export async function runSeed() {
-  loadEnv();
+  if (String(process.env.NODE_ENV || '').toLowerCase() === 'production') {
+    throw new Error('Refusing to run demo seed script when NODE_ENV=production.');
+  }
+  const env = loadEnv();
+  if (env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run demo seed script when NODE_ENV=production.');
+  }
   const pool = getPool();
   const conn = await pool.getConnection();
   try {

@@ -45,25 +45,26 @@ function renderDashboard() {
   );
 }
 
-describe('AdminDashboardPage analytics experience', () => {
+describe('AdminDashboardPage analytics experience (Fix 1: zero phantom data)', () => {
   beforeEach(() => {
     mockGetAdminDashboard.mockReset();
     mockGetAdminDashboard.mockResolvedValue({
       aggregates: {
-        collegesActive: 6,
-        activeUsers: 24,
-        requestsCompleted: 184,
-        indexedKnowledgeVersions: 9,
+        collegesActive: 16,
+        activeUsers: 4,
+        requestsCompleted: 0,
+        requestsInReview: 0,
+        indexedKnowledgeVersions: 1,
       },
       health: {
-        database: 'ok',
+        database: 'OK',
         emailAdapter: 'smtp',
         aiConfigured: true,
       },
     });
   });
 
-  it('renders AAU KPI labels, live aggregates, charts, table, calendar, and omits EduSchool labels', async () => {
+  it('renders live DB aggregates, removes Pending Admin Approval and all phantom names, and omits fake trends', async () => {
     renderDashboard();
 
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeTruthy();
@@ -72,20 +73,45 @@ describe('AdminDashboardPage analytics experience', () => {
     expect(screen.getByText('Completed Clearances')).toBeTruthy();
     expect(screen.getByText('Active Admins & Officers')).toBeTruthy();
 
-    // Ensure no EduSchool wording leaked in
-    expect(screen.queryByText(/EduSchool/i)).toBeNull();
-    expect(screen.queryByText(/Total Devices/i)).toBeNull();
+    // Ensure Pending Admin Approval widget and ALL phantom names/IDs are completely gone
+    expect(screen.queryByText(/Pending Admin Approval/i)).toBeNull();
+    for (const phantom of [
+      'Dawit Bekele',
+      'Selamawit Girma',
+      'Tewodros Haile',
+      'Hanna Tesfaye',
+      'Mulugeta Assefa',
+      'Blen Kebede',
+      'Robel Negash',
+      'Rahel Solomon',
+      'AAU-CA-1042',
+      'AAU-OF-2189',
+      '437',
+      'EduSchool',
+      'Total Devices',
+      'vs last month',
+    ]) {
+      expect(screen.queryByText(new RegExp(phantom, 'i'))).toBeNull();
+    }
 
     // Live health indicators & FR-017 governance boundary preserved
     expect(screen.getByText('smtp')).toBeTruthy();
     expect(screen.getByText(/System Governance Boundary \(FR-017\)/i)).toBeTruthy();
 
-    // Charts and Calendar titles rendered
-    expect(screen.getByText(/Top 5 College Performance/i)).toBeTruthy();
-    expect(screen.getByText('Overall Clearance Rate')).toBeTruthy();
-    expect(screen.getByText(/Portal & AI Usage/i)).toBeTruthy();
-    expect(screen.getByText('Pending Admin Approval')).toBeTruthy();
+    // Charts show honest empty states when API returns no series
+    expect(screen.getByText('No college performance records')).toBeTruthy();
+    expect(screen.getByText('No modality data')).toBeTruthy();
+    expect(screen.getByText('No usage activity')).toBeTruthy();
     expect(screen.getByText('Calendar')).toBeTruthy();
+  });
+
+  it('shows ErrorState on API failure and never silently falls back to fake data', async () => {
+    mockGetAdminDashboard.mockRejectedValueOnce(new Error('Database unavailable'));
+    renderDashboard();
+
+    expect(await screen.findByText(/Database unavailable/i)).toBeTruthy();
+    expect(screen.queryByText('Dawit Bekele')).toBeNull();
+    expect(screen.queryByText('Pending Admin Approval')).toBeNull();
   });
 
   it('toggles light and dark theme via useTheme and updates document attributes', () => {
@@ -105,55 +131,17 @@ describe('AdminDashboardPage analytics experience', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
   });
 
-  it('shows empty states when custom date range is invalid and recovers on Reset', async () => {
+  it('navigates calendar months with no fake scheduled events', async () => {
     renderDashboard();
-    await screen.findByText('Pending Admin Approval');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
-
-    const startInput = screen.getByLabelText('Custom start date');
-    const endInput = screen.getByLabelText('Custom end date');
-    fireEvent.change(startInput, { target: { value: '2026-12-20' } });
-    fireEvent.change(endInput, { target: { value: '2026-12-01' } });
-
-    expect(screen.getByText('No college performance records')).toBeTruthy();
-    expect(screen.getByText('No modality data')).toBeTruthy();
-    expect(screen.getByText('No usage activity')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
-    expect(screen.queryByText('No college performance records')).toBeNull();
-  });
-
-  it('filters table by campus, searches, updates approval status, and navigates calendar months', async () => {
-    renderDashboard();
-    await screen.findByText('Dawit Bekele');
-
-    // Filter by campus 5 Kilo (AAiT)
-    fireEvent.change(screen.getByLabelText('Filter by Campus'), {
-      target: { value: '5 Kilo (AAiT)' },
-    });
-    expect(screen.getByText('Dawit Bekele')).toBeTruthy();
-    expect(screen.queryByText('Tewodros Haile')).toBeNull();
-
-    // Search within table
-    const search = screen.getByLabelText('Search pending admin approvals');
-    fireEvent.change(search, { target: { value: 'AAU-CA-1042' } });
-    expect(screen.getByText('Dawit Bekele')).toBeTruthy();
-
-    // Approve via quick button
-    const approveBtn = screen.getByLabelText('Approve Dawit Bekele');
-    fireEvent.click(approveBtn);
-    const statusSelect = screen.getByLabelText('Change approval status for Dawit Bekele');
-    expect(statusSelect.value).toBe('Approved');
-
-    // Calendar month navigation
-    const calendar = screen.getByLabelText('Clearance schedule calendar');
+    const calendar = await screen.findByLabelText('Clearance schedule calendar');
     const initialMonth = within(calendar).getByText(/\w+ \d{4}/).textContent;
     fireEvent.click(within(calendar).getByLabelText('Next month'));
     const nextMonth = within(calendar).getByText(/\w+ \d{4}/).textContent;
     expect(nextMonth).not.toBe(initialMonth);
     fireEvent.click(within(calendar).getByRole('button', { name: 'Today' }));
     expect(within(calendar).getByText(/\w+ \d{4}/).textContent).toBe(initialMonth);
+    expect(screen.queryByText(/Weekly Registrar clearance audit/i)).toBeNull();
   });
 
   it('serializes RFC-4180 CSV properly with quoting for commas and quotes', () => {

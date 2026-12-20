@@ -69,11 +69,14 @@ describe('CollegeDashboardPage (BR-007, FR-017, own-college scope)', () => {
       })
     ).toBeTruthy();
 
-    // Scoped KPIs
+    // Scoped KPIs (real counts only — zero fabricated avgHours)
     expect(screen.getByText('Students in Clearance')).toBeTruthy();
     expect(screen.getByText('Overdue Tasks')).toBeTruthy();
     expect(screen.getByText('Completed Clearances')).toBeTruthy();
-    expect(screen.getByText('Avg. Clearance Time')).toBeTruthy();
+    expect(screen.getByText('Returned Requests')).toBeTruthy();
+    expect(screen.queryByText('Avg. Clearance Time')).toBeNull();
+    expect(screen.queryByText(/Estimated office turnaround/i)).toBeNull();
+    expect(screen.queryByText(/Registrar completed record filing batch/i)).toBeNull();
 
     // Distinct charts & calendar
     expect(screen.getByText(/Clearance Progress by Office/i)).toBeTruthy();

@@ -10,12 +10,7 @@ import './i18n/index.js';
 import './styles/index.css';
 import { App } from './App.jsx';
 
-async function bootstrap() {
-  if (import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true') {
-    const { worker } = await import('./api/mocks/browser.js');
-    await worker.start({ onUnhandledRequest: 'bypass' });
-  }
-
+function bootstrap() {
   ReactDOM.createRoot(document.getElementById('root')).render(
     <StrictMode>
       <App />

@@ -417,5 +417,17 @@ describe('Production Readiness: Google GIS, Gemini File Search & Railway Option 
       expect(liveRes.roleCode).toBe('ROLE_SYSTEM_ADMIN');
       expect(liveRes.auditRef).toMatch(/^AUD-\d{4}-000001$/);
     });
+
+    it('refuses to run demo seed script when NODE_ENV=production', async () => {
+      const { runSeed } = await import('../../src/seed/run.js');
+      const prevNodeEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        await expect(runSeed()).rejects.toThrowError(/Refusing to run demo seed script/i);
+      } finally {
+        if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = prevNodeEnv;
+      }
+    });
   });
 });
