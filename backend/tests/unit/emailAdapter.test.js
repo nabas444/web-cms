@@ -647,5 +647,50 @@ describe('Fix 4: Resend HTTPS API adapter, Option A recipient safety, delivery l
       .set('svix-signature', 'v1,wrong==')
       .send(unmatchedPayload);
     expect(badSig.status).toBe(401);
+
+    // 4. Processing failure releases the dedup claim so Resend's retry of the same svix-id is processed
+    const claimed = new Set();
+    let failNextUpdate = true;
+    const flakyDb = {
+      query: vi.fn(async (sql, params) => {
+        if (sql.includes('INSERT INTO resend_webhook_event')) {
+          if (claimed.has(params[0])) {
+            const dup = new Error('dup');
+            dup.code = 'ER_DUP_ENTRY';
+            throw dup;
+          }
+          claimed.add(params[0]);
+          return [{ insertId: 1 }];
+        }
+        if (sql.includes('DELETE FROM resend_webhook_event')) {
+          claimed.delete(params[0]);
+          return [{ affectedRows: 1 }];
+        }
+        if (sql.includes('SELECT user_id FROM user_account')) return [[{ user_id: 77 }]];
+        if (sql.includes('UPDATE user_account')) {
+          if (failNextUpdate) {
+            failNextUpdate = false;
+            throw new Error('transient DB failure');
+          }
+          return [{ affectedRows: 1 }];
+        }
+        return [{ affectedRows: 1 }];
+      }),
+    };
+    await expect(
+      handleResendWebhookEvent(JSON.parse(payload), {
+        db: flakyDb,
+        safeWriteAuditFn: vi.fn().mockResolvedValue('AUD-F'),
+        svixId: 'msg_retry_9',
+      })
+    ).rejects.toThrow('transient DB failure');
+    expect(claimed.has('msg_retry_9')).toBe(false);
+
+    const retried = await handleResendWebhookEvent(JSON.parse(payload), {
+      db: flakyDb,
+      safeWriteAuditFn: vi.fn().mockResolvedValue('AUD-F2'),
+      svixId: 'msg_retry_9',
+    });
+    expect(retried).toMatchObject({ handled: true, duplicate: false, updatedUsers: 1 });
   });
 });

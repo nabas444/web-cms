@@ -679,6 +679,7 @@ export async function handleResendWebhookEvent(
 
   let updatedUsers = 0;
   let unmatchedCount = 0;
+  try {
   for (const recipient of emails) {
     const [users] = await db.query(
       'SELECT user_id FROM user_account WHERE LOWER(university_email) = ? LIMIT 1',
@@ -713,6 +714,15 @@ export async function handleResendWebhookEvent(
         note,
       },
     }).catch(() => {});
+  }
+  } catch (err) {
+    // Release the dedup claim so Resend's retry of this same svix-id is processed, not dropped.
+    if (trackedEventInserted) {
+      await db
+        .query('DELETE FROM resend_webhook_event WHERE svix_id = ?', [normalizedSvixId])
+        .catch(() => {});
+    }
+    throw err;
   }
 
   if (unmatchedCount > 0) {
