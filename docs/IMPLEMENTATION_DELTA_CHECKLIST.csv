@@ -1,0 +1,56 @@
+title,category,status,documentation_reference,section_to_update,done
+Request completion triggers immediately on Registrar approval rather than after College Admin review,B,Live on production,FR-025; FR-041; FR-054; FR-070; BR-051; BR-052; BR-053; UC-19; UC-20; UC-24; UC-38,"§2.3.1 (E, G), §3.2.2 (I), §3.2.5 (UC-19, UC-20, UC-24, UC-38)",no
+"Public QR verification page displays student name, office approval list, and hash check, and does not log lookup audits",B,Live on production,FR-105; BR-060; UC-25,"§2.3.1 (L), §3.2.2 (K), §3.2.5 (UC-25), §3.3.2 (QRVerificationRecord)",no
+Student academic context is locked from student_profile and form eligibility is enforced server-side,B,Live on production,FR-050; BR-021; BR-022; UC-42,"§1.10.2, §2.3.1 (G), §3.2.2 (D), §3.2.5 (UC-42)",no
+"Profile photo upload works for all roles with automatic resizing, deletion on replace, and broader role-scoped avatar visibility",B,Live on production,FR-008; FR-113; BR-048; UC-36,"§2.3.1 (A, M), §3.2.2 (H), §3.2.5 (UC-36)",no
+"Platform settings screen exposes operational parameters and AI limits rather than PDF template, logo, or upload-rule editors",B,Live on production,FR-012; UC-29,"§2.3.1 (B), §3.2.5 (UC-29)",no
+College Administrator office authority is paired with System Admin cross-college office management and same-type officer moves,B,Live on production,FR-021; FR-027; BR-007; BR-009; UI-04,"§1.10.2, §2.3.1 (C, D), §3.2.1 (UI-04), §3.2.2 (B)",no
+"Global monitoring and reports provide real DB-driven analytics, Addis Ababa date ranges, aggregate clearance summary, and CSV export",B,Live on production,FR-016; FR-115; UC-27,"§2.3.1 (B, M), §3.2.5 (UC-27)",no
+"Announcements support scheduling, audience selection, read tracking, and audited in-place editing (English-only, in-portal only)",B,Live on production,FR-123; UC-30,"§2.3.1 (O), §3.2.5 (UC-30)",no
+Completed records search provides individual completion PDF downloads and CSV list exports rather than bulk PDF archive export,B,Live on production,FR-026; UC-37,"§2.3.1 (C), §3.2.5 (UC-37)",no
+"Email delivery uses Resend HTTPS API with metadata-only logging, daily/monthly quotas, queued batch retries, and English-only content",B,Live on production,FR-098; BR-064; BR-066; UC-26,"§2.3.1 (K), §3.2.2 (L), §3.2.5 (UC-26)",no
+Official form numbers track confirmation status and completion PDFs use an English AAU seal + Main Gate watermark template on local storage,B,Live on production,FR-049; FR-102; BR-061,"§2.3.1 (G, L), §3.2.2 (K)",no
+Institutional data import is split into Academic Dataset CSV Import and a multi-step CSV/XLSX Bulk User Import,B,Live on production,FR-124; UC-31,"§2.3.1 (O), §3.2.5 (UC-31)",no
+Role permissions are database-driven and editable with immutable role codes and an enforcement-mode switch,B,Live on production,FR-011,§2.3.1 (B),no
+AI Clearance Assistant caps knowledge uploads at 20 MB and intercepts status and prompt-injection queries locally,B,Live on production,FR-129; FR-132; NFR-013; UC-51,"§2.3.1 (P), §2.3.2 (NFR-013), §3.2.5 (UC-51)",no
+Workflow office resolution adds university-wide office fallback and returns a clear 409 when a clearing office is missing,B,Live on production,FR-052; FR-062; BR-018,"§2.3.1 (G), §3.2.2 (C)",no
+Full four-workflow live system supersedes the single-slice prototype constraint while formal usability and 360px/axe audits remain open,B,Live on production,BR-026; BR-070; NFR-001; NFR-002; NFR-005; NFR-007,"§1.10.2, §1.11.2, §2.3.2 (NFR-001, NFR-002, NFR-005, NFR-007), §3.2.2 (D, M)",no
+"In-app notification bell marks displayed items read on open with optimistic updates, 99+ cap, and cross-tab sync",B,Live on production,FR-077,"§2.3.1 (H, K)",no
+"Role workspaces extend the common shell with clickable KPI cards, dark mode, hover-expandable sidebar groups, and no-spec-text enforcement",B,Live on production,UI-01; UI-02; UI-03; UI-05; UI-06,"§3.2.1 (Table 3.1), §3.5",no
+Server-side active sessions and per-device sign-out management,C,Live on production,none,"§2.3.1 (A), §2.3.2 (NFR-001), §3.3.2, §3.3.3",no
+"Per-user ""My activity"" audit view for all roles",C,Live on production,none,"§2.3.1 (M), §3.2.1, §3.2.5",no
+"Privacy-preserving authentication audit hooks, IP masking, and failed-login rate collapsing",C,Live on production,none,"§2.3.1 (M), §2.3.2 (NFR-009), §3.2.2 (M)",no
+"Full-field role change, soft-delete account removal, and audited account restoration",C,Live on production,none,"§2.3.1 (A, B), §3.2.5 (UC-02), §3.3.2 (User)",no
+"Cascading college, department, scope, and office-type filters in user and office management forms",C,Live on production,none,"§2.3.1 (B, C), §3.2.1 (UI-02, UI-04)",no
+Academic Structure management module and provenance-tracked AAU reference taxonomy,C,Live on production,none,"§2.3.1 (B, C), §3.2.1 (UI-02, UI-03), §3.3.2, §3.3.3",no
+Read-only College People directory for College Administrators,C,Live on production,none,"§2.3.1 (C), §3.2.1 (UI-03)",no
+"Plain-language 38-permission catalogue, enforcement-mode banner, and database-driven permission engine",C,Live on production,none,"§2.3.1 (B), §3.2.1 (UI-02), §3.2.2 (A), §3.3.2 (Role/Permission)",no
+College-to-System-Admin governance proposals and student reports workflow,C,Live on production,none,"§2.3.1 (B, C), §3.2.1 (UI-02, UI-03), §3.2.5, §3.3.2, §3.3.3",no
+"System Admin storage usage monitoring, 80% quota warning, and orphaned S3 object cleanup",C,Live on production,none,"§2.3.1 (B), §2.3.2 (NFR-006/NFR-011)",no
+Signed Resend bounce and complaint webhook with DB deduplication and admin email-log management,C,Live on production,none,"§2.3.1 (B, K), §3.3.2, §3.3.3",no
+"Account lifecycle emails: role-based first-sign-in welcome, optional invite, and account reactivation",C,Live on production,none,"§2.3.1 (A, K)",no
+"Public Help & Guide, Accessibility, and Privacy pages and redesigned landing/sign-in experience",C,Live on production,none,"§3.2.1, §3.5",no
+"Startup environment fail-fast checks, advisory-locked 5-job background scheduler, and database health endpoint",C,Live on production,none,"§1.9.4, §2.3.2 (NFR-001, NFR-004)",no
+Central undergraduate record handover and 6 Kilo central archive (UI-08),D,"Planned (Deferred — schema tables & read-only permissions exist; 0 endpoints, 0 UI)",FR-084; FR-085; FR-086; FR-087; FR-088; FR-089; FR-090; FR-091; FR-092; BR-013; BR-054; BR-055; BR-056; BR-057; BR-058; BR-059; BR-071; UC-22; UC-23; UC-33; UC-49; UI-08,"§1.10.2, §2.3.1 (J), §3.2.1 (UI-08), §3.2.2 (J, M), §3.2.5 (UC-22, UC-23, UC-33, UC-49)",no
+"Temporary approval delegation / substitute approver (FR-035, BR-019, UC-34)",D,"Planned (Deferred — delegation table exists; 0 endpoints, 0 UI)",FR-035; BR-019; UC-34,"§2.3.1 (D), §3.2.2 (C), §3.2.5 (UC-34)",no
+"Dedicated Kennedy Library Administrator workspace and staff-management module (UI-07, FR-048)",D,Partial (Kennedy Library officer routing works; dedicated admin role/UI deferred),FR-048; UI-07,"§2.3.1 (F), §3.2.1 (UI-07)",no
+Interactive no-code workflow version editor and cross-college scope editor,D,Partial (DB-driven engine and read-only inspection/validation exist; create/edit/publish API & UI deferred),FR-013; FR-014; FR-121; BR-014; UC-28; UC-45,"§2.3.1 (B, N), §3.2.2 (C), §3.2.5 (UC-28, UC-45)",no
+"Amharic and Afaan Oromoo translations for UI, notifications, announcements, and PDFs",D,Partial (i18n framework & Ethiopic font wired; AM & OM resource files empty and disabled),FR-125; NFR-010,"§1.10.2, §2.3.1 (O), §2.3.2 (NFR-010)",no
+System Admin integration management screen (FR-015),D,"Deferred (configured via environment variables, no admin UI)",FR-015,§2.3.1 (B),no
+Automated daily database and archive backup job with 4-hour restore verification (NFR-011),D,Partial (manual mysqldump procedures documented; no in-app daily backup job),NFR-011,§2.3.2 (NFR-011),no
+"Automated student reminders ahead of withdrawal and two-week return deadlines (FR-122, BR-027)",D,Partial (deadlines displayed to students; automated reminders run for offices only),FR-122; BR-027,"§2.3.1 (O), §3.2.2 (D)",no
+College and office aggregate summary reports in PDF format (FR-114),D,Partial (live scoped dashboards and CSV exports exist; PDF report generation for summary stats not built),FR-114,§2.3.1 (M),no
+Formal 50-user load testing (NFR-003) and continuous uptime SLA verification (NFR-004),D,Partial (unverified under load — k6/JMeter load test and uptime monitor log not yet run),NFR-003; NFR-004,"§2.3.2 (NFR-003, NFR-004)",no
+Single-origin Railway deployment replaces separate Vercel frontend hosting (§1.9.4),E,Live on production,none,"§1.9.4, §1.5.3",no
+Resend HTTPS API SDK and verified sending domain web-cms.app (§1.9.4),E,Live on production,none,"§1.9.2, §1.9.4",no
+"Three-driver file storage architecture (mounted Railway Volume, private S3 bucket, and MySQL blob fallback) with local PDF storage",E,Live on production (active driver: local Railway Volume; s3 driver built and tested),none,"§1.9.2, §1.9.4",no
+"Concrete frontend and backend library stack and Railway 0.5 GB RAM / free-tier tuning (§1.9.1, §1.9.2)",E,Live on production,none,"§1.9.1, §1.9.2, §1.5.3",no
+Startup migrations execute asynchronously on boot without blocking listen or holding a migration advisory lock,E,Live on production,none,"§1.9.4, §2.3.2 (NFR-004)",no
+Global audit log restricted exclusively to System Administrators; college audit route permanently closed,F,Live on production,UC-32,"§2.3.1 (C, M), §3.2.5 (UC-32), §3.2.4 (Figure 3.7)",no
+"College Administrators cannot create, import, edit, suspend, or directly deactivate user accounts",F,Live on production,FR-003; FR-020; UC-02,"§1.10.2, §2.3.1 (A, C), §3.2.4 (Figure 3.7), §3.2.5 (UC-02)",no
+System Administrator precedence lock prevents College Administrators from overriding admin-locked or admin-deactivated offices,F,Live on production,FR-019; UC-04,"§2.3.1 (C), §3.2.5 (UC-04), §3.3.2 (Office)",no
+Returned request resubmission locks edits strictly to officer-selected correctable items,F,Live on production,FR-076; UC-16,"§2.3.1 (H), §3.2.5 (UC-16)",no
+"Acting-role-only permission evaluation and sign-in denial for invalid, conflicting, or incomplete role assignments",F,Live on production,none,"§2.3.1 (A), §3.2.2 (A)",no
+"Server-side permission editor safety guards, permanent core locks, and active-work strand guards",F,Live on production,none,"§2.3.1 (B), §3.2.2 (A, B)",no
+"Strict recipient email allowlist, no redirection, and permanent email reservation on removed accounts",F,Live on production,none,"§2.3.1 (A, K), §3.2.2 (L, M)",no
+Request attachments and payment receipts restricted exclusively to owning student and assigned office officers,F,Live on production,none,"§2.3.1 (L), §3.2.2 (M)",no
