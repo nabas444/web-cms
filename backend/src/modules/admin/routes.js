@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
-import { requireRole } from '../../middleware/requireRole.js';
+import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
 import { createRateLimiter } from '../../middleware/rateLimit.js';
 import {
@@ -142,7 +142,24 @@ import {
 
 export function buildAdminRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
-  const guard = [sessionMiddleware, requireRole(ROLE_CODE.SYSTEM_ADMIN)];
+  const sysLegacy = [ROLE_CODE.SYSTEM_ADMIN];
+  const permGuard = (codes) => [
+    sessionMiddleware,
+    requirePermission(codes, { legacyRoles: sysLegacy, env }),
+  ];
+
+  const aggregatesGuard = permGuard('MONITOR_AGGREGATES');
+  const settingsGuard = permGuard('MANAGE_PLATFORM_SETTINGS');
+  const collegesGuard = permGuard('MANAGE_COLLEGES');
+  const academicGuard = permGuard('MANAGE_ACADEMIC_STRUCTURE');
+  const usersGuard = permGuard('MANAGE_ROLE_ASSIGNMENTS');
+  const importGuard = permGuard('IMPORT_DATA');
+  const rolesGuard = permGuard('MANAGE_ROLES_PERMISSIONS');
+  const titlesGuard = permGuard('MANAGE_DISPLAY_TITLES');
+  const workflowsGuard = permGuard('MANAGE_WORKFLOWS');
+  const proposalsGuard = permGuard('MANAGE_PROPOSALS');
+  const auditGuard = permGuard('READ_AUDIT_GLOBAL');
+
   const inviteLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
   const uploadCsv = multer({
     storage: multer.memoryStorage(),
@@ -158,12 +175,12 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
     }
   };
 
-  router.get('/dashboard', ...guard, wrap((req) => getAdminDashboard(req.query)));
-  router.get('/clearance-summary', ...guard, wrap((req) => getAdminClearanceSummary(req.query)));
-  router.get('/storage/summary', ...guard, wrap(() => getStorageSummaryAndOrphans()));
+  router.get('/dashboard', ...aggregatesGuard, wrap((req) => getAdminDashboard(req.query)));
+  router.get('/clearance-summary', ...aggregatesGuard, wrap((req) => getAdminClearanceSummary(req.query)));
+  router.get('/storage/summary', ...settingsGuard, wrap(() => getStorageSummaryAndOrphans()));
   router.post(
     '/storage/cleanup-orphans',
-    ...guard,
+    ...settingsGuard,
     wrap(async (req) => {
       const result = await cleanupOrphanedBucketObjects();
       await safeWriteAudit({
@@ -181,17 +198,17 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
     })
   );
 
-  router.get('/colleges', ...guard, wrap((req) => listColleges(req.query)));
+  router.get('/colleges', ...collegesGuard, wrap((req) => listColleges(req.query)));
   router.post(
     '/colleges',
-    ...guard,
+    ...collegesGuard,
     validateBody(createCollegeSchema),
     wrap(async (req) => ({ __status: 201, __data: await createCollege(req.auth, req.body) }))
   );
-  router.get('/colleges/:collegeId', ...guard, wrap((req) => getCollegeDetail(Number(req.params.collegeId))));
+  router.get('/colleges/:collegeId', ...collegesGuard, wrap((req) => getCollegeDetail(Number(req.params.collegeId))));
   router.post(
     '/colleges/:collegeId/administrator',
-    ...guard,
+    ...collegesGuard,
     validateBody(createCollegeAdminSchema),
     wrap(async (req) => ({
       __status: 201,
@@ -200,7 +217,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   );
   router.post(
     '/colleges/:collegeId/departments',
-    ...guard,
+    ...collegesGuard,
     validateBody(createDepartmentSchema),
     wrap(async (req) => ({
       __status: 201,
@@ -209,7 +226,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   );
   router.post(
     '/colleges/:collegeId/programs',
-    ...guard,
+    ...collegesGuard,
     validateBody(createProgramSchema),
     wrap(async (req) => ({
       __status: 201,
@@ -217,14 +234,14 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
     }))
   );
 
-  // ---- Academic Structure Module (System Admin, FR-017) ----
-  router.get('/academic-structure/overview', ...guard, wrap(() => getAcademicStructureOverview()));
-  router.get('/academic-structure/colleges', ...guard, wrap((req) => listAcademicColleges(req.query)));
-  router.get('/academic-structure/departments', ...guard, wrap((req) => listAcademicDepartments(req.query)));
-  router.get('/academic-structure/programs', ...guard, wrap((req) => listAcademicPrograms(req.query)));
-  router.get('/academic-structure/modalities', ...guard, wrap(() => listAcademicModalities()));
-  router.get('/academic-structure/tree', ...guard, wrap((req) => getAcademicHierarchyTree(req.query)));
-  router.get('/academic-structure/export', ...guard, async (req, res, next) => {
+  // ---- Academic Structure Module (System Admin) ----
+  router.get('/academic-structure/overview', ...academicGuard, wrap(() => getAcademicStructureOverview()));
+  router.get('/academic-structure/colleges', ...academicGuard, wrap((req) => listAcademicColleges(req.query)));
+  router.get('/academic-structure/departments', ...academicGuard, wrap((req) => listAcademicDepartments(req.query)));
+  router.get('/academic-structure/programs', ...academicGuard, wrap((req) => listAcademicPrograms(req.query)));
+  router.get('/academic-structure/modalities', ...academicGuard, wrap(() => listAcademicModalities()));
+  router.get('/academic-structure/tree', ...academicGuard, wrap((req) => getAcademicHierarchyTree(req.query)));
+  router.get('/academic-structure/export', ...academicGuard, async (req, res, next) => {
     try {
       const { fileName, csv } = await exportAcademicStructureCsv(req.auth, req.query);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -236,42 +253,42 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   });
   router.get(
     '/academic-structure/:entityType/:entityId',
-    ...guard,
+    ...academicGuard,
     wrap((req) => getAcademicEntityDetail(req.params.entityType, Number(req.params.entityId)))
   );
   router.post(
     '/academic-structure/bulk-status',
-    ...guard,
+    ...academicGuard,
     validateBody(academicBulkStatusSchema),
     wrap((req) => bulkChangeAcademicStatus(req.auth, req.body))
   );
   router.patch(
     '/colleges/:collegeId',
-    ...guard,
+    ...academicGuard,
     validateBody(updateCollegeSchema),
     wrap((req) => updateCollegeEntity(req.auth, Number(req.params.collegeId), req.body))
   );
   router.post(
     '/colleges/:collegeId/status',
-    ...guard,
+    ...academicGuard,
     validateBody(academicStatusChangeSchema),
     wrap((req) => changeAcademicEntityStatus(req.auth, 'college', Number(req.params.collegeId), req.body))
   );
   router.post(
     '/departments',
-    ...guard,
+    ...academicGuard,
     validateBody(createDepartmentStandaloneSchema),
     wrap(async (req) => ({ __status: 201, __data: await createDepartmentEntity(req.auth, req.body) }))
   );
   router.patch(
     '/departments/:departmentId',
-    ...guard,
+    ...academicGuard,
     validateBody(updateDepartmentSchema),
     wrap((req) => updateDepartmentEntity(req.auth, Number(req.params.departmentId), req.body))
   );
   router.post(
     '/departments/:departmentId/status',
-    ...guard,
+    ...academicGuard,
     validateBody(academicStatusChangeSchema),
     wrap((req) =>
       changeAcademicEntityStatus(req.auth, 'department', Number(req.params.departmentId), req.body)
@@ -279,27 +296,27 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   );
   router.post(
     '/programs',
-    ...guard,
+    ...academicGuard,
     validateBody(createProgramStandaloneSchema),
     wrap(async (req) => ({ __status: 201, __data: await createProgramEntity(req.auth, req.body) }))
   );
   router.patch(
     '/programs/:programId',
-    ...guard,
+    ...academicGuard,
     validateBody(updateProgramSchema),
     wrap((req) => updateProgramEntity(req.auth, Number(req.params.programId), req.body))
   );
   router.post(
     '/programs/:programId/status',
-    ...guard,
+    ...academicGuard,
     validateBody(academicStatusChangeSchema),
     wrap((req) => changeAcademicEntityStatus(req.auth, 'program', Number(req.params.programId), req.body))
   );
 
-  // ---- User Management (System Admin, FR-017 account-only) ----
-  router.get('/users', ...guard, wrap((req) => listAllUsers(req.query)));
-  router.get('/users/lookups', ...guard, wrap(() => getUserLookups()));
-  router.get('/users/export', ...guard, async (req, res, next) => {
+  // ---- User Management (System Admin account-only) ----
+  router.get('/users', ...usersGuard, wrap((req) => listAllUsers(req.query)));
+  router.get('/users/lookups', ...usersGuard, wrap(() => getUserLookups()));
+  router.get('/users/export', ...usersGuard, async (req, res, next) => {
     try {
       const csv = await exportUsersCsv(req.auth, req.query);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -311,17 +328,17 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   });
   router.post(
     '/users',
-    ...guard,
+    ...usersGuard,
     validateBody(createAdminUserSchema),
     wrap(async (req) => ({ __status: 201, __data: await createUser(req.auth, req.body) }))
   );
   router.post(
     '/users/bulk',
-    ...guard,
+    ...usersGuard,
     validateBody(bulkUserActionSchema),
     wrap((req) => bulkUserAction(req.auth, req.body))
   );
-  router.post('/users/import/inspect', ...guard, uploadCsv, async (req, res, next) => {
+  router.post('/users/import/inspect', ...importGuard, uploadCsv, async (req, res, next) => {
     try {
       assertValidImportUpload(req.file);
       const out = await inspectUserImportFile({
@@ -333,7 +350,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
       next(err);
     }
   });
-  router.post('/users/import/validate', ...guard, uploadCsv, async (req, res, next) => {
+  router.post('/users/import/validate', ...importGuard, uploadCsv, async (req, res, next) => {
     try {
       assertValidImportUpload(req.file);
       let mapping = null;
@@ -356,136 +373,136 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   });
   router.post(
     '/users/import/:batchId/commit',
-    ...guard,
+    ...importGuard,
     validateBody(commitUserImportSchema),
     wrap((req) => commitUserImportBatch(Number(req.params.batchId), req.body, req.auth))
   );
-  router.get('/users/:userId', ...guard, wrap((req) => getUserDetail(Number(req.params.userId))));
+  router.get('/users/:userId', ...usersGuard, wrap((req) => getUserDetail(Number(req.params.userId))));
   router.patch(
     '/users/:userId',
-    ...guard,
+    ...usersGuard,
     validateBody(updateAdminUserSchema),
     wrap((req) => updateUser(req.auth, Number(req.params.userId), req.body))
   );
   router.put(
     '/users/:userId/role',
-    ...guard,
+    ...usersGuard,
     validateBody(changeUserRoleSchema),
     wrap((req) => changeUserRole(req.auth, Number(req.params.userId), req.body))
   );
   router.post(
     '/users/:userId/status',
-    ...guard,
+    ...usersGuard,
     validateBody(changeUserStatusSchema),
     wrap((req) => changeUserStatus(req.auth, Number(req.params.userId), req.body))
   );
   router.post(
     '/users/:userId/remove',
-    ...guard,
+    ...usersGuard,
     validateBody(removeUserAccountSchema),
     wrap((req) => removeUserAccount(req.auth, Number(req.params.userId), req.body))
   );
   router.post(
     '/users/:userId/restore',
-    ...guard,
+    ...usersGuard,
     validateBody(restoreUserAccountSchema),
     wrap((req) => restoreUserAccount(req.auth, Number(req.params.userId), req.body))
   );
   router.post(
     '/users/:userId/deactivate',
-    ...guard,
+    ...usersGuard,
     wrap((req) => deactivateUser(req.auth, Number(req.params.userId)))
   );
   router.post(
     '/users/:userId/resend-invite',
-    ...guard,
+    ...usersGuard,
     inviteLimiter,
     wrap((req) => resendUserInvite(req.auth, Number(req.params.userId)))
   );
   router.post(
     '/users/:userId/reset-access',
-    ...guard,
+    ...usersGuard,
     validateBody(resetUserAccessSchema),
     wrap((req) => resetUserAccess(req.auth, Number(req.params.userId), req.body))
   );
   router.post(
     '/users/:userId/email-deliverability',
-    ...guard,
+    ...usersGuard,
     validateBody(updateEmailDeliverabilitySchema),
     wrap((req) => updateUserEmailDeliverability(req.auth, Number(req.params.userId), req.body))
   );
   router.get(
     '/users/:userId/email-logs',
-    ...guard,
+    ...usersGuard,
     wrap((req) => listUserEmailLogs(Number(req.params.userId)))
   );
   router.post(
     '/email-logs/:emailLogId/resend',
-    ...guard,
+    ...settingsGuard,
     inviteLimiter,
     wrap((req) => resendEmailLog(req.auth, Number(req.params.emailLogId)))
   );
 
-  router.get('/roles', ...guard, wrap(() => getRolePermissionMatrixEnriched({ env })));
+  router.get('/roles', ...rolesGuard, wrap(() => getRolePermissionMatrixEnriched({ env })));
   router.put(
     '/roles/:roleId/permissions',
-    ...guard,
+    ...rolesGuard,
     validateBody(updateRolePermissionsSchema),
     wrap((req) => updateRolePermissions(req.auth, Number(req.params.roleId), req.body))
   );
   router.post(
     '/roles/:roleId/permissions/reset',
-    ...guard,
+    ...rolesGuard,
     validateBody(resetRolePermissionsSchema),
     wrap((req) => resetRolePermissionsToDefault(req.auth, Number(req.params.roleId), req.body))
   );
-  router.get('/display-titles', ...guard, wrap(() => listDisplayTitles()));
+  router.get('/display-titles', ...titlesGuard, wrap(() => listDisplayTitles()));
   router.put(
     '/display-titles/:roleId',
-    ...guard,
+    ...titlesGuard,
     validateBody(setDisplayTitleSchema),
     wrap((req) => setDisplayTitle(req.auth, Number(req.params.roleId), req.body))
   );
 
-  router.get('/workflows', ...guard, wrap(() => listWorkflows()));
-  router.get('/workflows/:typeCode', ...guard, wrap((req) => getWorkflowDetail(req.params.typeCode)));
+  router.get('/workflows', ...workflowsGuard, wrap(() => listWorkflows()));
+  router.get('/workflows/:typeCode', ...workflowsGuard, wrap((req) => getWorkflowDetail(req.params.typeCode)));
   router.post(
     '/workflows/versions/:workflowId/check',
-    ...guard,
+    ...workflowsGuard,
     wrap((req) => checkWorkflowDraft(Number(req.params.workflowId)))
   );
 
-  router.get('/cross-college-scopes', ...guard, wrap(() => listCrossCollegeScopes()));
+  router.get('/cross-college-scopes', ...workflowsGuard, wrap(() => listCrossCollegeScopes()));
 
   // ---- Office Management & Officer Assignment (System Admin — all colleges) ----
-  router.get('/offices', ...guard, wrap((req) => listAdminOffices(req.query)));
-  router.get('/offices/lookups', ...guard, wrap(() => getAdminOfficeLookups()));
+  router.get('/offices', ...collegesGuard, wrap((req) => listAdminOffices(req.query)));
+  router.get('/offices/lookups', ...collegesGuard, wrap(() => getAdminOfficeLookups()));
   router.post(
     '/offices',
-    ...guard,
+    ...collegesGuard,
     validateBody(createAdminOfficeSchema),
     wrap(async (req) => ({ __status: 201, __data: await createAdminOffice(req.auth, req.body) }))
   );
   router.patch(
     '/offices/:officeId',
-    ...guard,
+    ...collegesGuard,
     validateBody(updateAdminOfficeSchema),
     wrap((req) => updateAdminOffice(req.auth, Number(req.params.officeId), req.body))
   );
   router.post(
     '/offices/:officeId/deactivate',
-    ...guard,
+    ...collegesGuard,
     validateBody(deactivateAdminOfficeSchema),
     wrap((req) => deactivateAdminOffice(req.auth, Number(req.params.officeId), req.body))
   );
   router.post(
     '/offices/:officeId/reactivate',
-    ...guard,
+    ...collegesGuard,
     wrap((req) => reactivateAdminOffice(req.auth, Number(req.params.officeId)))
   );
   router.post(
     '/offices/:officeId/assignments',
-    ...guard,
+    ...collegesGuard,
     validateBody(assignAdminOfficeOfficerSchema),
     wrap(async (req) => ({
       __status: 201,
@@ -494,7 +511,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   );
   router.post(
     '/offices/assignments/:assignmentId/remove',
-    ...guard,
+    ...collegesGuard,
     validateBody(removeAdminOfficeOfficerSchema),
     wrap((req) =>
       removeAdminOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
@@ -502,7 +519,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   );
   router.post(
     '/offices/assignments/:assignmentId/move',
-    ...guard,
+    ...collegesGuard,
     validateBody(moveAdminOfficeOfficerSchema),
     wrap((req) =>
       moveAdminOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
@@ -510,31 +527,31 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   );
 
   // ---- Proposals & Student Reports Inbox (System Admin only) ----
-  router.get('/proposals/summary', ...guard, wrap(() => getAdminProposalsSummary()));
-  router.get('/proposals', ...guard, wrap((req) => listAdminProposals(req.query)));
+  router.get('/proposals/summary', ...proposalsGuard, wrap(() => getAdminProposalsSummary()));
+  router.get('/proposals', ...proposalsGuard, wrap((req) => listAdminProposals(req.query)));
   router.get(
     '/proposals/:proposalId',
-    ...guard,
+    ...proposalsGuard,
     wrap((req) => getAdminProposalDetail(Number(req.params.proposalId)))
   );
   router.post(
     '/proposals/:proposalId/decide',
-    ...guard,
+    ...proposalsGuard,
     validateBody(decideAdminProposalSchema),
     wrap((req) => decideAdminProposal(req.auth, Number(req.params.proposalId), req.body))
   );
 
-  router.get('/settings', ...guard, wrap(() => getPlatformSettings()));
+  router.get('/settings', ...settingsGuard, wrap(() => getPlatformSettings()));
   router.patch(
     '/settings',
-    ...guard,
+    ...settingsGuard,
     validateBody(updatePlatformSettingsSchema),
     wrap((req) => updatePlatformSettings(req.auth, req.body))
   );
 
-  router.get('/imports', ...guard, wrap(() => listImports()));
-  router.get('/imports/:batchId', ...guard, wrap((req) => getImportBatchDetail(Number(req.params.batchId))));
-  router.post('/imports', ...guard, uploadCsv, async (req, res, next) => {
+  router.get('/imports', ...importGuard, wrap(() => listImports()));
+  router.get('/imports/:batchId', ...importGuard, wrap((req) => getImportBatchDetail(Number(req.params.batchId))));
+  router.post('/imports', ...importGuard, uploadCsv, async (req, res, next) => {
     try {
       const dataset = String(req.body?.dataset || 'STUDENTS').toUpperCase();
       if (!req.file) {
@@ -555,7 +572,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   });
   router.post(
     '/imports/:batchId/commit',
-    ...guard,
+    ...importGuard,
     wrap((req) =>
       commitImportBatch(Number(req.params.batchId), {
         actorId: req.auth.userId,
@@ -565,8 +582,8 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   );
 
   // ---- Global Audit Log (System Admin only, append-only) ----
-  router.get('/audit/overview', ...guard, wrap((req) => getGlobalAuditOverview(req.auth)));
-  router.get('/audit/export', ...guard, async (req, res, next) => {
+  router.get('/audit/overview', ...auditGuard, wrap((req) => getGlobalAuditOverview(req.auth)));
+  router.get('/audit/export', ...auditGuard, async (req, res, next) => {
     try {
       const { fileName, csv } = await exportGlobalAuditCsv(req.auth, req.query);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -576,8 +593,8 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
       next(err);
     }
   });
-  router.get('/audit/:auditId', ...guard, wrap((req) => getGlobalAuditDetail(Number(req.params.auditId))));
-  router.get('/audit', ...guard, wrap((req) => listGlobalAuditFiltered(req.auth, req.query)));
+  router.get('/audit/:auditId', ...auditGuard, wrap((req) => getGlobalAuditDetail(Number(req.params.auditId))));
+  router.get('/audit', ...auditGuard, wrap((req) => listGlobalAuditFiltered(req.auth, req.query)));
 
   return router;
 }
