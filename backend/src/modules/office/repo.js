@@ -71,7 +71,7 @@ export async function findOfficeTaskQueue(
     `SELECT ct.task_id, ct.request_id, ct.task_status, ct.round_no, ct.activated_at, ct.overdue_at,
             cr.reference_no, cr.college_id,
             ft.type_code, ft.name_en AS form_name, ft.official_form_no,
-            u.full_name AS student_name, sp.student_number,
+            u.full_name AS student_name, u.photo_file_id AS student_photo_file_id, sp.student_number,
             c.code AS college_code, c.name_en AS college_name, c.campus AS college_campus
        FROM clearance_task ct
        JOIN clearance_request cr ON cr.request_id = ct.request_id
@@ -284,7 +284,7 @@ export async function findRegistrarRecords(collegeId, { typeCode = null, q = nul
   const [rows] = await db.query(
     `SELECT cr.request_id, cr.reference_no, cr.completed_at,
             ft.type_code, ft.name_en AS form_name, ft.official_form_no, ft.form_no_status,
-            u.full_name AS student_name, sp.student_number,
+            u.full_name AS student_name, u.photo_file_id AS student_photo_file_id, sp.student_number,
             cd.qr_token, cd.pdf_hash
        FROM clearance_request cr
        JOIN form_type ft ON ft.form_type_id = cr.form_type_id
@@ -303,7 +303,7 @@ export async function findRegistrarRecordById(collegeId, requestId, db = getPool
   const [[row]] = await db.query(
     `SELECT cr.request_id, cr.reference_no, cr.completed_at,
             ft.type_code, ft.name_en AS form_name, ft.official_form_no, ft.form_no_status,
-            u.full_name AS student_name, sp.student_number,
+            u.full_name AS student_name, u.photo_file_id AS student_photo_file_id, sp.student_number,
             cd.qr_token, cd.pdf_hash, cd.template_version, cd.snapshot
        FROM clearance_request cr
        JOIN form_type ft ON ft.form_type_id = cr.form_type_id
@@ -320,7 +320,7 @@ export async function findRegistrarRecordById(collegeId, requestId, db = getPool
 export async function findStudentPhotoFileForTask(taskId, officeId, db = getPool()) {
   const [[row]] = await db.query(
     `SELECT ct.request_id, cr.student_id, u.photo_file_id,
-            uf.stored_path, uf.mime_type, uf.original_name
+            uf.stored_path, uf.storage_driver, uf.mime_type, uf.original_name
        FROM clearance_task ct
        JOIN clearance_request cr ON cr.request_id = ct.request_id
        JOIN user_account u ON u.user_id = cr.student_id

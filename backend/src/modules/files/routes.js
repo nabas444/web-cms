@@ -1,15 +1,16 @@
 import { Router } from 'express';
-import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requireRole } from '../../middleware/requireRole.js';
 import { getFile } from './controller.js';
 
 export function buildFilesRouter({ sessionMiddleware = requireSession } = {}) {
   const router = Router();
+  // Purpose-specific authorization (USER_PHOTO vs SUPPORTING_DOCUMENT / PAYMENT_EVIDENCE)
+  // is enforced in files/service.js (loadAuthorizedFile).
   router.get(
     '/:fileId',
     sessionMiddleware,
-    requireRole(ROLE_CODE.STUDENT, 'OFFICE_ROLES'),
+    requireRole('ANY_AUTHENTICATED'),
     getFile
   );
   return router;

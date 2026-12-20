@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/AuthContext.jsx';
 import { listOfficeTasks } from '../../api/endpoints/office.js';
 import {
   ActiveFilterChips,
+  Avatar,
   Card,
   DataTable,
   FilterChips,
@@ -141,11 +142,14 @@ export function OfficeQueuePage() {
       key: 'studentName',
       label: 'Student',
       render: (r) => (
-        <div>
-          <p className="font-semibold text-ink">{r.studentName}</p>
-          <p className="text-xs text-ink-subtle">
-            {r.studentNumber} · {r.collegeCode}
-          </p>
+        <div className="flex items-center gap-2.5">
+          <Avatar name={r.studentName} photoUrl={r.studentPhotoUrl} size="sm" />
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-ink">{r.studentName}</p>
+            <p className="truncate text-xs text-ink-subtle">
+              {r.studentNumber} · {r.collegeCode}
+            </p>
+          </div>
         </div>
       ),
     },

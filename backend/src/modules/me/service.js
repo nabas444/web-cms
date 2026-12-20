@@ -5,9 +5,6 @@ import { Errors } from '../../utils/errors.js';
 import { findProfileRow, updateProfileSettings } from './repo.js';
 
 function formatProfile(row, auth, student) {
-  const isStudentOnly =
-    auth.roleCodes.length === 1 && auth.roleCodes[0] === ROLE_CODE.STUDENT;
-
   const lockedFields = [
     { key: 'full_name', label: 'Full name', value: row.full_name },
     { key: 'university_email', label: 'University email', value: row.university_email },
@@ -48,7 +45,7 @@ function formatProfile(row, auth, student) {
     fullName: row.full_name,
     email: row.university_email,
     photoUrl: row.photo_file_id ? `/api/v1/files/${row.photo_file_id}` : null,
-    canUploadPhoto: !isStudentOnly, // DC-33: students cannot upload photos
+    canUploadPhoto: true,
     lockedFields,
     settings: {
       phone: row.phone ?? null,

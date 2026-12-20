@@ -40,8 +40,15 @@ const envSchema = z.object({
   EMAIL_MONTHLY_LIMIT: z.coerce.number().int().min(1).default(2800),
   EMAIL_BATCH_SIZE: z.coerce.number().int().min(1).max(50).default(10),
 
-  STORAGE_DRIVER: z.enum(['local', 'database']).default('local'),
+  STORAGE_DRIVER: z.enum(['local', 'database', 's3']).default('local'),
   STORAGE_DIR: z.string().default('./storage'),
+  S3_BUCKET: z.string().optional().default(''),
+  S3_ENDPOINT: z.string().optional().default(''),
+  S3_REGION: z.string().optional().default('auto'),
+  S3_ACCESS_KEY_ID: z.string().optional().default(''),
+  S3_SECRET_ACCESS_KEY: z.string().optional().default(''),
+  S3_FORCE_PATH_STYLE: z.string().optional().default('false'),
+  STORAGE_QUOTA_MB: z.coerce.number().int().min(10).default(4096),
   SCHEDULER_ENABLED: z.string().optional().default('true'),
   SCHEDULER_INTERVAL_SECONDS: z.coerce.number().int().min(5).default(60),
 
@@ -106,6 +113,25 @@ export function loadEnv(overrides = null) {
     }
   }
 
+  // Keep 'local' working safely as a fallback; only fail startup if STORAGE_DRIVER=s3
+  // is explicitly enabled without required S3-compatible bucket credentials.
+  if (parsed.STORAGE_DRIVER === 's3') {
+    const missing = [];
+    if (!parsed.S3_BUCKET || parsed.S3_BUCKET.startsWith('replace-with-')) missing.push('S3_BUCKET');
+    if (!parsed.S3_ENDPOINT || parsed.S3_ENDPOINT.startsWith('replace-with-')) missing.push('S3_ENDPOINT');
+    if (!parsed.S3_ACCESS_KEY_ID || parsed.S3_ACCESS_KEY_ID.startsWith('replace-with-')) {
+      missing.push('S3_ACCESS_KEY_ID');
+    }
+    if (!parsed.S3_SECRET_ACCESS_KEY || parsed.S3_SECRET_ACCESS_KEY.startsWith('replace-with-')) {
+      missing.push('S3_SECRET_ACCESS_KEY');
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `STORAGE_DRIVER=s3 requires missing environment variable(s): ${missing.join(', ')}`
+      );
+    }
+  }
+
   const devLoginEnabled =
     parsed.DEV_LOGIN_ENABLED === 'true' && parsed.NODE_ENV !== 'production';
 
@@ -118,6 +144,7 @@ export function loadEnv(overrides = null) {
     devLoginEnabled,
     schedulerEnabled: parsed.SCHEDULER_ENABLED === 'true',
     serveFrontend,
+    s3ForcePathStyle: parsed.S3_FORCE_PATH_STYLE === 'true',
   });
 
   if (!overrides) {

@@ -257,10 +257,10 @@ paths:
   /me/photo:
     post:
       tags: [Me]
-      summary: Upload my photo (staff only)
-      description: Students never upload a photo; theirs comes from the student import (optional). JPG or PNG, limit from settings.
+      summary: Upload or replace own profile photo (all authenticated roles)
+      description: Accepts JPEG, PNG, or WebP up to 2 MB (magic-byte verified), resizes to max 512x512 WebP (< 300 KB), deletes any previous photo object, and rate-limits per user.
       operationId: uploadMyPhoto
-      x-roles: [OFFICE_ROLES, ROLE_COLLEGE_ADMIN, ROLE_SYSTEM_ADMIN]
+      x-roles: [ANY_AUTHENTICATED]
       x-phase: 6
       requestBody:
         required: true
@@ -2124,6 +2124,22 @@ paths:
         '200': { description: Event acknowledged }
         '401': { description: Missing or invalid Svix webhook signature }
         '503': { description: RESEND_WEBHOOK_SECRET not configured in production }
+  /admin/storage/summary:
+    get:
+      tags: [Admin]
+      summary: Storage usage summary, 80% warning, and orphaned S3 object list
+      operationId: getStorageSummary
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Active file totals, quota percentage, and orphaned S3 object keys }
+  /admin/storage/cleanup-orphans:
+    post:
+      tags: [Admin]
+      summary: Safely delete unreferenced orphaned S3 objects older than 1 hour
+      operationId: cleanupOrphanedStorage
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Count and keys of deleted orphaned objects }
   /admin/colleges:
     get:
       tags: [Admin]

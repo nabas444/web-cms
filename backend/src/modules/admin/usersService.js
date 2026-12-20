@@ -255,9 +255,7 @@ function mapUserRow(r) {
     fullName: r.full_name,
     email: r.university_email,
     phone: r.phone ?? null,
-    // /api/v1/files/:fileId is restricted to students & office roles (FR-017/BR-007);
-    // render initials avatars in System Admin directory without triggering 403 file requests.
-    photoUrl: null,
+    photoUrl: r.photo_file_id ? `/api/v1/files/${r.photo_file_id}` : null,
     status: r.status,
     roleGroup,
     primaryRoleCode: roleCode,
@@ -581,7 +579,7 @@ export async function getUserDetail(userId) {
     fullName: u.full_name,
     email: u.university_email,
     phone: u.phone ?? null,
-    photoUrl: null,
+    photoUrl: u.photo_file_id ? `/api/v1/files/${u.photo_file_id}` : null,
     status: u.status,
     emailDeliveryStatus: u.email_delivery_status || EMAIL_DELIVERY_STATUS.DELIVERABLE,
     emailDeliveryNote: u.email_delivery_note ?? null,

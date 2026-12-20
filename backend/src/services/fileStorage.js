@@ -1,12 +1,60 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getEnv } from '../config/env.js';
 import { getPool } from '../db/pool.js';
+import { logger } from '../config/logger.js';
+import { toMysqlDatetime } from '../utils/dates.js';
+
+let cachedS3Client = null;
+let cachedS3Key = null;
 
 /**
- * Durable file storage adapter behind one interface (05_PROJECT_STRUCTURE.md §2).
- * Supports STORAGE_DRIVER=local (disk) and STORAGE_DRIVER=database (stored_file_blob).
+ * Creates (or reuses) a private S3-compatible client (Railway Storage Buckets / Cloudflare R2).
+ * Never logs or exposes access keys.
+ */
+export function getS3Client(env = getEnv()) {
+  const key = `${env.S3_ENDPOINT}|${env.S3_REGION}|${env.S3_BUCKET}|${env.s3ForcePathStyle}`;
+  if (cachedS3Client && cachedS3Key === key) {
+    return cachedS3Client;
+  }
+  cachedS3Client = new S3Client({
+    region: env.S3_REGION || 'auto',
+    endpoint: env.S3_ENDPOINT || undefined,
+    forcePathStyle: Boolean(env.s3ForcePathStyle),
+    credentials: {
+      accessKeyId: env.S3_ACCESS_KEY_ID,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+    },
+  });
+  cachedS3Key = key;
+  return cachedS3Client;
+}
+
+async function streamToBuffer(body) {
+  if (!body) return Buffer.alloc(0);
+  if (Buffer.isBuffer(body)) return body;
+  if (typeof body.transformToByteArray === 'function') {
+    return Buffer.from(await body.transformToByteArray());
+  }
+  const chunks = [];
+  for await (const chunk of body) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Durable file storage adapter behind one interface (local volume, database blob, or private S3 bucket).
+ * Designed so profile photos now — and completion PDFs, supporting documents, and payment evidence
+ * in Fix 13 — all share the exact same S3-compatible storage driver.
  * Never imports Express.
  */
 export function computeSha256(buffer) {
@@ -29,13 +77,14 @@ export async function saveUploadedFile(
     buffer,
     replacesFileId = null,
   },
-  { db = getPool(), env = getEnv() } = {}
+  { db = getPool(), env = getEnv(), s3Client = null } = {}
 ) {
   const checksum = computeSha256(buffer);
   const safeName = sanitizeFilename(originalName);
   const uniqueName = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}-${safeName}`;
   const subdir = purpose.toLowerCase();
   const relPath = path.posix.join(subdir, uniqueName);
+  const driver = env.STORAGE_DRIVER || 'local';
 
   let versionNo = 1;
   if (replacesFileId) {
@@ -47,35 +96,75 @@ export async function saveUploadedFile(
     await db.query('UPDATE uploaded_file SET is_current = 0 WHERE file_id = ?', [replacesFileId]);
   }
 
-  if (env.STORAGE_DRIVER === 'local') {
+  if (driver === 's3') {
+    const client = s3Client || getS3Client(env);
+    await client.send(
+      new PutObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: relPath,
+        Body: buffer,
+        ContentType: mimeType,
+        Metadata: {
+          sha256: checksum,
+          purpose: String(purpose).toLowerCase(),
+        },
+      })
+    );
+  } else if (driver === 'local') {
     const absDir = path.resolve(env.STORAGE_DIR, subdir);
     await fs.mkdir(absDir, { recursive: true });
     await fs.writeFile(path.join(absDir, uniqueName), buffer);
   }
 
-  const [res] = await db.query(
-    `INSERT INTO uploaded_file
-       (purpose, request_id, payment_id, requirement_key, uploaded_by, original_name,
-        stored_path, mime_type, size_bytes, checksum_sha256, version_no, replaces_file_id, is_current)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-    [
-      purpose,
-      requestId,
-      paymentId,
-      requirementKey,
-      uploadedBy,
-      safeName,
-      relPath,
-      mimeType,
-      buffer.length,
-      checksum,
-      versionNo,
-      replacesFileId,
-    ]
-  );
+  let res;
+  try {
+    [res] = await db.query(
+      `INSERT INTO uploaded_file
+         (purpose, request_id, payment_id, requirement_key, uploaded_by, original_name,
+          stored_path, storage_driver, mime_type, size_bytes, checksum_sha256, version_no, replaces_file_id, is_current)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [
+        purpose,
+        requestId,
+        paymentId,
+        requirementKey,
+        uploadedBy,
+        safeName,
+        relPath,
+        driver,
+        mimeType,
+        buffer.length,
+        checksum,
+        versionNo,
+        replacesFileId,
+      ]
+    );
+  } catch (err) {
+    if (err?.code !== 'ER_BAD_FIELD_ERROR') throw err;
+    [res] = await db.query(
+      `INSERT INTO uploaded_file
+         (purpose, request_id, payment_id, requirement_key, uploaded_by, original_name,
+          stored_path, mime_type, size_bytes, checksum_sha256, version_no, replaces_file_id, is_current)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [
+        purpose,
+        requestId,
+        paymentId,
+        requirementKey,
+        uploadedBy,
+        safeName,
+        relPath,
+        mimeType,
+        buffer.length,
+        checksum,
+        versionNo,
+        replacesFileId,
+      ]
+    );
+  }
 
   const fileId = Number(res.insertId);
-  if (env.STORAGE_DRIVER === 'database') {
+  if (driver === 'database') {
     await db.query(
       'INSERT INTO stored_file_blob (file_id, content) VALUES (?, ?)',
       [fileId, buffer]
@@ -85,6 +174,8 @@ export async function saveUploadedFile(
   return {
     fileId,
     originalName: safeName,
+    storedPath: relPath,
+    storageDriver: driver,
     mimeType,
     sizeBytes: buffer.length,
     checksumSha256: checksum,
@@ -94,14 +185,226 @@ export async function saveUploadedFile(
   };
 }
 
-export async function readStoredFileBytes(fileRow, { db = getPool(), env = getEnv() } = {}) {
-  if (env.STORAGE_DRIVER === 'database') {
+/**
+ * Reads stored bytes using the file row's own `storage_driver` (falling back to env.STORAGE_DRIVER).
+ * This ensures files saved on the mounted local Railway Volume before switching to S3
+ * continue to load seamlessly after STORAGE_DRIVER=s3 is enabled.
+ */
+export async function readStoredFileBytes(
+  fileRow,
+  { db = getPool(), env = getEnv(), s3Client = null } = {}
+) {
+  const driver = fileRow.storage_driver || env.STORAGE_DRIVER || 'local';
+
+  if (driver === 's3') {
+    const client = s3Client || getS3Client(env);
+    const out = await client.send(
+      new GetObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: fileRow.stored_path,
+      })
+    );
+    return streamToBuffer(out.Body);
+  }
+
+  if (driver === 'database') {
     const [[blob]] = await db.query(
       'SELECT content FROM stored_file_blob WHERE file_id = ? LIMIT 1',
       [fileRow.file_id]
     );
     if (blob?.content) return blob.content;
   }
+
   const absPath = path.resolve(env.STORAGE_DIR, fileRow.stored_path);
   return fs.readFile(absPath);
+}
+
+/**
+ * Deletes an unused stored file (e.g., replaced or removed profile photo) from its backing store
+ * and marks the uploaded_file row non-current + deleted_at.
+ */
+export async function deleteStoredFile(
+  fileRow,
+  { db = getPool(), env = getEnv(), s3Client = null } = {}
+) {
+  if (!fileRow) return { deleted: false };
+  const driver = fileRow.storage_driver || env.STORAGE_DRIVER || 'local';
+
+  try {
+    if (driver === 's3' && fileRow.stored_path) {
+      const client = s3Client || getS3Client(env);
+      await client.send(
+        new DeleteObjectCommand({
+          Bucket: env.S3_BUCKET,
+          Key: fileRow.stored_path,
+        })
+      );
+    } else if (driver === 'local' && fileRow.stored_path) {
+      const absPath = path.resolve(env.STORAGE_DIR, fileRow.stored_path);
+      await fs.unlink(absPath).catch((err) => {
+        if (err?.code !== 'ENOENT') throw err;
+      });
+    } else if (driver === 'database' && fileRow.file_id) {
+      await db.query('DELETE FROM stored_file_blob WHERE file_id = ?', [fileRow.file_id]);
+    }
+  } catch (err) {
+    logger.warn('Failed to delete backing stored object', {
+      fileId: fileRow.file_id ?? null,
+      driver,
+      code: err?.code || err?.name || null,
+    });
+  }
+
+  if (db && fileRow.file_id) {
+    try {
+      await db.query(
+        'UPDATE uploaded_file SET is_current = 0, deleted_at = ? WHERE file_id = ?',
+        [toMysqlDatetime(new Date()), fileRow.file_id]
+      );
+    } catch (err) {
+      if (err?.code === 'ER_BAD_FIELD_ERROR') {
+        await db.query('UPDATE uploaded_file SET is_current = 0 WHERE file_id = ?', [
+          fileRow.file_id,
+        ]);
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  return { deleted: true, fileId: Number(fileRow.file_id) };
+}
+
+/**
+ * Lists S3 bucket objects (capped safely for 0.5 GB RAM) and compares them against
+ * active uploaded_file & completion_record rows to report total usage, 80% warning, and orphans.
+ */
+export async function getStorageSummaryAndOrphans({
+  db = getPool(),
+  env = getEnv(),
+  s3Client = null,
+} = {}) {
+  const quotaBytes = Number(env.STORAGE_QUOTA_MB ?? 4096) * 1024 * 1024;
+  const [purposeRows] = await db.query(
+    `SELECT purpose, COALESCE(storage_driver, 'local') AS storage_driver,
+            COUNT(*) AS file_count, COALESCE(SUM(size_bytes), 0) AS total_bytes
+       FROM uploaded_file
+      WHERE deleted_at IS NULL
+      GROUP BY purpose, storage_driver`
+  );
+
+  let totalBytes = 0;
+  let totalFiles = 0;
+  const byPurpose = [];
+  for (const r of purposeRows) {
+    const bytes = Number(r.total_bytes ?? 0);
+    const count = Number(r.file_count ?? 0);
+    totalBytes += bytes;
+    totalFiles += count;
+    byPurpose.push({
+      purpose: r.purpose,
+      storageDriver: r.storage_driver,
+      fileCount: count,
+      totalBytes: bytes,
+    });
+  }
+
+  const usedPct = quotaBytes > 0 ? Math.round((totalBytes / quotaBytes) * 1000) / 10 : 0;
+  const nearQuota = usedPct >= 80;
+
+  let orphans = [];
+  let bucketChecked = false;
+  if (env.STORAGE_DRIVER === 's3') {
+    const [activeFileRows] = await db.query(
+      "SELECT stored_path FROM uploaded_file WHERE deleted_at IS NULL AND storage_driver = 's3'"
+    );
+    const [pdfRows] = await db.query(
+      'SELECT pdf_storage_path FROM completion_record WHERE pdf_storage_path IS NOT NULL'
+    );
+    const referenced = new Set([
+      ...activeFileRows.map((r) => r.stored_path),
+      ...pdfRows.map((r) => r.pdf_storage_path),
+    ]);
+
+    const client = s3Client || getS3Client(env);
+    let continuationToken = undefined;
+    let pages = 0;
+    do {
+      const list = await client.send(
+        new ListObjectsV2Command({
+          Bucket: env.S3_BUCKET,
+          MaxKeys: 500,
+          ContinuationToken: continuationToken,
+        })
+      );
+      for (const obj of list.Contents || []) {
+        if (obj.Key && !referenced.has(obj.Key)) {
+          orphans.push({
+            key: obj.Key,
+            sizeBytes: Number(obj.Size ?? 0),
+            lastModified: obj.LastModified ? new Date(obj.LastModified).toISOString() : null,
+          });
+        }
+      }
+      continuationToken = list.IsTruncated ? list.NextContinuationToken : undefined;
+      pages += 1;
+    } while (continuationToken && pages < 10);
+    bucketChecked = true;
+  }
+
+  return {
+    activeDriver: env.STORAGE_DRIVER || 'local',
+    quotaMb: Number(env.STORAGE_QUOTA_MB ?? 4096),
+    quotaBytes,
+    totalFiles,
+    totalBytes,
+    usedPct,
+    nearQuota,
+    byPurpose,
+    bucketChecked,
+    orphanCount: orphans.length,
+    orphanBytes: orphans.reduce((s, o) => s + o.sizeBytes, 0),
+    orphans: orphans.slice(0, 100),
+  };
+}
+
+/**
+ * Safely deletes confirmed orphaned S3 objects older than minAgeMs (default 1 hour).
+ * Never deletes any object referenced by uploaded_file or completion_record.
+ */
+export async function cleanupOrphanedBucketObjects({
+  db = getPool(),
+  env = getEnv(),
+  s3Client = null,
+  minAgeMs = 3600_000,
+  nowMs = Date.now(),
+} = {}) {
+  if (env.STORAGE_DRIVER !== 's3') {
+    return { deletedCount: 0, skippedRecentCount: 0, deletedKeys: [] };
+  }
+  const summary = await getStorageSummaryAndOrphans({ db, env, s3Client });
+  const client = s3Client || getS3Client(env);
+  const deletedKeys = [];
+  let skippedRecentCount = 0;
+
+  for (const orphan of summary.orphans) {
+    const modifiedMs = orphan.lastModified ? new Date(orphan.lastModified).getTime() : 0;
+    if (modifiedMs > 0 && nowMs - modifiedMs < minAgeMs) {
+      skippedRecentCount += 1;
+      continue;
+    }
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: orphan.key,
+      })
+    );
+    deletedKeys.push(orphan.key);
+  }
+
+  return {
+    deletedCount: deletedKeys.length,
+    skippedRecentCount,
+    deletedKeys,
+  };
 }

@@ -409,3 +409,13 @@ Every PNG of the five delivered sets, with its exact file name (`.png`), where i
 | `POST /api/v1/admin/email-logs/:emailLogId/resend` | `ROLE_SYSTEM_ADMIN` | Regenerate and resend a failed email delivery record via the Resend HTTPS API. |
 | `POST /api/v1/webhooks/resend` | Signed Resend webhook (raw body HMAC-SHA256) | Marks bounced or complained addresses automatically so the system stops sending to them. |
 
+## Fix 5 Additions (Profile Photo & S3 Storage)
+
+| Route / Endpoint | Allowed Role(s) | Purpose |
+|---|---|---|
+| `POST /api/v1/me/photo` | `ANY_AUTHENTICATED` (all 4 roles) | Upload or replace own profile photo (JPEG/PNG/WebP <= 2 MB, resized to 512x512 WebP < 300 KB, deletes old object, per-user rate limit). |
+| `DELETE /api/v1/me/photo` | `ANY_AUTHENTICATED` (all 4 roles) | Remove own profile photo, delete backing object, restore initials avatar. |
+| `GET /api/v1/files/:fileId` (`USER_PHOTO`) | Owner, `ROLE_SYSTEM_ADMIN`, own-college `ROLE_COLLEGE_ADMIN`, assigned `OFFICE_ROLES` | Authorized private photo serving (all other roles/colleges/students receive `404`). |
+| `GET /api/v1/admin/storage/summary` | `ROLE_SYSTEM_ADMIN` | Total active storage used, 80% warning, and orphaned S3 object report. |
+| `POST /api/v1/admin/storage/cleanup-orphans` | `ROLE_SYSTEM_ADMIN` | Safely delete unreferenced orphaned S3 objects older than 1 hour (audited). |
+

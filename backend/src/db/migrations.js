@@ -114,8 +114,8 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     }
   }
 
-  // Fix 4: additive email deliverability status on user_account, tracking columns on notification,
-  // and metadata-only email_delivery_log table (never stores email body content).
+  // Fix 4 & Fix 5: additive email deliverability columns on user_account/notification
+  // and storage_driver/deleted_at columns on uploaded_file.
   const additiveCols = [
     {
       table: 'user_account',
@@ -141,6 +141,16 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
       table: 'notification',
       column: 'last_error',
       ddl: 'ALTER TABLE notification ADD COLUMN last_error VARCHAR(255) NULL AFTER provider_message_id',
+    },
+    {
+      table: 'uploaded_file',
+      column: 'storage_driver',
+      ddl: "ALTER TABLE uploaded_file ADD COLUMN storage_driver VARCHAR(16) NOT NULL DEFAULT 'local' AFTER stored_path",
+    },
+    {
+      table: 'uploaded_file',
+      column: 'deleted_at',
+      ddl: 'ALTER TABLE uploaded_file ADD COLUMN deleted_at DATETIME(3) NULL AFTER is_current',
     },
   ];
   for (const col of additiveCols) {

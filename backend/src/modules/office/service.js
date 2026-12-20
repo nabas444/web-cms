@@ -240,6 +240,7 @@ export async function getOfficeDashboardData(auth, query = {}, { db = getPool(),
       typeCode: r.type_code,
       studentName: r.student_name,
       studentNumber: r.student_number,
+      studentPhotoUrl: r.student_photo_file_id ? `/api/v1/files/${r.student_photo_file_id}` : null,
       collegeCode: r.college_code,
       scopeTag: deriveScopeTag({
         officeScopeType: auth.primaryAssignment.office_scope_type,
@@ -289,6 +290,7 @@ export async function listOfficeTasks(auth, query = {}) {
         officialFormNo: r.official_form_no ?? null,
         studentName: r.student_name,
         studentNumber: r.student_number,
+        studentPhotoUrl: r.student_photo_file_id ? `/api/v1/files/${r.student_photo_file_id}` : null,
         collegeCode: r.college_code,
         collegeName: r.college_name,
         scopeTag: deriveScopeTag({
@@ -525,6 +527,7 @@ export async function listRegistrarRecords(auth, query = {}) {
       formNoLabel: formatFormNoLabel(r.official_form_no, r.form_no_status),
       studentName: r.student_name,
       studentNumber: r.student_number,
+      studentPhotoUrl: r.student_photo_file_id ? `/api/v1/files/${r.student_photo_file_id}` : null,
       completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
       qrToken: r.qr_token ?? null,
       hashShort: r.pdf_hash ? String(r.pdf_hash).slice(0, 12) : null,
@@ -612,7 +615,11 @@ export async function getStudentPhotoForTask(auth, taskId) {
     throw Errors.notFound('Student has no photo on file.');
   }
 
-  const bytes = await readStoredFileBytes({ stored_path: row.stored_path });
+  const bytes = await readStoredFileBytes({
+    file_id: row.photo_file_id,
+    stored_path: row.stored_path,
+    storage_driver: row.storage_driver,
+  });
   return {
     bytes,
     mimeType: row.mime_type || 'image/jpeg',

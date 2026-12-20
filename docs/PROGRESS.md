@@ -60,5 +60,6 @@ Track phase status, decisions, open items, changes to existing docs, and contrac
 
 ## 6. Next step
 1. **Fix 1** (`926c655`), **Fix 2** (`85e9291`), and **Fix 3** (`b15fd5a`, `51f76a5`, `c51927a`) are live on Railway (`https://web-cms.app`).
-2. **Fix 4** (Resend HTTPS API migration, daily/monthly sending limits + queueing without duplicates, metadata-only `email_delivery_log`, signed raw-body Resend bounce/complaint webhook, deliverability flags & admin resend UI) is complete and verified locally on branch `fix/4-resend-api-email`, awaiting safe production variable rollout and merge approval.
-3. Proceed through **Fixes 5–13** strictly in the Master Prompt Section 6 order, one fix at a time with Step 0 audits.
+2. **Fix 4** (Resend HTTPS API migration, daily/monthly sending limits + queueing without duplicates, metadata-only `email_delivery_log`, signed raw-body Resend bounce/complaint webhook, deliverability flags & admin resend UI) is **live and verified** on `https://web-cms.app` (`15cccc3`).
+3. **Fix 5** (Profile photo upload/replace/remove for all 4 roles, magic-byte + sharp resize to 512x512 WebP < 300 KB, private S3-compatible bucket driver with `local` Railway Volume fallback, photo visibility policy, and System Admin storage usage + orphan cleanup) is merged into `main` on `STORAGE_DRIVER=local`.
+4. Proceed through remaining fixes strictly one at a time with Step 0 audits.
