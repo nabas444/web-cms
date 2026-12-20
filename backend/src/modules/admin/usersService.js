@@ -181,7 +181,9 @@ function buildUserWhere(query = {}) {
   const params = [];
 
   if (query.scope === 'staff') {
-    where.push('sp.user_id IS NULL');
+    where.push(
+      "EXISTS (SELECT 1 FROM role_assignment ra_s JOIN role r_s ON r_s.role_id = ra_s.role_id WHERE ra_s.user_id = u.user_id AND ra_s.status = 'ACTIVE' AND r_s.role_code <> 'ROLE_STUDENT')"
+    );
   }
   if (query.q) {
     const q = `%${String(query.q).trim()}%`;

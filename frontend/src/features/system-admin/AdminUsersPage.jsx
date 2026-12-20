@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { getUserExportUrl } from '../../api/endpoints/admin.js';
 import { useUsersAdmin } from '../../hooks/useUsersAdmin.js';
 import { Icons } from '../../design-system/icons.js';
 import {
+  ActiveFilterChips,
   Avatar,
   Button,
   Card,
@@ -153,11 +154,13 @@ function UserRowActions({ row, isSelf, onAction }) {
  */
 export function AdminUsersPage() {
   const { user: currentUser } = useAuth();
-  const [q, setQ] = useState('');
-  const [role, setRole] = useState('ALL');
-  const [collegeId, setCollegeId] = useState('ALL');
-  const [campus, setCampus] = useState('ALL');
-  const [status, setStatus] = useState('ALL');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [q, setQ] = useState(() => searchParams.get('q') || '');
+  const [scope, setScope] = useState(() => searchParams.get('scope') || '');
+  const [role, setRole] = useState(() => searchParams.get('role') || 'ALL');
+  const [collegeId, setCollegeId] = useState(() => searchParams.get('collegeId') || 'ALL');
+  const [campus, setCampus] = useState(() => searchParams.get('campus') || 'ALL');
+  const [status, setStatus] = useState(() => searchParams.get('status') || 'ALL');
   const [page, setPage] = useState(1);
 
   const [selectedIds, setSelectedIds] = useState([]);
@@ -173,6 +176,7 @@ export function AdminUsersPage() {
   const queryFilters = useMemo(
     () => ({
       q: q || undefined,
+      scope: scope || undefined,
       role: role !== 'ALL' ? role : undefined,
       collegeId: collegeId !== 'ALL' ? collegeId : undefined,
       campus: campus !== 'ALL' ? campus : undefined,
@@ -180,7 +184,7 @@ export function AdminUsersPage() {
       page,
       pageSize: 15,
     }),
-    [q, role, collegeId, campus, status, page]
+    [q, scope, role, collegeId, campus, status, page]
   );
 
   const {
@@ -202,7 +206,78 @@ export function AdminUsersPage() {
   } = useUsersAdmin(queryFilters);
 
   const hasFilters =
-    Boolean(q) || role !== 'ALL' || collegeId !== 'ALL' || campus !== 'ALL' || status !== 'ALL';
+    Boolean(q) ||
+    Boolean(scope) ||
+    role !== 'ALL' ||
+    collegeId !== 'ALL' ||
+    campus !== 'ALL' ||
+    status !== 'ALL';
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+    const dropParam = (key) => {
+      const next = new URLSearchParams(searchParams);
+      next.delete(key);
+      setSearchParams(next, { replace: true });
+    };
+    if (scope === 'staff') {
+      chips.push({
+        key: 'scope',
+        label: 'Scope: Admins & Officers',
+        onRemove: () => {
+          setScope('');
+          setPage(1);
+          dropParam('scope');
+        },
+      });
+    }
+    if (role !== 'ALL') {
+      chips.push({
+        key: 'role',
+        label: `Role: ${role}`,
+        onRemove: () => {
+          setRole('ALL');
+          setPage(1);
+          dropParam('role');
+        },
+      });
+    }
+    if (status !== 'ALL') {
+      chips.push({
+        key: 'status',
+        label: `Status: ${STATUS_BADGE[status]?.label || status}`,
+        onRemove: () => {
+          setStatus('ALL');
+          setPage(1);
+          dropParam('status');
+        },
+      });
+    }
+    if (campus !== 'ALL') {
+      chips.push({
+        key: 'campus',
+        label: `Campus: ${campus}`,
+        onRemove: () => {
+          setCampus('ALL');
+          setPage(1);
+          dropParam('campus');
+        },
+      });
+    }
+    if (collegeId !== 'ALL') {
+      const col = (lookups.colleges || []).find((c) => String(c.collegeId) === String(collegeId));
+      chips.push({
+        key: 'collegeId',
+        label: `College: ${col ? col.code : collegeId}`,
+        onRemove: () => {
+          setCollegeId('ALL');
+          setPage(1);
+          dropParam('collegeId');
+        },
+      });
+    }
+    return chips;
+  }, [scope, role, status, campus, collegeId, lookups.colleges, searchParams, setSearchParams]);
 
   function toggleSelect(uid) {
     setSelectedIds((prev) => (prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]));
@@ -568,13 +643,29 @@ export function AdminUsersPage() {
         hasActiveFilters={hasFilters}
         onReset={() => {
           setQ('');
+          setScope('');
           setRole('ALL');
           setCollegeId('ALL');
           setCampus('ALL');
           setStatus('ALL');
           setPage(1);
+          setSearchParams({}, { replace: true });
         }}
         onExport={handleAuditedExport}
+      />
+
+      <ActiveFilterChips
+        chips={activeChips}
+        onClearAll={() => {
+          setQ('');
+          setScope('');
+          setRole('ALL');
+          setCollegeId('ALL');
+          setCampus('ALL');
+          setStatus('ALL');
+          setPage(1);
+          setSearchParams({}, { replace: true });
+        }}
       />
 
       {/* Bulk Action Bar */}
