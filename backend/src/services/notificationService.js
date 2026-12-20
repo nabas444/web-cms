@@ -114,3 +114,24 @@ export async function notifyCollegeAdmins(
     );
   }
 }
+
+export async function notifySystemAdmins(
+  { type, title, body = null, linkPath = null },
+  { db = getPool() } = {}
+) {
+  const [rows] = await db.query(
+    `SELECT DISTINCT ra.user_id
+       FROM role_assignment ra
+       JOIN role r ON r.role_id = ra.role_id
+       JOIN user_account u ON u.user_id = ra.user_id
+      WHERE r.role_code = 'ROLE_SYSTEM_ADMIN'
+        AND ra.status = 'ACTIVE'
+        AND u.status = 'ACTIVE'`
+  );
+  for (const row of rows) {
+    await notifyUser(
+      { userId: Number(row.user_id), type, title, body, linkPath },
+      { db }
+    );
+  }
+}

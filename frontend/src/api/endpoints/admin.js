@@ -179,6 +179,32 @@ export function createAdminOffice(payload) {
   return apiRequest('/admin/offices', { method: 'POST', body: payload });
 }
 
+export function moveAdminOfficeOfficer(assignmentId, payload) {
+  return apiRequest(`/admin/offices/assignments/${assignmentId}/move`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function getAdminProposalsSummary() {
+  return apiRequest('/admin/proposals/summary');
+}
+
+export function listAdminProposals(params = {}) {
+  return apiRequest(`/admin/proposals${toQuery(params)}`);
+}
+
+export function getAdminProposalDetail(proposalId) {
+  return apiRequest(`/admin/proposals/${proposalId}`);
+}
+
+export function decideAdminProposal(proposalId, payload) {
+  return apiRequest(`/admin/proposals/${proposalId}/decide`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
 export function updateAdminOffice(officeId, payload) {
   return apiRequest(`/admin/offices/${officeId}`, { method: 'PATCH', body: payload });
 }

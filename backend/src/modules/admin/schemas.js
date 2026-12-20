@@ -266,13 +266,24 @@ export const updateEmailDeliverabilitySchema = z.object({
   note: z.string().trim().max(255).optional().nullable(),
 });
 
-export const createAdminOfficeSchema = z.object({
-  collegeId: z.number().int().positive(),
-  officeTypeId: z.number().int().positive(),
-  departmentId: z.number().int().positive().optional().nullable(),
-  title: z.string().trim().min(2, 'Office title must be at least 2 characters.').max(160),
-  isLockedByAdmin: z.boolean().optional().default(true),
-});
+export const createAdminOfficeSchema = z
+  .object({
+    scopeType: z.enum(['COLLEGE', 'CROSS_COLLEGE']).optional().default('COLLEGE'),
+    collegeId: z.number().int().positive().optional().nullable(),
+    officeTypeId: z.number().int().positive(),
+    departmentId: z.number().int().positive().optional().nullable(),
+    title: z.string().trim().min(2, 'Office title must be at least 2 characters.').max(160),
+    isLockedByAdmin: z.boolean().optional().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (data.scopeType === 'COLLEGE' && !data.collegeId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['collegeId'],
+        message: 'Select a college for a college-scoped office.',
+      });
+    }
+  });
 
 export const updateAdminOfficeSchema = z.object({
   title: z.string().trim().min(2).max(160).optional(),
@@ -294,5 +305,17 @@ export const assignAdminOfficeOfficerSchema = z.object({
 });
 
 export const removeAdminOfficeOfficerSchema = z.object({
+  reason: z.string().trim().max(255).optional().nullable(),
+  replacementUserId: z.number().int().positive().optional().nullable(),
+});
+
+export const moveAdminOfficeOfficerSchema = z.object({
+  targetOfficeId: z.number().int().positive(),
+  validUntil: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .nullable(),
+  replacementUserId: z.number().int().positive().optional().nullable(),
   reason: z.string().trim().max(255).optional().nullable(),
 });

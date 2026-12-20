@@ -36,6 +36,7 @@ import { CollegeRequestDetailPage } from './features/college-admin/CollegeReques
 import { CollegeOverduePage } from './features/college-admin/CollegeOverduePage.jsx';
 import { CollegeOfficesPage } from './features/college-admin/CollegeOfficesPage.jsx';
 import { CollegeStaffPage } from './features/college-admin/CollegeStaffPage.jsx';
+import { CollegeProposalsPage } from './features/college-admin/CollegeProposalsPage.jsx';
 import { CollegeRecordsPage } from './features/college-admin/CollegeRecordsPage.jsx';
 import { CollegeRecordDetailPage } from './features/college-admin/CollegeRecordDetailPage.jsx';
 import { ManagedAnnouncementsPage } from './features/college-admin/ManagedAnnouncementsPage.jsx';
@@ -49,6 +50,7 @@ import { AdminUsersPage } from './features/system-admin/AdminUsersPage.jsx';
 import { AdminUserImportPage } from './features/system-admin/AdminUserImportPage.jsx';
 import { AdminUserDetailPage } from './features/system-admin/AdminUserDetailPage.jsx';
 import { AdminAuditPage } from './features/system-admin/AdminAuditPage.jsx';
+import { AdminProposalsPage } from './features/system-admin/AdminProposalsPage.jsx';
 import {
   AdminCrossCollegePage,
   AdminRolesPage,
@@ -150,6 +152,7 @@ export function AppRoutes() {
           <Route path="/college/offices" element={<CollegeOfficesPage />} />
           <Route path="/college/people" element={<CollegePeoplePage />} />
           <Route path="/college/staff" element={<CollegeStaffPage />} />
+          <Route path="/college/proposals" element={<CollegeProposalsPage />} />
           <Route path="/college/records" element={<CollegeRecordsPage />} />
           <Route path="/college/records/:recordId" element={<CollegeRecordDetailPage />} />
           <Route
@@ -184,6 +187,7 @@ export function AppRoutes() {
           <Route path="/admin/settings" element={<AdminSettingsPage />} />
           <Route path="/admin/import" element={<AdminImportPage />} />
           <Route path="/admin/ai-knowledge" element={<AiKnowledgePage />} />
+          <Route path="/admin/proposals" element={<AdminProposalsPage />} />
           <Route path="/admin/audit" element={<AdminAuditPage />} />
           <Route
             path="/admin/announcements"

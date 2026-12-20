@@ -71,6 +71,7 @@ export function getNavGroupsForUser(user) {
           { to: '/college/people', labelKey: 'nav.collegePeople', icon: 'Users' },
           { to: '/college/offices', labelKey: 'nav.offices', icon: 'Building2' },
           { to: '/college/staff', labelKey: 'nav.staffAssignments', icon: 'User' },
+          { to: '/college/proposals', labelKey: 'nav.proposals', icon: 'Inbox' },
         ],
       },
       {
@@ -130,6 +131,12 @@ export function getNavGroupsForUser(user) {
         id: 'sa-oversight',
         labelKey: 'nav.groupOversight',
         items: [
+          {
+            to: '/admin/proposals',
+            labelKey: 'nav.proposals',
+            icon: 'Inbox',
+            badgeKey: 'adminProposalsPending',
+          },
           { to: '/admin/audit', labelKey: 'nav.auditLog', icon: 'BookOpen' },
           { to: '/my-activity', labelKey: 'nav.myActivity', icon: 'Clock' },
           { to: '/admin/announcements', labelKey: 'nav.announcements', icon: 'Megaphone' },

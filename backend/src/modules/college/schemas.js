@@ -36,6 +36,18 @@ export const assignExistingOfficerSchema = z.object({
 
 export const removeOfficerAssignmentSchema = z.object({
   reason: z.string().trim().max(255).optional().nullable(),
+  replacementUserId: z.number().int().positive().optional().nullable(),
+});
+
+export const moveOfficerAssignmentSchema = z.object({
+  targetOfficeId: z.number().int().positive(),
+  validUntil: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .nullable(),
+  replacementUserId: z.number().int().positive().optional().nullable(),
+  reason: z.string().trim().max(255).optional().nullable(),
 });
 
 export const createOfficerSchema = z.object({

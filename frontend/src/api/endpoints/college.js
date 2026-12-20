@@ -78,11 +78,36 @@ export function assignExistingCollegeOfficer(payload) {
   return apiRequest('/college/staff/assignments', { method: 'POST', body: payload });
 }
 
-export function removeCollegeOfficerAssignment(assignmentId, reason = null) {
+export function removeCollegeOfficerAssignment(
+  assignmentId,
+  { reason = null, replacementUserId = null } = {}
+) {
   return apiRequest(`/college/staff/assignments/${assignmentId}/remove`, {
     method: 'POST',
-    body: { reason },
+    body: {
+      reason,
+      ...(replacementUserId ? { replacementUserId: Number(replacementUserId) } : {}),
+    },
   });
+}
+
+export function moveCollegeOfficerAssignment(assignmentId, payload) {
+  return apiRequest(`/college/staff/assignments/${assignmentId}/move`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function listCollegeProposals(params = {}) {
+  return apiRequest(`/college/proposals${toQuery(params)}`);
+}
+
+export function createCollegeProposal(payload) {
+  return apiRequest('/college/proposals', { method: 'POST', body: payload });
+}
+
+export function withdrawCollegeProposal(proposalId) {
+  return apiRequest(`/college/proposals/${proposalId}/withdraw`, { method: 'POST' });
 }
 
 export function createCollegeOfficer(payload) {
