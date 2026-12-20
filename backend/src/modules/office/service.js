@@ -3,7 +3,15 @@ import { workflowEngine } from '../../engine/index.js';
 import { arePrecedingTasksApproved } from '../../engine/taskLifecycle.js';
 import { deriveTaskDisplayState, toRouteDotState } from '../../engine/displayState.js';
 import { formatFormNoLabel } from '../forms/service.js';
+import { getPool } from '../../db/pool.js';
+import { configService } from '../../services/configService.js';
 import { parsePagination, paginatedResult } from '../../utils/pagination.js';
+import {
+  buildAddisBuckets,
+  computeTrend,
+  findBucketKeyForDate,
+  parseDashboardDateRange,
+} from '../../utils/dateRange.js';
 import { Errors } from '../../utils/errors.js';
 import {
   findOfficeTaskQueue,
@@ -54,26 +62,176 @@ export function deriveScopeTag({ officeScopeType, collegeCampus, typeCode }) {
   return 'CROSS_COLLEGE';
 }
 
-export async function getOfficeDashboardData(auth) {
+export async function getOfficeDashboardData(auth, query = {}, { db = getPool(), now = new Date() } = {}) {
   const officeId = getCallerOfficeId(auth);
+  const range = parseDashboardDateRange(query, { now });
   const isCrossCollege = auth.primaryAssignment.office_scope_type === 'CROSS_COLLEGE';
-  const [counts, queue, scopeInfo] = await Promise.all([
-    findOfficeTaskCounts(officeId),
-    findOfficeTaskQueue(officeId, { tab: 'PENDING', offset: 0, limit: 5 }),
-    isCrossCollege ? findOfficeScopeBreakdown(officeId) : Promise.resolve(null),
+  const [snapshotCounts, queue, scopeInfo] = await Promise.all([
+    findOfficeTaskCounts(officeId, db),
+    findOfficeTaskQueue(officeId, { tab: 'PENDING', offset: 0, limit: 5 }, db),
+    isCrossCollege ? findOfficeScopeBreakdown(officeId, db) : Promise.resolve(null),
   ]);
 
+  // Period-filtered decided count & real workload series (strictly scoped to office_id)
+  let decidedInPeriod = 0;
+  let prevDecided = null;
+  let workloadSeries = [];
+
+  if (!range.isFullyFuture) {
+    const decTimeSql = range.fromSql
+      ? ' AND decided_at >= ? AND decided_at < ?'
+      : ' AND decided_at IS NOT NULL';
+    const decTimeParams = range.fromSql ? [range.fromSql, range.toSql] : [];
+
+    const actTimeSql = range.fromSql
+      ? ' AND activated_at >= ? AND activated_at < ?'
+      : ' AND activated_at IS NOT NULL';
+    const actTimeParams = range.fromSql ? [range.fromSql, range.toSql] : [];
+
+    const [[decRow]] = await db.query(
+      `SELECT COUNT(*) AS cnt
+         FROM clearance_task
+        WHERE office_id = ? AND task_status = 'APPROVED'${decTimeSql}`,
+      [officeId, ...decTimeParams]
+    );
+    decidedInPeriod = Number(decRow?.cnt ?? 0);
+
+    if (range.prevFromSql && range.prevToSql) {
+      const [[prevRow]] = await db.query(
+        `SELECT COUNT(*) AS cnt
+           FROM clearance_task
+          WHERE office_id = ? AND task_status = 'APPROVED' AND decided_at >= ? AND decided_at < ?`,
+        [officeId, range.prevFromSql, range.prevToSql]
+      );
+      prevDecided = Number(prevRow?.cnt ?? 0);
+    }
+
+    const [recDaily] = await db.query(
+      `SELECT DATE_FORMAT(DATE_ADD(activated_at, INTERVAL 3 HOUR), '%Y-%m-%d') AS local_day,
+              COUNT(*) AS cnt
+         FROM clearance_task
+        WHERE office_id = ?${actTimeSql}
+        GROUP BY local_day
+        ORDER BY local_day ASC`,
+      [officeId, ...actTimeParams]
+    );
+    const [clrDaily] = await db.query(
+      `SELECT DATE_FORMAT(DATE_ADD(decided_at, INTERVAL 3 HOUR), '%Y-%m-%d') AS local_day,
+              COUNT(*) AS cnt
+         FROM clearance_task
+        WHERE office_id = ? AND task_status IN ('APPROVED','RETURNED')${decTimeSql}
+        GROUP BY local_day
+        ORDER BY local_day ASC`,
+      [officeId, ...decTimeParams]
+    );
+
+    const totalRec = recDaily.reduce((s, r) => s + Number(r.cnt || 0), 0);
+    const totalClr = clrDaily.reduce((s, r) => s + Number(r.cnt || 0), 0);
+    if (totalRec > 0 || totalClr > 0) {
+      if (range.fromDate) {
+        const buckets = buildAddisBuckets(range);
+        const byKey = new Map(
+          buckets.map((b) => [b.key, { label: b.label, received: 0, cleared: 0 }])
+        );
+        for (const r of recDaily) {
+          const k = findBucketKeyForDate(buckets, r.local_day);
+          if (k && byKey.has(k)) byKey.get(k).received += Number(r.cnt || 0);
+        }
+        for (const r of clrDaily) {
+          const k = findBucketKeyForDate(buckets, r.local_day);
+          if (k && byKey.has(k)) byKey.get(k).cleared += Number(r.cnt || 0);
+        }
+        workloadSeries = [...byKey.values()];
+      } else {
+        const byMonth = new Map();
+        for (const r of recDaily) {
+          const m = String(r.local_day).slice(0, 7);
+          const cur = byMonth.get(m) || { label: m, received: 0, cleared: 0 };
+          cur.received += Number(r.cnt || 0);
+          byMonth.set(m, cur);
+        }
+        for (const r of clrDaily) {
+          const m = String(r.local_day).slice(0, 7);
+          const cur = byMonth.get(m) || { label: m, received: 0, cleared: 0 };
+          cur.cleared += Number(r.cnt || 0);
+          byMonth.set(m, cur);
+        }
+        workloadSeries = [...byMonth.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([, pt]) => pt);
+      }
+    }
+  } else if (range.prevFromSql && range.prevToSql) {
+    const [[prevRow]] = await db.query(
+      `SELECT COUNT(*) AS cnt
+         FROM clearance_task
+        WHERE office_id = ? AND task_status = 'APPROVED' AND decided_at >= ? AND decided_at < ?`,
+      [officeId, range.prevFromSql, range.prevToSql]
+    );
+    prevDecided = Number(prevRow?.cnt ?? 0);
+  }
+
+  const decidedTrend = computeTrend(decidedInPeriod, prevDecided, range.trendLabel);
+
+  // Real Office Calendar Events: withdrawal deadline + real SLA overdue due dates in this office's queue
+  const calendarEvents = [];
+  const withdrawalDate = await configService.get('deadline.withdrawal_date', {
+    collegeId: auth.primaryAssignment.college_id || null,
+    db,
+  });
+  if (withdrawalDate && /^\d{4}-\d{2}-\d{2}/.test(String(withdrawalDate))) {
+    calendarEvents.push({
+      date: String(withdrawalDate).slice(0, 10),
+      title: 'Academic calendar withdrawal deadline',
+    });
+  }
+  const [slaDueRows] = await db.query(
+    `SELECT DATE_FORMAT(DATE_ADD(overdue_due_at, INTERVAL 3 HOUR), '%Y-%m-%d') AS due_day,
+            COUNT(*) AS cnt
+       FROM clearance_task
+      WHERE office_id = ? AND task_status = 'PENDING' AND overdue_due_at IS NOT NULL
+      GROUP BY due_day
+      ORDER BY due_day ASC
+      LIMIT 10`,
+    [officeId]
+  );
+  for (const r of slaDueRows) {
+    const n = Number(r.cnt || 0);
+    calendarEvents.push({
+      date: r.due_day,
+      title: `SLA due cutoff (${n} pending task${n === 1 ? '' : 's'})`,
+    });
+  }
+
   return {
+    period: {
+      dateRange: range.dateRange,
+      from: range.fromDate,
+      to: range.toDate,
+      timezone: range.timezone,
+      days: range.days,
+      isFullyFuture: range.isFullyFuture,
+      isPartiallyFuture: range.isPartiallyFuture,
+      trendLabel: range.trendLabel,
+    },
     office: {
       officeId,
       title: auth.primaryAssignment.office_title,
       officeTypeCode: auth.primaryAssignment.office_type_code,
       scopeType: auth.primaryAssignment.office_scope_type,
     },
-    counts,
+    counts: {
+      ...snapshotCounts,
+      decided: decidedInPeriod,
+    },
+    trends: {
+      decided: decidedTrend,
+    },
     scopeBreakdown: scopeInfo
       ? { local: scopeInfo.local, crossCollege: scopeInfo.crossCollege }
       : null,
+    workloadSeries,
+    calendarEvents,
     previewTasks: queue.rows.map((r) => ({
       taskId: Number(r.task_id),
       requestId: Number(r.request_id),

@@ -114,7 +114,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
     }
   };
 
-  router.get('/dashboard', ...guard, wrap(() => getAdminDashboard()));
+  router.get('/dashboard', ...guard, wrap((req) => getAdminDashboard(req.query)));
 
   router.get('/colleges', ...guard, wrap((req) => listColleges(req.query)));
   router.post(

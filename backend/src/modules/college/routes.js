@@ -61,7 +61,7 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
     }
   };
 
-  router.get('/dashboard', ...guard, wrap((req) => getCollegeDashboard(req.auth)));
+  router.get('/dashboard', ...guard, wrap((req) => getCollegeDashboard(req.auth, req.query)));
   router.get('/requests', ...guard, wrap((req) => listCollegeRequests(req.auth, req.query)));
   router.get('/requests/:requestId', ...guard, wrap((req) => getCollegeRequest(req.auth, Number(req.params.requestId))));
   router.get('/overdue', ...guard, wrap((req) => listOverdueTasks(req.auth)));

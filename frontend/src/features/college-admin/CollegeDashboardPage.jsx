@@ -6,6 +6,7 @@ import {
   Card,
   DataTable,
   ErrorState,
+  FilterBar,
   InfoBanner,
   KpiCard,
   KpiCardSkeleton,
@@ -15,6 +16,7 @@ import {
   Tabs,
 } from '../../design-system/components/index.js';
 import { useCollegeDashboardData } from '../../hooks/useCollegeDashboardData.js';
+import { DASHBOARD_DATE_PRESETS, useDashboardFilters } from '../../hooks/useDashboardFilters.js';
 import { formatDateTime } from '../shared/formatters.js';
 
 /**
@@ -24,6 +26,7 @@ import { formatDateTime } from '../shared/formatters.js';
  */
 export function CollegeDashboardPage() {
   const [activeTab, setActiveTab] = useState('offices');
+  const filters = useDashboardFilters();
   const {
     college,
     counts,
@@ -36,7 +39,7 @@ export function CollegeDashboardPage() {
     isLoading,
     error,
     refetch,
-  } = useCollegeDashboardData();
+  } = useCollegeDashboardData(filters.apiParams);
 
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
@@ -165,6 +168,22 @@ export function CollegeDashboardPage() {
         Monitor, remind, reassign, and file — never approve or return.
       </InfoBanner>
 
+      <FilterBar
+        ariaLabel="College dashboard period filter"
+        dateRange={filters.uiRange}
+        datePresets={DASHBOARD_DATE_PRESETS}
+        onDateRangeChange={filters.setDateRange}
+        customStart={filters.draftFrom}
+        customEnd={filters.draftTo}
+        onCustomStartChange={filters.setDraftFrom}
+        onCustomEndChange={filters.setDraftTo}
+        onApplyCustom={filters.applyCustomRange}
+        customApplyDisabled={filters.customApplyDisabled}
+        customError={filters.customError}
+        hasActiveFilters={filters.hasActiveFilters}
+        onReset={filters.resetFilters}
+      />
+
       {/* Row 1: 4 Scoped College KPIs */}
       <section aria-label="College key metrics">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -176,6 +195,10 @@ export function CollegeDashboardPage() {
                   label={kpi.label}
                   value={kpi.value}
                   hint={kpi.hint}
+                  trendPct={kpi.trendPct}
+                  trendDirection={kpi.trendDirection}
+                  trendState={kpi.trendState}
+                  trendLabel={kpi.trendLabel}
                   accent={kpi.accent}
                   icon={kpi.icon}
                 />
@@ -214,7 +237,7 @@ export function CollegeDashboardPage() {
         <div className="lg:col-span-5">
           <LineChartCard
             title="College Requests Over Time"
-            subtitle="Weekly completion pace for your college"
+            subtitle="Submitted and completed requests in your college"
             badgeText={
               counts?.overdueTasks > 0
                 ? `${counts.overdueTasks} overdue task(s) need follow-up`
@@ -222,19 +245,20 @@ export function CollegeDashboardPage() {
             }
             data={requestTrend}
             xKey="label"
-            yKey="completionPct"
-            yLabel="Weekly Completion"
-            secondaryMetrics={[
-              { key: 'submitted', label: 'Submitted' },
-              { key: 'completed', label: 'Completed' },
-            ]}
+            yKey="completed"
+            yLabel="Completed"
+            yUnit=""
+            yDomain={[0, 'auto']}
+            yTicks={null}
+            secondaryMetrics={[{ key: 'submitted', label: 'Submitted' }]}
             exportFilename="college-requests-trend.csv"
             exportColumns={[
-              { key: 'label', label: 'Week' },
+              { key: 'label', label: 'Period' },
               { key: 'submitted', label: 'Submitted' },
               { key: 'completed', label: 'Completed' },
-              { key: 'completionPct', label: 'Completion (%)' },
             ]}
+            emptyTitle="No college request activity"
+            emptyDescription="No requests were submitted or completed in the selected window."
             isLoading={isLoading}
           />
         </div>

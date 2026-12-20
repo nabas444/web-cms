@@ -16,7 +16,7 @@ import {
 
 export async function getOfficeDashboard(req, res, next) {
   try {
-    res.status(200).json(await getOfficeDashboardData(req.auth));
+    res.status(200).json(await getOfficeDashboardData(req.auth, req.query));
   } catch (err) {
     next(err);
   }

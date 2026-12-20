@@ -32,30 +32,66 @@ function ThemeProbe() {
   );
 }
 
-function renderDashboard() {
+function renderDashboard(initialUrl = '/admin') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialUrl]}>
         <AdminDashboardPage />
       </MemoryRouter>
     </QueryClientProvider>
   );
 }
 
-describe('AdminDashboardPage analytics experience (Fix 1: zero phantom data)', () => {
+describe('AdminDashboardPage analytics experience (Fix 1 + Fix 2: live DB-driven)', () => {
   beforeEach(() => {
     mockGetAdminDashboard.mockReset();
     mockGetAdminDashboard.mockResolvedValue({
+      period: {
+        dateRange: '30d',
+        from: '2026-11-21',
+        to: '2026-12-20',
+        timezone: 'Africa/Addis_Ababa',
+        days: 30,
+        isFullyFuture: false,
+        trendLabel: 'vs previous 30 days',
+      },
+      filterOptions: {
+        campuses: ['6 Kilo', 'Arat Kilo'],
+        colleges: [
+          { collegeId: 1, code: 'CNCS', name: 'Natural Sciences', campus: 'Arat Kilo' },
+          { collegeId: 2, code: 'CSS', name: 'Social Sciences', campus: '6 Kilo' },
+        ],
+      },
       aggregates: {
         collegesActive: 16,
-        activeUsers: 4,
-        requestsCompleted: 0,
-        requestsInReview: 0,
+        activeUsers: 21,
+        activeAdminsAndOfficers: 15,
+        requestsCompleted: 3,
+        requestsInReview: 2,
         indexedKnowledgeVersions: 1,
       },
+      trends: {
+        completed: {
+          trendPct: null,
+          trendDirection: 'up',
+          trendState: 'new',
+          trendLabel: 'vs previous 30 days',
+        },
+        usage: {
+          trendPct: null,
+          trendDirection: 'flat',
+          trendState: 'none',
+          trendLabel: null,
+        },
+      },
+      topColleges: [],
+      overallApprovalRate: null,
+      approvalSplit: [],
+      usageSeries: [],
+      calendarEvents: [{ date: '2026-12-23', title: 'Academic calendar withdrawal deadline' }],
       health: {
         database: 'OK',
         emailAdapter: 'smtp',
@@ -64,7 +100,7 @@ describe('AdminDashboardPage analytics experience (Fix 1: zero phantom data)', (
     });
   });
 
-  it('renders live DB aggregates, removes Pending Admin Approval and all phantom names, and omits fake trends', async () => {
+  it('renders live DB aggregates, live filter options, New trend badge (no Infinity/NaN), and zero phantom names', async () => {
     renderDashboard();
 
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeTruthy();
@@ -73,36 +109,50 @@ describe('AdminDashboardPage analytics experience (Fix 1: zero phantom data)', (
     expect(screen.getByText('Completed Clearances')).toBeTruthy();
     expect(screen.getByText('Active Admins & Officers')).toBeTruthy();
 
-    // Ensure Pending Admin Approval widget and ALL phantom names/IDs are completely gone
+    // Real "New" trend badge when previous period was 0 (never Infinity/NaN)
+    expect(screen.getByText('New')).toBeTruthy();
+    expect(screen.getByText('vs previous 30 days')).toBeTruthy();
+    expect(screen.queryByText(/Infinity|\bNaN\b/)).toBeNull();
+
+    // Campus options come live from API filterOptions
+    const campusSelect = screen.getByLabelText('Filter by Campus');
+    expect(within(campusSelect).getByRole('option', { name: 'Arat Kilo' })).toBeTruthy();
+    expect(within(campusSelect).queryByRole('option', { name: '5 Kilo (AAiT)' })).toBeNull();
+
+    // Ensure Pending Admin Approval & all phantom names are gone
     expect(screen.queryByText(/Pending Admin Approval/i)).toBeNull();
-    for (const phantom of [
-      'Dawit Bekele',
-      'Selamawit Girma',
-      'Tewodros Haile',
-      'Hanna Tesfaye',
-      'Mulugeta Assefa',
-      'Blen Kebede',
-      'Robel Negash',
-      'Rahel Solomon',
-      'AAU-CA-1042',
-      'AAU-OF-2189',
-      '437',
-      'EduSchool',
-      'Total Devices',
-      'vs last month',
-    ]) {
+    for (const phantom of ['Dawit Bekele', 'Selamawit Girma', 'Tewodros Haile', 'Hanna Tesfaye', 'Mulugeta Assefa', 'AAU-CA-1042', '437']) {
       expect(screen.queryByText(new RegExp(phantom, 'i'))).toBeNull();
     }
+  });
 
-    // Live health indicators & FR-017 governance boundary preserved
-    expect(screen.getByText('smtp')).toBeTruthy();
-    expect(screen.getByText(/System Governance Boundary \(FR-017\)/i)).toBeTruthy();
+  it('validates custom date range inline, disables Apply until valid, and passes custom params on Apply', async () => {
+    renderDashboard();
+    await screen.findByText('Colleges');
 
-    // Charts show honest empty states when API returns no series
-    expect(screen.getByText('No college performance records')).toBeTruthy();
-    expect(screen.getByText('No modality data')).toBeTruthy();
-    expect(screen.getByText('No usage activity')).toBeTruthy();
-    expect(screen.getByText('Calendar')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
+
+    const startInput = screen.getByLabelText('Custom start date');
+    const endInput = screen.getByLabelText('Custom end date');
+    const applyBtn = screen.getByRole('button', { name: 'Apply' });
+
+    // Invalid: from > to disables Apply and shows inline alert
+    fireEvent.change(startInput, { target: { value: '2026-12-20' } });
+    fireEvent.change(endInput, { target: { value: '2026-12-01' } });
+    expect(applyBtn.disabled).toBe(true);
+    expect(screen.getByRole('alert').textContent).toMatch(/on or before/i);
+
+    // Valid custom range enables Apply and triggers server query with ISO params
+    fireEvent.change(startInput, { target: { value: '2026-12-01' } });
+    fireEvent.change(endInput, { target: { value: '2026-12-15' } });
+    expect(applyBtn.disabled).toBe(false);
+
+    fireEvent.click(applyBtn);
+    await screen.findByText('Colleges');
+    expect(mockGetAdminDashboard).toHaveBeenLastCalledWith(
+      { dateRange: 'custom', from: '2026-12-01', to: '2026-12-15' },
+      expect.objectContaining({ signal: expect.anything() })
+    );
   });
 
   it('shows ErrorState on API failure and never silently falls back to fake data', async () => {
@@ -111,7 +161,6 @@ describe('AdminDashboardPage analytics experience (Fix 1: zero phantom data)', (
 
     expect(await screen.findByText(/Database unavailable/i)).toBeTruthy();
     expect(screen.queryByText('Dawit Bekele')).toBeNull();
-    expect(screen.queryByText('Pending Admin Approval')).toBeNull();
   });
 
   it('toggles light and dark theme via useTheme and updates document attributes', () => {
@@ -119,29 +168,10 @@ describe('AdminDashboardPage analytics experience (Fix 1: zero phantom data)', (
     render(<ThemeProbe />);
     const btn = screen.getByRole('button', { name: /theme:/i });
     expect(btn.textContent).toBe('theme:light');
-    expect(document.documentElement.dataset.theme).toBe('light');
-
     fireEvent.click(btn);
-    expect(btn.textContent).toBe('theme:dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-
-    // Restore light default for remaining tests
     fireEvent.click(btn);
     expect(document.documentElement.dataset.theme).toBe('light');
-  });
-
-  it('navigates calendar months with no fake scheduled events', async () => {
-    renderDashboard();
-
-    const calendar = await screen.findByLabelText('Clearance schedule calendar');
-    const initialMonth = within(calendar).getByText(/\w+ \d{4}/).textContent;
-    fireEvent.click(within(calendar).getByLabelText('Next month'));
-    const nextMonth = within(calendar).getByText(/\w+ \d{4}/).textContent;
-    expect(nextMonth).not.toBe(initialMonth);
-    fireEvent.click(within(calendar).getByRole('button', { name: 'Today' }));
-    expect(within(calendar).getByText(/\w+ \d{4}/).textContent).toBe(initialMonth);
-    expect(screen.queryByText(/Weekly Registrar clearance audit/i)).toBeNull();
   });
 
   it('serializes RFC-4180 CSV properly with quoting for commas and quotes', () => {

@@ -119,7 +119,8 @@ export function LineChartCard({
             />
             <YAxis
               domain={yDomain}
-              ticks={yTicks}
+              {...(Array.isArray(yTicks) ? { ticks: yTicks } : {})}
+              allowDecimals={yUnit === '%'}
               axisLine={false}
               tickLine={false}
               tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}

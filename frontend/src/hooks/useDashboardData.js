@@ -4,25 +4,27 @@ import { getAdminDashboard } from '../api/endpoints/admin.js';
 
 /**
  * Central System Admin dashboard hook (FR-017: aggregate data only).
- * Consumes live MySQL aggregates from `GET /api/v1/admin/dashboard` with zero
- * hard-coded rows, mock catalogs, or fabricated percentages.
+ * Consumes live MySQL aggregates, trends, charts, calendar events, and filter options
+ * from `GET /api/v1/admin/dashboard` with AbortController support.
  */
-export function useDashboardData() {
+export function useDashboardData(apiParams = {}) {
   const query = useQuery({
-    queryKey: ['admin-dashboard'],
-    queryFn: getAdminDashboard,
+    queryKey: ['admin-dashboard', apiParams],
+    queryFn: ({ signal }) => getAdminDashboard(apiParams, { signal }),
   });
 
   const derived = useMemo(() => {
     const raw = query.data;
     if (!raw) {
       return {
+        period: null,
+        filterOptions: { campuses: [], colleges: [] },
         kpis: [],
         topColleges: [],
         overallApprovalRate: null,
         approvalSplit: [],
         usageSeries: [],
-        usageDeltaPct: null,
+        usageTrend: null,
         health: null,
         calendarEvents: [],
       };
@@ -30,13 +32,15 @@ export function useDashboardData() {
 
     const liveAgg = raw.aggregates || {};
     const liveHealth = raw.health || null;
+    const completedTrend = raw.trends?.completed || null;
+    const isFuture = Boolean(raw.period?.isFullyFuture);
 
     const kpis = [
       {
         id: 'colleges',
         label: 'Colleges',
         value: Number(liveAgg.collegesActive ?? 0),
-        hint: 'Active colleges, schools & institutes',
+        hint: 'Current total (ignores date filter)',
         accent: 'cobalt',
         icon: 'Building2',
       },
@@ -44,7 +48,7 @@ export function useDashboardData() {
         id: 'ai-docs',
         label: 'AI Knowledge Docs',
         value: Number(liveAgg.indexedKnowledgeVersions ?? 0),
-        hint: 'Indexed official policy versions',
+        hint: 'Current indexed total (ignores date filter)',
         accent: 'sky',
         icon: 'Sparkles',
       },
@@ -52,28 +56,41 @@ export function useDashboardData() {
         id: 'completed-clearances',
         label: 'Completed Clearances',
         value: Number(liveAgg.requestsCompleted ?? 0),
-        hint: `${Number(liveAgg.requestsInReview ?? 0)} currently in review`,
+        hint: isFuture
+          ? 'Selected period is in the future'
+          : `${Number(liveAgg.requestsInReview ?? 0)} currently in review`,
+        trendPct: isFuture ? null : completedTrend?.trendPct ?? null,
+        trendDirection: completedTrend?.trendDirection || 'flat',
+        trendState: isFuture ? 'none' : completedTrend?.trendState || 'none',
+        trendLabel: completedTrend?.trendLabel || null,
         accent: 'emerald',
         icon: 'FileCheck2',
       },
       {
         id: 'admins-officers',
         label: 'Active Admins & Officers',
-        value: Number(liveAgg.activeUsers ?? 0),
-        hint: 'Active registered accounts',
+        value: Number(liveAgg.activeAdminsAndOfficers ?? liveAgg.activeUsers ?? 0),
+        hint: 'Current staff total (ignores date filter)',
         accent: 'indigo',
         icon: 'Users',
       },
     ];
 
+    const filterOptions = {
+      campuses: Array.isArray(raw.filterOptions?.campuses) ? raw.filterOptions.campuses : [],
+      colleges: Array.isArray(raw.filterOptions?.colleges) ? raw.filterOptions.colleges : [],
+    };
+
     return {
+      period: raw.period || null,
+      filterOptions,
       kpis,
       topColleges: Array.isArray(raw.topColleges) ? raw.topColleges : [],
       overallApprovalRate:
         typeof raw.overallApprovalRate === 'number' ? raw.overallApprovalRate : null,
       approvalSplit: Array.isArray(raw.approvalSplit) ? raw.approvalSplit : [],
       usageSeries: Array.isArray(raw.usageSeries) ? raw.usageSeries : [],
-      usageDeltaPct: typeof raw.usageDeltaPct === 'number' ? raw.usageDeltaPct : null,
+      usageTrend: raw.trends?.usage || null,
       health: liveHealth,
       calendarEvents: Array.isArray(raw.calendarEvents) ? raw.calendarEvents : [],
     };
@@ -82,6 +99,7 @@ export function useDashboardData() {
   return {
     ...derived,
     isLoading: query.isLoading,
+    isFetching: query.isFetching,
     error: query.error,
     refetch: query.refetch,
   };

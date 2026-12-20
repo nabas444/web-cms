@@ -67,9 +67,9 @@ describe('OfficeDashboardPage (work-queue-first, office-tailored, BR-028/BR-050)
     expect(screen.queryByRole('button', { name: /^Approve/i })).toBeNull();
     expect(screen.queryByRole('link', { name: /Review & decide/i })).toBeNull();
 
-    // Fix 1: zero hard-coded relative deadlines or fabricated workload data
+    // Fix 1 + Fix 2: zero hard-coded relative deadlines or fabricated workload data
     expect(screen.queryByText(/Daily Registrar final sign-off & PDF issuance/i)).toBeNull();
-    expect(screen.getByText(/No usage activity/i)).toBeTruthy();
+    expect(screen.getByText(/No workload activity/i)).toBeTruthy();
   });
 
   it('tailors Kennedy Library labels and renders KEN-01 dual-scope queue breakdown', async () => {

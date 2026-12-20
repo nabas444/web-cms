@@ -8,8 +8,8 @@ function toQuery(params = {}) {
   return qs ? `?${qs}` : '';
 }
 
-export function getOfficeDashboard() {
-  return apiRequest('/office/dashboard');
+export function getOfficeDashboard(params = {}, { signal } = {}) {
+  return apiRequest(`/office/dashboard${toQuery(params)}`, { signal });
 }
 
 export function listOfficeTasks(params = {}) {

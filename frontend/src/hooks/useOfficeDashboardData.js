@@ -80,19 +80,20 @@ const OFFICE_PROFILES = {
 
 /**
  * Tailored Approving Officer dashboard hook.
- * Strictly consumes live `GET /api/v1/office/dashboard` data with zero
- * fabricated workload series or hard-coded deadline offsets.
+ * Strictly consumes live `GET /api/v1/office/dashboard` data with server-validated
+ * period filters and AbortController support.
  */
-export function useOfficeDashboardData() {
+export function useOfficeDashboardData(apiParams = {}) {
   const query = useQuery({
-    queryKey: ['office-dashboard'],
-    queryFn: getOfficeDashboard,
+    queryKey: ['office-dashboard', apiParams],
+    queryFn: ({ signal }) => getOfficeDashboard(apiParams, { signal }),
   });
 
   const derived = useMemo(() => {
     const raw = query.data;
     if (!raw) {
       return {
+        period: null,
         office: null,
         profile: OFFICE_PROFILES.DEFAULT,
         isRegistrar: false,
@@ -117,6 +118,8 @@ export function useOfficeDashboardData() {
       waiting: 0,
       decided: 0,
     };
+    const decidedTrend = raw.trends?.decided || null;
+    const isFuture = Boolean(raw.period?.isFullyFuture);
 
     const fourthKpi = isRegistrar
       ? {
@@ -131,7 +134,11 @@ export function useOfficeDashboardData() {
           id: 'decided',
           label: profile.decidedLabel,
           value: counts.decided ?? 0,
-          hint: 'Total recorded by this office',
+          hint: isFuture ? 'Selected period is in the future' : 'Approved in selected period',
+          trendPct: isFuture ? null : decidedTrend?.trendPct ?? null,
+          trendDirection: decidedTrend?.trendDirection || 'flat',
+          trendState: isFuture ? 'none' : decidedTrend?.trendState || 'none',
+          trendLabel: decidedTrend?.trendLabel || null,
           accent: 'emerald',
           icon: 'FileCheck2',
         };
@@ -143,8 +150,8 @@ export function useOfficeDashboardData() {
         value: counts.pending ?? 0,
         hint:
           raw.office?.scopeType === 'CROSS_COLLEGE'
-            ? 'Cross-college & local queue'
-            : 'Ready for review now',
+            ? 'Current cross-college & local queue'
+            : 'Current queue (ignores date filter)',
         accent: 'cobalt',
         icon: 'Inbox',
       },
@@ -152,7 +159,7 @@ export function useOfficeDashboardData() {
         id: 'overdue',
         label: profile.overdueLabel,
         value: counts.overdue ?? 0,
-        hint: counts.overdue > 0 ? 'Exceeds office SLA threshold' : 'All tasks within SLA',
+        hint: counts.overdue > 0 ? 'Current tasks past SLA' : 'All current tasks within SLA',
         accent: counts.overdue > 0 ? 'danger' : 'amber',
         icon: 'AlertTriangle',
       },
@@ -160,7 +167,7 @@ export function useOfficeDashboardData() {
         id: 'resubmitted',
         label: profile.resubmittedLabel,
         value: counts.resubmitted ?? 0,
-        hint: 'Corrected by students',
+        hint: 'Current resubmitted queue',
         accent: 'sky',
         icon: 'RotateCcw',
       },
@@ -175,6 +182,7 @@ export function useOfficeDashboardData() {
     });
 
     return {
+      period: raw.period || null,
       office: raw.office,
       profile,
       isRegistrar,

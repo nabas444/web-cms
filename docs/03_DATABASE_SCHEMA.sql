@@ -505,6 +505,8 @@ CREATE TABLE clearance_request (
   KEY ix_req_student (student_id, status),
   KEY ix_req_college_status (college_id, status),
   KEY ix_req_form (form_type_id, status),
+  KEY idx_req_status_completed (status, completed_at),
+  KEY idx_req_submitted_college (submitted_at, college_id),
   CONSTRAINT fk_req_student FOREIGN KEY (student_id) REFERENCES student_profile (user_id),
   CONSTRAINT fk_req_form FOREIGN KEY (form_type_id) REFERENCES form_type (form_type_id),
   CONSTRAINT fk_req_workflow FOREIGN KEY (workflow_id) REFERENCES workflow_definition (workflow_id),
@@ -551,6 +553,7 @@ CREATE TABLE clearance_task (
   KEY ix_task_queue (office_id, task_status, activated_at),
   KEY ix_task_officer (officer_id, task_status),
   KEY ix_task_sched (task_status, reminder_due_at, overdue_due_at),
+  KEY idx_task_office_decided (office_id, decided_at),
   CONSTRAINT fk_task_request FOREIGN KEY (request_id) REFERENCES clearance_request (request_id),
   CONSTRAINT fk_task_stage FOREIGN KEY (stage_id) REFERENCES workflow_stage (stage_id),
   CONSTRAINT fk_task_office FOREIGN KEY (office_id) REFERENCES office (office_id),
@@ -1333,6 +1336,7 @@ CREATE TABLE chat_usage_log (
   PRIMARY KEY (usage_id),
   KEY ix_cul_date (request_date, kind),
   KEY ix_cul_user_date (user_id, request_date),
+  KEY idx_cul_requested_at (requested_at),
   CONSTRAINT fk_cul_user FOREIGN KEY (user_id) REFERENCES user_account (user_id)
 ) ENGINE=InnoDB;
 

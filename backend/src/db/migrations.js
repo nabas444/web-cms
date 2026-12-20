@@ -75,6 +75,45 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     );
   }
 
+  // Fix 2: additive timestamp/status indexes for fast DB-driven dashboard analytics
+  const analyticsIndexes = [
+    {
+      table: 'clearance_request',
+      name: 'idx_req_status_completed',
+      ddl: 'CREATE INDEX idx_req_status_completed ON clearance_request (status, completed_at)',
+    },
+    {
+      table: 'clearance_request',
+      name: 'idx_req_submitted_college',
+      ddl: 'CREATE INDEX idx_req_submitted_college ON clearance_request (submitted_at, college_id)',
+    },
+    {
+      table: 'clearance_task',
+      name: 'idx_task_office_decided',
+      ddl: 'CREATE INDEX idx_task_office_decided ON clearance_task (office_id, decided_at)',
+    },
+    {
+      table: 'chat_usage_log',
+      name: 'idx_cul_requested_at',
+      ddl: 'CREATE INDEX idx_cul_requested_at ON chat_usage_log (requested_at)',
+    },
+  ];
+
+  for (const idx of analyticsIndexes) {
+    const [existing] = await db.query(
+      `SELECT INDEX_NAME AS idxName
+         FROM INFORMATION_SCHEMA.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = ?
+          AND INDEX_NAME = ?
+        LIMIT 1`,
+      [idx.table, idx.name]
+    );
+    if (!existing || existing.length === 0) {
+      await db.query(idx.ddl);
+    }
+  }
+
   if (includeReferenceSchema) {
     await runReferenceDataMigrations(db);
   }

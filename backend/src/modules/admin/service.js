@@ -12,6 +12,13 @@ import {
 import { formatFormNoLabel } from '../forms/service.js';
 import { parsePagination, paginatedResult } from '../../utils/pagination.js';
 import { relativeDate, toMysqlDatetime } from '../../utils/dates.js';
+import {
+  buildAddisBuckets,
+  computeTrend,
+  findBucketKeyForDate,
+  formatAddisIsoDate,
+  parseDashboardDateRange,
+} from '../../utils/dateRange.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 
 /**
@@ -48,38 +55,375 @@ export function validatePlatformSettingsPayload(body = {}) {
   }
 }
 
-export async function getAdminDashboard() {
-  const db = getPool();
+export async function getAdminDashboard(query = {}, { db = getPool(), now = new Date() } = {}) {
+  const range = parseDashboardDateRange(query, { now });
+
+  const rawCampus = query.campus && query.campus !== 'ALL' ? String(query.campus).trim() : null;
+  let collegeIdFilter = null;
+  if (query.collegeId !== undefined && query.collegeId !== '' && query.collegeId !== 'ALL') {
+    const parsedId = Number(query.collegeId);
+    if (!Number.isInteger(parsedId) || parsedId <= 0) {
+      throw Errors.validation('Invalid collegeId filter.', [
+        { field: 'collegeId', message: 'Must be a positive integer.' },
+      ]);
+    }
+    collegeIdFilter = parsedId;
+  }
+
+  // Live filter options from real active colleges
+  const [activeCollegeRows] = await db.query(
+    `SELECT college_id, code, name_en, campus
+       FROM college
+      WHERE status = 'ACTIVE'
+      ORDER BY code ASC`
+  );
+  const filterOptions = {
+    campuses: [...new Set(activeCollegeRows.map((c) => c.campus).filter(Boolean))].sort(),
+    colleges: activeCollegeRows.map((c) => ({
+      collegeId: Number(c.college_id),
+      code: c.code,
+      name: c.name_en,
+      campus: c.campus,
+    })),
+  };
+
+  // Scope predicates (parameterised SQL)
+  const colWhere = [];
+  const colParams = [];
+  if (rawCampus) {
+    colWhere.push('c.campus = ?');
+    colParams.push(rawCampus);
+  }
+  if (collegeIdFilter) {
+    colWhere.push('c.college_id = ?');
+    colParams.push(collegeIdFilter);
+  }
+  const colScopeSql = colWhere.length ? ` AND ${colWhere.join(' AND ')}` : '';
+
+  // Snapshot metrics (current totals; clearly marked as ignoring date filter)
   const [[colCounts]] = await db.query(
-    "SELECT COUNT(*) AS total, SUM(status = 'ACTIVE') AS active FROM college"
+    `SELECT COUNT(*) AS total, SUM(c.status = 'ACTIVE') AS active
+       FROM college c
+      WHERE 1=1${colScopeSql}`,
+    colParams
   );
-  const [[userCounts]] = await db.query(
-    "SELECT COUNT(*) AS total_users FROM user_account WHERE status = 'ACTIVE'"
-  );
-  const [[reqAgg]] = await db.query(
-    `SELECT
-       COUNT(*) AS total,
-       SUM(status = 'IN_REVIEW') AS in_review,
-       SUM(status = 'RETURNED') AS returned,
-       SUM(status = 'COMPLETED') AS completed
-      FROM clearance_request`
-  );
+
   const [[aiDocs]] = await db.query(
     "SELECT COUNT(*) AS indexed_docs FROM knowledge_document_version WHERE indexing_status = 'INDEXED'"
   );
 
+  let activeAdminsAndOfficers = 0;
+  let activeUsers = 0;
+  if (colWhere.length === 0) {
+    const [[uAll]] = await db.query(
+      "SELECT COUNT(*) AS total_users FROM user_account WHERE status = 'ACTIVE'"
+    );
+    activeUsers = Number(uAll?.total_users ?? 0);
+    const [[uStaff]] = await db.query(
+      `SELECT COUNT(DISTINCT u.user_id) AS staff_cnt
+         FROM user_account u
+         JOIN role_assignment ra ON ra.user_id = u.user_id AND ra.status = 'ACTIVE'
+         JOIN role r ON r.role_id = ra.role_id
+        WHERE u.status = 'ACTIVE' AND r.role_code <> 'ROLE_STUDENT'`
+    );
+    activeAdminsAndOfficers = Number(uStaff?.staff_cnt ?? 0);
+  } else {
+    const [[uStaff]] = await db.query(
+      `SELECT COUNT(DISTINCT u.user_id) AS staff_cnt
+         FROM user_account u
+         JOIN role_assignment ra ON ra.user_id = u.user_id AND ra.status = 'ACTIVE'
+         JOIN role r ON r.role_id = ra.role_id
+         JOIN college c ON c.college_id = ra.college_id
+        WHERE u.status = 'ACTIVE' AND r.role_code <> 'ROLE_STUDENT'${colScopeSql}`,
+      colParams
+    );
+    activeAdminsAndOfficers = Number(uStaff?.staff_cnt ?? 0);
+    activeUsers = activeAdminsAndOfficers;
+  }
+
+  // Current open-request snapshots
+  const [[openReqSnap]] = await db.query(
+    `SELECT
+       COUNT(*) AS total,
+       SUM(cr.status = 'IN_REVIEW') AS in_review,
+       SUM(cr.status = 'RETURNED') AS returned
+      FROM clearance_request cr
+      JOIN college c ON c.college_id = cr.college_id
+     WHERE 1=1${colScopeSql}`,
+    colParams
+  );
+
+  // Period metrics & charts (zeros + empty series when range is fully in the future)
+  let requestsCompleted = 0;
+  let prevRequestsCompleted = null;
+  let requestsSubmitted = 0;
+  let prevRequestsSubmitted = null;
+  let topColleges = [];
+  let overallApprovalRate = null;
+  let approvalSplit = [];
+  let usageSeries = [];
+  let usageTrend = computeTrend(0, null, null);
+
+  if (!range.isFullyFuture) {
+    const compTimeSql = range.fromSql
+      ? ' AND cr.completed_at >= ? AND cr.completed_at < ?'
+      : ' AND cr.completed_at IS NOT NULL';
+    const compTimeParams = range.fromSql ? [range.fromSql, range.toSql] : [];
+
+    const subTimeSql = range.fromSql
+      ? ' AND cr.submitted_at >= ? AND cr.submitted_at < ?'
+      : ' AND cr.submitted_at IS NOT NULL';
+    const subTimeParams = range.fromSql ? [range.fromSql, range.toSql] : [];
+
+    const [[compRow]] = await db.query(
+      `SELECT COUNT(*) AS completed_cnt
+         FROM clearance_request cr
+         JOIN college c ON c.college_id = cr.college_id
+        WHERE cr.status = 'COMPLETED'${compTimeSql}${colScopeSql}`,
+      [...compTimeParams, ...colParams]
+    );
+    requestsCompleted = Number(compRow?.completed_cnt ?? 0);
+
+    const [[subRow]] = await db.query(
+      `SELECT COUNT(*) AS submitted_cnt
+         FROM clearance_request cr
+         JOIN college c ON c.college_id = cr.college_id
+        WHERE 1=1${subTimeSql}${colScopeSql}`,
+      [...subTimeParams, ...colParams]
+    );
+    requestsSubmitted = Number(subRow?.submitted_cnt ?? 0);
+
+    if (range.prevFromSql && range.prevToSql) {
+      const [[prevComp]] = await db.query(
+        `SELECT COUNT(*) AS completed_cnt
+           FROM clearance_request cr
+           JOIN college c ON c.college_id = cr.college_id
+          WHERE cr.status = 'COMPLETED' AND cr.completed_at >= ? AND cr.completed_at < ?${colScopeSql}`,
+        [range.prevFromSql, range.prevToSql, ...colParams]
+      );
+      prevRequestsCompleted = Number(prevComp?.completed_cnt ?? 0);
+
+      const [[prevSub]] = await db.query(
+        `SELECT COUNT(*) AS submitted_cnt
+           FROM clearance_request cr
+           JOIN college c ON c.college_id = cr.college_id
+          WHERE cr.submitted_at >= ? AND cr.submitted_at < ?${colScopeSql}`,
+        [range.prevFromSql, range.prevToSql, ...colParams]
+      );
+      prevRequestsSubmitted = Number(prevSub?.submitted_cnt ?? 0);
+    }
+
+    // Top 5 College Performance in period (aggregate-only, FR-017)
+    const [topRows] = await db.query(
+      `SELECT c.college_id, c.code, c.name_en, c.campus,
+              SUM(CASE WHEN ${range.fromSql ? 'cr.submitted_at >= ? AND cr.submitted_at < ?' : 'cr.submitted_at IS NOT NULL'} THEN 1 ELSE 0 END) AS submitted_cnt,
+              SUM(CASE WHEN cr.status = 'COMPLETED' AND ${range.fromSql ? 'cr.completed_at >= ? AND cr.completed_at < ?' : 'cr.completed_at IS NOT NULL'} THEN 1 ELSE 0 END) AS completed_cnt
+         FROM college c
+         LEFT JOIN clearance_request cr ON cr.college_id = c.college_id
+        WHERE c.status = 'ACTIVE'${colScopeSql}
+        GROUP BY c.college_id, c.code, c.name_en, c.campus
+       HAVING submitted_cnt > 0 OR completed_cnt > 0
+       ORDER BY (CASE WHEN submitted_cnt > 0 THEN LEAST(100, ROUND((completed_cnt / submitted_cnt) * 100, 1)) ELSE 100 END) DESC,
+                completed_cnt DESC, c.code ASC
+       LIMIT 5`,
+      [...subTimeParams, ...compTimeParams, ...colParams]
+    );
+    topColleges = topRows.map((r) => {
+      const sub = Number(r.submitted_cnt ?? 0);
+      const comp = Number(r.completed_cnt ?? 0);
+      const rate = sub > 0 ? Math.min(100, Math.round((comp / sub) * 1000) / 10) : 100;
+      return {
+        collegeId: Number(r.college_id),
+        code: r.code,
+        name: r.name_en,
+        shortName: r.code,
+        campus: r.campus,
+        completionRate: rate,
+        completedCount: comp,
+        submittedCount: sub,
+      };
+    });
+
+    // Overall Clearance Rate & Modality Breakdown in period
+    const [formSplitRows] = await db.query(
+      `SELECT ft.type_code, ft.name_en, COUNT(*) AS cnt
+         FROM clearance_request cr
+         JOIN college c ON c.college_id = cr.college_id
+         JOIN form_type ft ON ft.form_type_id = cr.form_type_id
+        WHERE 1=1${subTimeSql}${colScopeSql}
+        GROUP BY ft.type_code, ft.name_en
+        ORDER BY cnt DESC`,
+      [...subTimeParams, ...colParams]
+    );
+    const totalFormReqs = formSplitRows.reduce((s, r) => s + Number(r.cnt || 0), 0);
+    if (totalFormReqs > 0) {
+      const FORM_LABELS = {
+        UNDERGRADUATE: 'Regular UG',
+        EVENING: 'Evening',
+        GRADUATE: 'Graduate',
+        LOST_ID: 'Lost Student ID',
+      };
+      approvalSplit = formSplitRows.map((r) => ({
+        name: FORM_LABELS[r.type_code] || r.name_en,
+        value: Number(r.cnt),
+      }));
+      overallApprovalRate = Math.min(100, Math.round((requestsCompleted / totalFormReqs) * 100));
+    } else if (requestsCompleted > 0) {
+      overallApprovalRate = 100;
+    }
+
+    // Portal & AI Usage time series (clearance submissions + AI queries in Africa/Addis_Ababa)
+    const [subDaily] = await db.query(
+      `SELECT DATE_FORMAT(DATE_ADD(cr.submitted_at, INTERVAL 3 HOUR), '%Y-%m-%d') AS local_day,
+              COUNT(*) AS cnt
+         FROM clearance_request cr
+         JOIN college c ON c.college_id = cr.college_id
+        WHERE 1=1${subTimeSql}${colScopeSql}
+        GROUP BY local_day
+        ORDER BY local_day ASC`,
+      [...subTimeParams, ...colParams]
+    );
+
+    const chatTimeSql = range.fromSql
+      ? ' AND cul.requested_at >= ? AND cul.requested_at < ?'
+      : ' AND cul.requested_at IS NOT NULL';
+    const chatTimeParams = range.fromSql ? [range.fromSql, range.toSql] : [];
+    const [aiDaily] = await db.query(
+      `SELECT DATE_FORMAT(DATE_ADD(cul.requested_at, INTERVAL 3 HOUR), '%Y-%m-%d') AS local_day,
+              COUNT(*) AS cnt
+         FROM chat_usage_log cul
+        WHERE 1=1${chatTimeSql}
+        GROUP BY local_day
+        ORDER BY local_day ASC`,
+      chatTimeParams
+    );
+
+    const currentAiTotal = aiDaily.reduce((s, r) => s + Number(r.cnt || 0), 0);
+    const currentActivityTotal = requestsSubmitted + currentAiTotal;
+
+    if (range.prevFromSql && range.prevToSql) {
+      const [[prevAi]] = await db.query(
+        'SELECT COUNT(*) AS cnt FROM chat_usage_log WHERE requested_at >= ? AND requested_at < ?',
+        [range.prevFromSql, range.prevToSql]
+      );
+      const prevActivityTotal = (prevRequestsSubmitted ?? 0) + Number(prevAi?.cnt ?? 0);
+      usageTrend = computeTrend(currentActivityTotal, prevActivityTotal, range.trendLabel);
+    }
+
+    if (currentActivityTotal > 0) {
+      if (range.fromDate) {
+        const buckets = buildAddisBuckets(range);
+        const byKey = new Map(
+          buckets.map((b) => [b.key, { label: b.label, clearanceVolume: 0, aiQueries: 0, totalActivity: 0 }])
+        );
+        for (const r of subDaily) {
+          const k = findBucketKeyForDate(buckets, r.local_day);
+          if (k && byKey.has(k)) byKey.get(k).clearanceVolume += Number(r.cnt || 0);
+        }
+        for (const r of aiDaily) {
+          const k = findBucketKeyForDate(buckets, r.local_day);
+          if (k && byKey.has(k)) byKey.get(k).aiQueries += Number(r.cnt || 0);
+        }
+        usageSeries = [...byKey.values()].map((pt) => ({
+          ...pt,
+          totalActivity: pt.clearanceVolume + pt.aiQueries,
+        }));
+      } else {
+        // 'all' range: group chronologically by actual months present in DB
+        const byMonth = new Map();
+        for (const r of subDaily) {
+          const m = String(r.local_day).slice(0, 7);
+          const cur = byMonth.get(m) || { label: m, clearanceVolume: 0, aiQueries: 0 };
+          cur.clearanceVolume += Number(r.cnt || 0);
+          byMonth.set(m, cur);
+        }
+        for (const r of aiDaily) {
+          const m = String(r.local_day).slice(0, 7);
+          const cur = byMonth.get(m) || { label: m, clearanceVolume: 0, aiQueries: 0 };
+          cur.aiQueries += Number(r.cnt || 0);
+          byMonth.set(m, cur);
+        }
+        usageSeries = [...byMonth.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([, pt]) => ({ ...pt, totalActivity: pt.clearanceVolume + pt.aiQueries }));
+      }
+    }
+  } else if (range.prevFromSql && range.prevToSql) {
+    // Fully future range: still compute trend against previous window (current = 0)
+    const [[prevComp]] = await db.query(
+      `SELECT COUNT(*) AS completed_cnt
+         FROM clearance_request cr
+         JOIN college c ON c.college_id = cr.college_id
+        WHERE cr.status = 'COMPLETED' AND cr.completed_at >= ? AND cr.completed_at < ?${colScopeSql}`,
+      [range.prevFromSql, range.prevToSql, ...colParams]
+    );
+    prevRequestsCompleted = Number(prevComp?.completed_cnt ?? 0);
+  }
+
+  const completedTrend = computeTrend(requestsCompleted, prevRequestsCompleted, range.trendLabel);
+
+  // Real Calendar Events from system_configuration deadlines + published university announcements
+  const calendarEvents = [];
+  const withdrawalDate = await configService.get('deadline.withdrawal_date', { db });
+  if (withdrawalDate && /^\d{4}-\d{2}-\d{2}/.test(String(withdrawalDate))) {
+    calendarEvents.push({
+      date: String(withdrawalDate).slice(0, 10),
+      title: 'Academic calendar withdrawal deadline',
+    });
+  }
+  const [uniAnnouncements] = await db.query(
+    `SELECT a.publish_at, atxt.title
+       FROM announcement a
+       JOIN announcement_text atxt ON atxt.announcement_id = a.announcement_id AND atxt.language = 'en'
+      WHERE a.status = 'PUBLISHED' AND a.scope = 'UNIVERSITY' AND a.publish_at IS NOT NULL
+      ORDER BY a.publish_at DESC
+      LIMIT 12`
+  );
+  for (const a of uniAnnouncements) {
+    calendarEvents.push({
+      date: formatAddisIsoDate(a.publish_at),
+      title: a.title,
+    });
+  }
+
   // Aggregates only — System Admin never sees individual clearance request content (FR-017)
   return {
+    period: {
+      dateRange: range.dateRange,
+      from: range.fromDate,
+      to: range.toDate,
+      timezone: range.timezone,
+      days: range.days,
+      isFullyFuture: range.isFullyFuture,
+      isPartiallyFuture: range.isPartiallyFuture,
+      trendLabel: range.trendLabel,
+    },
+    filters: {
+      campus: rawCampus || 'ALL',
+      collegeId: collegeIdFilter ? String(collegeIdFilter) : 'ALL',
+    },
+    filterOptions,
     aggregates: {
       collegesTotal: Number(colCounts?.total ?? 0),
       collegesActive: Number(colCounts?.active ?? 0),
-      activeUsers: Number(userCounts?.total_users ?? 0),
-      requestsTotal: Number(reqAgg?.total ?? 0),
-      requestsInReview: Number(reqAgg?.in_review ?? 0),
-      requestsReturned: Number(reqAgg?.returned ?? 0),
-      requestsCompleted: Number(reqAgg?.completed ?? 0),
+      activeUsers,
+      activeAdminsAndOfficers,
+      requestsTotal: Number(openReqSnap?.total ?? 0),
+      requestsInReview: Number(openReqSnap?.in_review ?? 0),
+      requestsReturned: Number(openReqSnap?.returned ?? 0),
+      requestsSubmitted,
+      requestsCompleted,
       indexedKnowledgeVersions: Number(aiDocs?.indexed_docs ?? 0),
     },
+    trends: {
+      completed: completedTrend,
+      usage: usageTrend,
+    },
+    topColleges,
+    overallApprovalRate,
+    approvalSplit,
+    usageSeries,
+    calendarEvents,
     health: {
       database: 'OK',
       emailAdapter: getEnv().EMAIL_MODE,

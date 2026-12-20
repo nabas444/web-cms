@@ -13,6 +13,14 @@ import { formatFormNoLabel } from '../forms/service.js';
 import { buildVerifyUrl } from '../../services/qrService.js';
 import { parsePagination, paginatedResult } from '../../utils/pagination.js';
 import { toMysqlDatetime, relativeDate } from '../../utils/dates.js';
+import {
+  buildAddisBuckets,
+  computeTrend,
+  findBucketKeyForDate,
+  formatAddisIsoDate,
+  parseDashboardDateRange,
+} from '../../utils/dateRange.js';
+import { configService } from '../../services/configService.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 
 export function getCallerCollegeId(auth) {
@@ -47,9 +55,9 @@ export function assertNoAdminRegistrarConflict(existingRoleCodes = [], newRoleCo
   }
 }
 
-export async function getCollegeDashboard(auth) {
+export async function getCollegeDashboard(auth, query = {}, { db = getPool(), now = new Date() } = {}) {
   const collegeId = getCallerCollegeId(auth);
-  const db = getPool();
+  const range = parseDashboardDateRange(query, { now });
 
   const [[college]] = await db.query(
     'SELECT college_id, code, name_en, campus FROM college WHERE college_id = ? LIMIT 1',
@@ -57,11 +65,11 @@ export async function getCollegeDashboard(auth) {
   );
   if (!college) throw Errors.notFound();
 
-  const [[reqCounts]] = await db.query(
+  // Current snapshots (strictly scoped to caller's college_id)
+  const [[snapReq]] = await db.query(
     `SELECT
        SUM(status = 'IN_REVIEW') AS in_review,
-       SUM(status = 'RETURNED') AS returned,
-       SUM(status = 'COMPLETED') AS completed
+       SUM(status = 'RETURNED') AS returned
       FROM clearance_request
      WHERE college_id = ?`,
     [collegeId]
@@ -78,18 +86,130 @@ export async function getCollegeDashboard(auth) {
     [collegeId]
   );
 
+  // Period-filtered completed count & trend (strictly scoped to college_id)
+  let completedInPeriod = 0;
+  let prevCompleted = null;
+  let requestTrend = [];
+
+  const compTimeSql = range.fromSql
+    ? ' AND completed_at >= ? AND completed_at < ?'
+    : ' AND completed_at IS NOT NULL';
+  const compTimeParams = range.fromSql ? [range.fromSql, range.toSql] : [];
+
+  const subTimeSql = range.fromSql
+    ? ' AND submitted_at >= ? AND submitted_at < ?'
+    : ' AND submitted_at IS NOT NULL';
+  const subTimeParams = range.fromSql ? [range.fromSql, range.toSql] : [];
+
+  if (!range.isFullyFuture) {
+    const [[compRow]] = await db.query(
+      `SELECT COUNT(*) AS completed_cnt
+         FROM clearance_request
+        WHERE college_id = ? AND status = 'COMPLETED'${compTimeSql}`,
+      [collegeId, ...compTimeParams]
+    );
+    completedInPeriod = Number(compRow?.completed_cnt ?? 0);
+
+    if (range.prevFromSql && range.prevToSql) {
+      const [[prevComp]] = await db.query(
+        `SELECT COUNT(*) AS completed_cnt
+           FROM clearance_request
+          WHERE college_id = ? AND status = 'COMPLETED' AND completed_at >= ? AND completed_at < ?`,
+        [collegeId, range.prevFromSql, range.prevToSql]
+      );
+      prevCompleted = Number(prevComp?.completed_cnt ?? 0);
+    }
+
+    // Real request trend over time for this college (submitted_at vs completed_at in Addis Ababa TZ)
+    const [subDaily] = await db.query(
+      `SELECT DATE_FORMAT(DATE_ADD(submitted_at, INTERVAL 3 HOUR), '%Y-%m-%d') AS local_day,
+              COUNT(*) AS cnt
+         FROM clearance_request
+        WHERE college_id = ?${subTimeSql}
+        GROUP BY local_day
+        ORDER BY local_day ASC`,
+      [collegeId, ...subTimeParams]
+    );
+    const [compDaily] = await db.query(
+      `SELECT DATE_FORMAT(DATE_ADD(completed_at, INTERVAL 3 HOUR), '%Y-%m-%d') AS local_day,
+              COUNT(*) AS cnt
+         FROM clearance_request
+        WHERE college_id = ? AND status = 'COMPLETED'${compTimeSql}
+        GROUP BY local_day
+        ORDER BY local_day ASC`,
+      [collegeId, ...compTimeParams]
+    );
+
+    const totalSub = subDaily.reduce((s, r) => s + Number(r.cnt || 0), 0);
+    const totalComp = compDaily.reduce((s, r) => s + Number(r.cnt || 0), 0);
+    if (totalSub > 0 || totalComp > 0) {
+      if (range.fromDate) {
+        const buckets = buildAddisBuckets(range);
+        const byKey = new Map(
+          buckets.map((b) => [b.key, { label: b.label, submitted: 0, completed: 0 }])
+        );
+        for (const r of subDaily) {
+          const k = findBucketKeyForDate(buckets, r.local_day);
+          if (k && byKey.has(k)) byKey.get(k).submitted += Number(r.cnt || 0);
+        }
+        for (const r of compDaily) {
+          const k = findBucketKeyForDate(buckets, r.local_day);
+          if (k && byKey.has(k)) byKey.get(k).completed += Number(r.cnt || 0);
+        }
+        requestTrend = [...byKey.values()];
+      } else {
+        const byMonth = new Map();
+        for (const r of subDaily) {
+          const m = String(r.local_day).slice(0, 7);
+          const cur = byMonth.get(m) || { label: m, submitted: 0, completed: 0 };
+          cur.submitted += Number(r.cnt || 0);
+          byMonth.set(m, cur);
+        }
+        for (const r of compDaily) {
+          const m = String(r.local_day).slice(0, 7);
+          const cur = byMonth.get(m) || { label: m, submitted: 0, completed: 0 };
+          cur.completed += Number(r.cnt || 0);
+          byMonth.set(m, cur);
+        }
+        requestTrend = [...byMonth.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([, pt]) => pt);
+      }
+    }
+  } else if (range.prevFromSql && range.prevToSql) {
+    const [[prevComp]] = await db.query(
+      `SELECT COUNT(*) AS completed_cnt
+         FROM clearance_request
+        WHERE college_id = ? AND status = 'COMPLETED' AND completed_at >= ? AND completed_at < ?`,
+      [collegeId, range.prevFromSql, range.prevToSql]
+    );
+    prevCompleted = Number(prevComp?.completed_cnt ?? 0);
+  }
+
+  const completedTrend = computeTrend(completedInPeriod, prevCompleted, range.trendLabel);
+
+  // Office performance: current pending/overdue + period-filtered approved count
+  const approvedCond = range.isFullyFuture
+    ? '0'
+    : range.fromSql
+      ? "ct.task_status = 'APPROVED' AND ct.decided_at >= ? AND ct.decided_at < ?"
+      : "ct.task_status = 'APPROVED'";
+  const officeParams = !range.isFullyFuture && range.fromSql
+    ? [range.fromSql, range.toSql, collegeId]
+    : [collegeId];
+
   const [officePerf] = await db.query(
     `SELECT o.office_id, o.title_en, ot.type_code,
             SUM(ct.task_status = 'PENDING') AS pending_cnt,
             SUM(ct.task_status = 'PENDING' AND ct.overdue_at IS NOT NULL) AS overdue_cnt,
-            SUM(ct.task_status = 'APPROVED') AS approved_cnt
+            SUM(${approvedCond}) AS approved_cnt
        FROM office o
        JOIN office_type ot ON ot.office_type_id = o.office_type_id
        LEFT JOIN clearance_task ct ON ct.office_id = o.office_id
       WHERE o.college_id = ? AND o.status = 'ACTIVE'
       GROUP BY o.office_id, o.title_en, ot.type_code
       ORDER BY o.title_en`,
-    [collegeId]
+    officeParams
   );
 
   const [recentRecords] = await db.query(
@@ -105,7 +225,58 @@ export async function getCollegeDashboard(auth) {
     [collegeId]
   );
 
+  // Real College Calendar Events: withdrawal deadline + real return_limit_date + college/university announcements
+  const calendarEvents = [];
+  const withdrawalDate = await configService.get('deadline.withdrawal_date', { collegeId, db });
+  if (withdrawalDate && /^\d{4}-\d{2}-\d{2}/.test(String(withdrawalDate))) {
+    calendarEvents.push({
+      date: String(withdrawalDate).slice(0, 10),
+      title: 'Withdrawal deadline',
+    });
+  }
+  const [returnDeadlines] = await db.query(
+    `SELECT DATE_FORMAT(return_limit_date, '%Y-%m-%d') AS due_date, COUNT(*) AS cnt
+       FROM clearance_request
+      WHERE college_id = ? AND status IN ('IN_REVIEW','RETURNED') AND return_limit_date IS NOT NULL
+      GROUP BY due_date
+      ORDER BY due_date ASC
+      LIMIT 10`,
+    [collegeId]
+  );
+  for (const r of returnDeadlines) {
+    calendarEvents.push({
+      date: r.due_date,
+      title: `Form return cutoff (${Number(r.cnt)} request${Number(r.cnt) === 1 ? '' : 's'})`,
+    });
+  }
+  const [colAnnouncements] = await db.query(
+    `SELECT a.publish_at, atxt.title
+       FROM announcement a
+       JOIN announcement_text atxt ON atxt.announcement_id = a.announcement_id AND atxt.language = 'en'
+      WHERE a.status = 'PUBLISHED' AND a.publish_at IS NOT NULL
+        AND (a.scope = 'UNIVERSITY' OR (a.scope = 'COLLEGE' AND a.college_id = ?))
+      ORDER BY a.publish_at DESC
+      LIMIT 8`,
+    [collegeId]
+  );
+  for (const a of colAnnouncements) {
+    calendarEvents.push({
+      date: formatAddisIsoDate(a.publish_at),
+      title: a.title,
+    });
+  }
+
   return {
+    period: {
+      dateRange: range.dateRange,
+      from: range.fromDate,
+      to: range.toDate,
+      timezone: range.timezone,
+      days: range.days,
+      isFullyFuture: range.isFullyFuture,
+      isPartiallyFuture: range.isPartiallyFuture,
+      trendLabel: range.trendLabel,
+    },
     college: {
       collegeId: Number(college.college_id),
       code: college.code,
@@ -113,11 +284,14 @@ export async function getCollegeDashboard(auth) {
       campus: college.campus,
     },
     counts: {
-      inReview: Number(reqCounts?.in_review ?? 0),
-      returned: Number(reqCounts?.returned ?? 0),
-      completed: Number(reqCounts?.completed ?? 0),
+      inReview: Number(snapReq?.in_review ?? 0),
+      returned: Number(snapReq?.returned ?? 0),
+      completed: completedInPeriod,
       overdueTasks: Number(overdueRow?.overdue_cnt ?? 0),
       newRecords: Number(newRecRow?.new_records ?? 0),
+    },
+    trends: {
+      completed: completedTrend,
     },
     officePerformance: officePerf.map((o) => ({
       officeId: Number(o.office_id),
@@ -127,6 +301,8 @@ export async function getCollegeDashboard(auth) {
       overdue: Number(o.overdue_cnt ?? 0),
       approved: Number(o.approved_cnt ?? 0),
     })),
+    requestTrend,
+    calendarEvents,
     recentRecords: recentRecords.map((r) => ({
       recordId: Number(r.record_id),
       requestId: Number(r.request_id),

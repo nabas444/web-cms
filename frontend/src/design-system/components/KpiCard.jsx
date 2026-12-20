@@ -102,7 +102,8 @@ export function KpiCard({
   hint = null,
   trendPct = null,
   trendDirection = 'up',
-  trendLabel = 'vs last month',
+  trendState = null,
+  trendLabel = 'vs previous period',
   accent = 'cobalt',
   icon = 'Building2',
   formatValue = null,
@@ -137,17 +138,35 @@ export function KpiCard({
         <p className="mt-1 truncate text-2xl font-bold tracking-tight text-ink tabular-nums">
           {formatted}
         </p>
-        {typeof trendPct === 'number' ? (
+        {typeof trendPct === 'number' && Number.isFinite(trendPct) ? (
           <p className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] font-medium">
             <span
               className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 font-semibold ${
-                isPositive
-                  ? 'border-status-success-border bg-status-success-bg text-status-success-text'
-                  : 'border-status-danger-border bg-status-danger-bg text-status-danger-text'
+                trendDirection === 'flat'
+                  ? 'border-status-neutral-border bg-status-neutral-bg text-status-neutral-text'
+                  : isPositive
+                    ? 'border-status-success-border bg-status-success-bg text-status-success-text'
+                    : 'border-status-danger-border bg-status-danger-bg text-status-danger-text'
               }`}
             >
-              <span aria-hidden="true">{isPositive ? '▲' : '▼'}</span>
+              {trendDirection !== 'flat' && (
+                <span aria-hidden="true">{isPositive ? '▲' : '▼'}</span>
+              )}
               {trendPct}%
+            </span>
+            {trendLabel && <span className="truncate text-ink-subtle">{trendLabel}</span>}
+          </p>
+        ) : trendState === 'new' && trendLabel ? (
+          <p className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] font-medium">
+            <span className="inline-flex items-center rounded-full border border-status-info-border bg-status-info-bg px-1.5 py-0.5 font-semibold text-status-info-text">
+              New
+            </span>
+            <span className="truncate text-ink-subtle">{trendLabel}</span>
+          </p>
+        ) : trendState === 'flat' && trendLabel ? (
+          <p className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] font-medium">
+            <span className="inline-flex items-center rounded-full border border-status-neutral-border bg-status-neutral-bg px-1.5 py-0.5 font-semibold text-status-neutral-text">
+              —
             </span>
             <span className="truncate text-ink-subtle">{trendLabel}</span>
           </p>

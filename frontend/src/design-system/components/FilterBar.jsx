@@ -20,6 +20,9 @@ export function FilterBar({
   customEnd = '',
   onCustomStartChange = null,
   onCustomEndChange = null,
+  onApplyCustom = null,
+  customApplyDisabled = false,
+  customError = null,
   searchValue = null,
   onSearchChange = null,
   searchPlaceholder = 'Search…',
@@ -63,27 +66,44 @@ export function FilterBar({
         )}
 
         {dateRange === 'custom' && onCustomStartChange && onCustomEndChange && (
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-ink-muted">
-              <span>From</span>
-              <input
-                type="date"
-                aria-label="Custom start date"
-                value={customStart}
-                onChange={(e) => onCustomStartChange(e.target.value)}
-                className="rounded-xl border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
-              />
-            </label>
-            <label className="flex items-center gap-1.5 text-xs text-ink-muted">
-              <span>To</span>
-              <input
-                type="date"
-                aria-label="Custom end date"
-                value={customEnd}
-                onChange={(e) => onCustomEndChange(e.target.value)}
-                className="rounded-xl border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
-              />
-            </label>
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-ink-muted">
+                <span>From</span>
+                <input
+                  type="date"
+                  aria-label="Custom start date"
+                  value={customStart}
+                  onChange={(e) => onCustomStartChange(e.target.value)}
+                  className="rounded-xl border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-ink-muted">
+                <span>To</span>
+                <input
+                  type="date"
+                  aria-label="Custom end date"
+                  value={customEnd}
+                  onChange={(e) => onCustomEndChange(e.target.value)}
+                  className="rounded-xl border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                />
+              </label>
+              {onApplyCustom && (
+                <button
+                  type="button"
+                  onClick={onApplyCustom}
+                  disabled={customApplyDisabled}
+                  className="inline-flex min-h-[32px] items-center rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Apply
+                </button>
+              )}
+            </div>
+            {customError && (
+              <p role="alert" className="text-[11px] font-medium text-status-danger-text">
+                {customError}
+              </p>
+            )}
           </div>
         )}
 

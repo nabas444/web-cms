@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = 'GET', body, headers = {} } = {}) {
+export async function apiRequest(path, { method = 'GET', body, headers = {}, signal } = {}) {
   const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
   const requestHeaders = {
     Accept: 'application/json',
@@ -37,6 +37,7 @@ export async function apiRequest(path, { method = 'GET', body, headers = {} } = 
     credentials: 'include',
     headers: requestHeaders,
     body: requestBody,
+    ...(signal ? { signal } : {}),
   });
 
   if (res.status === 204) return null;

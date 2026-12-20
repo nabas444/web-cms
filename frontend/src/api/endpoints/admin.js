@@ -8,8 +8,8 @@ function toQuery(params = {}) {
   return qs ? `?${qs}` : '';
 }
 
-export function getAdminDashboard() {
-  return apiRequest('/admin/dashboard');
+export function getAdminDashboard(params = {}, { signal } = {}) {
+  return apiRequest(`/admin/dashboard${toQuery(params)}`, { signal });
 }
 
 export function listColleges(params = {}) {

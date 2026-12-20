@@ -6,6 +6,7 @@ import {
   Card,
   DataTable,
   ErrorState,
+  FilterBar,
   InfoBanner,
   KpiCard,
   KpiCardSkeleton,
@@ -14,6 +15,7 @@ import {
   StatusBadge,
 } from '../../design-system/components/index.js';
 import { useOfficeDashboardData } from '../../hooks/useOfficeDashboardData.js';
+import { DASHBOARD_DATE_PRESETS, useDashboardFilters } from '../../hooks/useDashboardFilters.js';
 import { formatDateTime } from '../shared/formatters.js';
 import { statusTone } from '../shared/statusMaps.js';
 
@@ -24,6 +26,7 @@ import { statusTone } from '../shared/statusMaps.js';
  */
 export function OfficeDashboardPage() {
   const { t } = useTranslation();
+  const filters = useDashboardFilters();
   const {
     office,
     profile,
@@ -38,7 +41,7 @@ export function OfficeDashboardPage() {
     isLoading,
     error,
     refetch,
-  } = useOfficeDashboardData();
+  } = useOfficeDashboardData(filters.apiParams);
 
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
@@ -202,7 +205,23 @@ export function OfficeDashboardPage() {
         />
       </Card>
 
-      {/* SECONDARY ROW 1: 4 Office-Tailored KPIs */}
+      {/* SECONDARY ROW 1: Period Filter + 4 Office-Tailored KPIs */}
+      <FilterBar
+        ariaLabel="Office workload period filter"
+        dateRange={filters.uiRange}
+        datePresets={DASHBOARD_DATE_PRESETS}
+        onDateRangeChange={filters.setDateRange}
+        customStart={filters.draftFrom}
+        customEnd={filters.draftTo}
+        onCustomStartChange={filters.setDraftFrom}
+        onCustomEndChange={filters.setDraftTo}
+        onApplyCustom={filters.applyCustomRange}
+        customApplyDisabled={filters.customApplyDisabled}
+        customError={filters.customError}
+        hasActiveFilters={filters.hasActiveFilters}
+        onReset={filters.resetFilters}
+      />
+
       <section aria-label="Office queue metrics">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {isLoading
@@ -213,6 +232,10 @@ export function OfficeDashboardPage() {
                   label={kpi.label}
                   value={kpi.value}
                   hint={kpi.hint}
+                  trendPct={kpi.trendPct}
+                  trendDirection={kpi.trendDirection}
+                  trendState={kpi.trendState}
+                  trendLabel={kpi.trendLabel}
                   accent={kpi.accent}
                   icon={kpi.icon}
                 />
@@ -250,7 +273,7 @@ export function OfficeDashboardPage() {
 
           <LineChartCard
             title="Office Workload Over Time"
-            subtitle={`Recent clearance processing pace · ${office?.title || 'Office'}`}
+            subtitle={`Received vs. decided tasks · ${office?.title || 'Office'}`}
             badgeText={
               (counts?.overdue ?? 0) > 0
                 ? `${counts.overdue} overdue task(s) in queue`
@@ -258,12 +281,14 @@ export function OfficeDashboardPage() {
             }
             data={workloadSeries}
             xKey="label"
-            yKey="pacePct"
-            yLabel="Clearance Pace"
-            secondaryMetrics={[
-              { key: 'cleared', label: 'Cleared' },
-              { key: 'received', label: 'Received' },
-            ]}
+            yKey="cleared"
+            yLabel="Decided"
+            yUnit=""
+            yDomain={[0, 'auto']}
+            yTicks={null}
+            secondaryMetrics={[{ key: 'received', label: 'Received' }]}
+            emptyTitle="No workload activity"
+            emptyDescription="No tasks were received or decided by this office in the selected window."
             isLoading={isLoading}
           />
         </div>
