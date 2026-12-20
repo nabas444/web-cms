@@ -12,8 +12,15 @@ import {
   deactivateOfficeSchema,
   assignExistingOfficerSchema,
   removeOfficerAssignmentSchema,
+  moveOfficerAssignmentSchema,
   updateCollegeSettingsSchema,
 } from './schemas.js';
+import { createCollegeProposalSchema } from '../proposals/schemas.js';
+import {
+  listCollegeProposals,
+  createCollegeProposal,
+  withdrawCollegeProposal,
+} from '../proposals/service.js';
 import {
   getCollegeDashboard,
   listCollegeRequests,
@@ -31,6 +38,7 @@ import {
   listEligibleCollegeOfficers,
   assignExistingCollegeOfficer,
   removeCollegeOfficerAssignment,
+  moveCollegeOfficerAssignment,
   createCollegeOfficer,
   deactivateCollegeOfficer,
   listCollegeRecords,
@@ -191,7 +199,15 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
       removeCollegeOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
     )
   );
-  // Blocked server-side per BR-007 amendment: College Admin can never create officer accounts
+  router.post(
+    '/staff/assignments/:assignmentId/move',
+    ...guard,
+    validateBody(moveOfficerAssignmentSchema),
+    wrap((req) =>
+      moveCollegeOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
+    )
+  );
+  // Blocked server-side: College Admin can never create or directly deactivate officer accounts
   router.post(
     '/staff',
     ...guard,
@@ -200,7 +216,24 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
   router.post(
     '/staff/:userId/deactivate',
     ...guard,
-    wrap((req) => deactivateCollegeOfficer(req.auth, Number(req.params.userId)))
+    wrap(() => deactivateCollegeOfficer())
+  );
+
+  // Governance proposals & student reports (own college only)
+  router.get('/proposals', ...guard, wrap((req) => listCollegeProposals(req.auth, req.query)));
+  router.post(
+    '/proposals',
+    ...guard,
+    validateBody(createCollegeProposalSchema),
+    wrap(async (req) => ({
+      __status: 201,
+      __data: await createCollegeProposal(req.auth, req.body),
+    }))
+  );
+  router.post(
+    '/proposals/:proposalId/withdraw',
+    ...guard,
+    wrap((req) => withdrawCollegeProposal(req.auth, Number(req.params.proposalId)))
   );
 
   router.get('/records', ...guard, wrap((req) => listCollegeRecords(req.auth, req.query)));

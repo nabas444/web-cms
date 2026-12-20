@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createCollegeOffice,
+  createCollegeProposal,
   deactivateCollegeOffice,
   listCollegeDepartments,
   listCollegeOffices,
@@ -36,6 +37,10 @@ export function CollegeOfficesPage() {
   const [deactivateTarget, setDeactivateTarget] = useState(null);
   const [deactivateReason, setDeactivateReason] = useState('');
   const [deactivateError, setDeactivateError] = useState(null);
+
+  const [proposeOffice, setProposeOffice] = useState(null);
+  const [proposeReason, setProposeReason] = useState('');
+  const [proposeError, setProposeError] = useState(null);
 
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -160,6 +165,32 @@ export function CollegeOfficesPage() {
     }
   }
 
+  async function handleProposeOfficeDeactivation(e) {
+    if (e) e.preventDefault();
+    setProposeError(null);
+    const reason = proposeReason.trim();
+    if (reason.length < 10) {
+      setProposeError('Enter a clear reason (at least 10 characters).');
+      return;
+    }
+    setSaving(true);
+    setErrMsg(null);
+    try {
+      await createCollegeProposal({
+        proposalType: 'OFFICE_DEACTIVATION',
+        targetOfficeId: proposeOffice.officeId,
+        reason,
+      });
+      setProposeOffice(null);
+      setProposeReason('');
+      setFeedback('Office deactivation proposal sent to the System Administrator.');
+    } catch (err) {
+      setProposeError(err?.message || 'Unable to submit proposal.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleReactivate(officeId) {
     setErrMsg(null);
     setFeedback(null);
@@ -219,20 +250,48 @@ export function CollegeOfficesPage() {
       align: 'right',
       render: (r) =>
         r.isLockedByAdmin ? (
-          <span className="text-xs text-ink-subtle">Locked</span>
+          r.status === 'ACTIVE' ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setProposeOffice(r);
+                setProposeReason('');
+                setProposeError(null);
+              }}
+            >
+              Propose deactivation
+            </Button>
+          ) : (
+            <span className="text-xs text-ink-subtle">Locked</span>
+          )
         ) : (
           <div className="inline-flex flex-wrap justify-end gap-1.5">
             <Button variant="secondary" size="sm" onClick={() => openEditDialog(r)}>
               Edit
             </Button>
             {r.status === 'ACTIVE' ? (
-              <Button
-                variant="danger-outline"
-                size="sm"
-                onClick={() => openDeactivateDialog(r)}
-              >
-                Deactivate
-              </Button>
+              Number(r.openTasks || 0) > 0 ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setProposeOffice(r);
+                    setProposeReason('');
+                    setProposeError(null);
+                  }}
+                >
+                  Propose deactivation
+                </Button>
+              ) : (
+                <Button
+                  variant="danger-outline"
+                  size="sm"
+                  onClick={() => openDeactivateDialog(r)}
+                >
+                  Deactivate
+                </Button>
+              )
             ) : (
               <Button
                 variant="secondary"
@@ -409,6 +468,40 @@ export function CollegeOfficesPage() {
             value={deactivateReason}
             onChange={(e) => setDeactivateReason(e.target.value)}
             placeholder="Explain why this office is being deactivated…"
+          />
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(proposeOffice)}
+        title="Propose office deactivation"
+        onClose={() => setProposeOffice(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setProposeOffice(null)}>
+              Cancel
+            </Button>
+            <Button variant="primary" loading={saving} onClick={handleProposeOfficeDeactivation}>
+              Submit proposal
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleProposeOfficeDeactivation} className="space-y-3">
+          {proposeError && <InfoBanner tone="danger">{proposeError}</InfoBanner>}
+          <p className="text-sm text-ink-muted">
+            Request that the System Administrator deactivate{' '}
+            <strong className="text-ink">{proposeOffice?.title}</strong>. The office remains active
+            until approved.
+          </p>
+          <Textarea
+            id="propose-office-deact-reason"
+            label="Reason"
+            required
+            rows={3}
+            value={proposeReason}
+            onChange={(e) => setProposeReason(e.target.value)}
+            placeholder="Explain why this office should be deactivated (at least 10 characters)…"
           />
         </form>
       </Dialog>

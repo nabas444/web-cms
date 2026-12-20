@@ -43,7 +43,15 @@ import {
   deactivateAdminOfficeSchema,
   assignAdminOfficeOfficerSchema,
   removeAdminOfficeOfficerSchema,
+  moveAdminOfficeOfficerSchema,
 } from './schemas.js';
+import { decideAdminProposalSchema } from '../proposals/schemas.js';
+import {
+  getAdminProposalsSummary,
+  listAdminProposals,
+  getAdminProposalDetail,
+  decideAdminProposal,
+} from '../proposals/service.js';
 import {
   listAdminOffices,
   getAdminOfficeLookups,
@@ -53,6 +61,7 @@ import {
   reactivateAdminOffice,
   assignOfficerToAdminOffice,
   removeAdminOfficerAssignment,
+  moveAdminOfficerAssignment,
 } from './officeService.js';
 import {
   getAcademicStructureOverview,
@@ -472,6 +481,29 @@ export function buildAdminRouter({ sessionMiddleware = requireSession } = {}) {
     wrap((req) =>
       removeAdminOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
     )
+  );
+  router.post(
+    '/offices/assignments/:assignmentId/move',
+    ...guard,
+    validateBody(moveAdminOfficeOfficerSchema),
+    wrap((req) =>
+      moveAdminOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
+    )
+  );
+
+  // ---- Proposals & Student Reports Inbox (System Admin only) ----
+  router.get('/proposals/summary', ...guard, wrap(() => getAdminProposalsSummary()));
+  router.get('/proposals', ...guard, wrap((req) => listAdminProposals(req.query)));
+  router.get(
+    '/proposals/:proposalId',
+    ...guard,
+    wrap((req) => getAdminProposalDetail(Number(req.params.proposalId)))
+  );
+  router.post(
+    '/proposals/:proposalId/decide',
+    ...guard,
+    validateBody(decideAdminProposalSchema),
+    wrap((req) => decideAdminProposal(req.auth, Number(req.params.proposalId), req.body))
   );
 
   router.get('/settings', ...guard, wrap(() => getPlatformSettings()));

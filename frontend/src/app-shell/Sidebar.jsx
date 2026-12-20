@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Icons } from '../design-system/icons.js';
 import { Avatar } from '../design-system/components/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { getAdminProposalsSummary } from '../api/endpoints/admin.js';
 import { getNavGroupsForUser } from './navConfig.js';
 
 function RailTooltip({ label }) {
@@ -22,6 +24,17 @@ function NavContent({ collapsed, onNavigate }) {
   const { t } = useTranslation();
   const groups = getNavGroupsForUser(user);
   const [expandedKey, setExpandedKey] = useState('nav.request');
+  const isSystemAdmin = user?.primaryRoleCode === 'ROLE_SYSTEM_ADMIN';
+  const { data: proposalsSummary } = useQuery({
+    queryKey: ['admin-proposals-summary'],
+    queryFn: getAdminProposalsSummary,
+    enabled: isSystemAdmin,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const badgeCounts = {
+    adminProposalsPending: Number(proposalsSummary?.pendingCount || 0),
+  };
 
   return (
     <div className="flex h-full flex-col bg-surface text-ink">
@@ -39,6 +52,7 @@ function NavContent({ collapsed, onNavigate }) {
                 const hasChildren = Array.isArray(item.children) && item.children.length > 0;
                 const isOpen = expandedKey === item.labelKey;
                 const labelText = t(item.labelKey);
+                const badgeCount = item.badgeKey ? badgeCounts[item.badgeKey] || 0 : 0;
 
                 return (
                   <li key={item.to}>
@@ -97,8 +111,22 @@ function NavContent({ collapsed, onNavigate }) {
                         }
                       >
                         <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
-                        {!collapsed && <span className="truncate">{labelText}</span>}
-                        {collapsed && <RailTooltip label={labelText} />}
+                        {!collapsed && <span className="min-w-0 flex-1 truncate">{labelText}</span>}
+                        {badgeCount > 0 && !collapsed && (
+                          <span
+                            aria-label={`${badgeCount} pending`}
+                            className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-status-warning-bg px-1.5 py-0.5 text-[11px] font-bold text-status-warning tabular-nums"
+                          >
+                            {badgeCount > 99 ? '99+' : badgeCount}
+                          </span>
+                        )}
+                        {badgeCount > 0 && collapsed && (
+                          <span
+                            aria-label={`${badgeCount} pending`}
+                            className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-status-warning"
+                          />
+                        )}
+                        {collapsed && <RailTooltip label={badgeCount > 0 ? `${labelText} (${badgeCount})` : labelText} />}
                       </NavLink>
                     )}
                   </li>

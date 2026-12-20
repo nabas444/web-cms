@@ -1510,4 +1510,39 @@ CREATE TABLE IF NOT EXISTS user_session (
   CONSTRAINT fk_us_user FOREIGN KEY (user_id) REFERENCES user_account (user_id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS governance_proposal (
+  proposal_id        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  proposal_type      ENUM('USER_DEACTIVATION','OFFICE_DEACTIVATION','STUDENT_REPORT') NOT NULL,
+  status             ENUM('PENDING','APPROVED','DECLINED','WITHDRAWN') NOT NULL DEFAULT 'PENDING',
+  college_id         BIGINT UNSIGNED NOT NULL,
+  target_user_id     BIGINT UNSIGNED NULL,
+  target_office_id   BIGINT UNSIGNED NULL,
+  category           VARCHAR(60)     NULL,
+  reason             VARCHAR(1000)   NOT NULL,
+  proposed_by        BIGINT UNSIGNED NOT NULL,
+  decided_by         BIGINT UNSIGNED NULL,
+  decision_note      VARCHAR(1000)   NULL,
+  decided_at         DATETIME(3)     NULL,
+  created_at         DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at         DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  pending_target_key VARCHAR(80)     GENERATED ALWAYS AS (
+    CASE
+      WHEN status = 'PENDING' AND target_user_id IS NOT NULL THEN CONCAT(proposal_type, ':U:', target_user_id)
+      WHEN status = 'PENDING' AND target_office_id IS NOT NULL THEN CONCAT(proposal_type, ':O:', target_office_id)
+      ELSE NULL
+    END
+  ) STORED,
+  PRIMARY KEY (proposal_id),
+  UNIQUE KEY uq_gp_pending_target (pending_target_key),
+  KEY ix_gp_status_created (status, created_at),
+  KEY ix_gp_college_status (college_id, status),
+  KEY ix_gp_target_user (target_user_id, status),
+  KEY ix_gp_target_office (target_office_id, status),
+  CONSTRAINT fk_gp_college FOREIGN KEY (college_id) REFERENCES college (college_id),
+  CONSTRAINT fk_gp_target_user FOREIGN KEY (target_user_id) REFERENCES user_account (user_id),
+  CONSTRAINT fk_gp_target_office FOREIGN KEY (target_office_id) REFERENCES office (office_id),
+  CONSTRAINT fk_gp_proposed_by FOREIGN KEY (proposed_by) REFERENCES user_account (user_id),
+  CONSTRAINT fk_gp_decided_by FOREIGN KEY (decided_by) REFERENCES user_account (user_id)
+) ENGINE=InnoDB;
+
 -- END OF SCHEMA

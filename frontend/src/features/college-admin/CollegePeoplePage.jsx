@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getCollegePeopleExportUrl } from '../../api/endpoints/college.js';
+import {
+  createCollegeProposal,
+  getCollegePeopleExportUrl,
+} from '../../api/endpoints/college.js';
 import { useCollegePeople, useCollegePersonDetail } from '../../hooks/useCollegePeople.js';
 import { Icons } from '../../design-system/icons.js';
 import {
   Avatar,
   BarChartCard,
+  Button,
   Card,
   DataTable,
   Dialog,
@@ -16,9 +20,11 @@ import {
   KpiCardSkeleton,
   PageHeader,
   Pagination,
+  Select,
   Skeleton,
   StatusBadge,
   Tabs,
+  Textarea,
 } from '../../design-system/components/index.js';
 import { formatDateTime } from '../shared/formatters.js';
 
@@ -68,6 +74,38 @@ function ClearanceProgressCell({ summary }) {
 function PersonDetailDrawer({ userId, onClose }) {
   const { data: person, isLoading, error, refetch } = useCollegePersonDetail(userId);
   const badge = ACCOUNT_STATUS_BADGE[person?.status] || ACCOUNT_STATUS_BADGE.INACTIVE;
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportCategory, setReportCategory] = useState('WRONG_COLLEGE_OR_DEPARTMENT');
+  const [reportReason, setReportReason] = useState('');
+  const [reportError, setReportError] = useState(null);
+  const [reportSuccess, setReportSuccess] = useState(null);
+  const [reporting, setReporting] = useState(false);
+
+  async function handleSubmitReport(e) {
+    if (e) e.preventDefault();
+    setReportError(null);
+    const trimmed = reportReason.trim();
+    if (trimmed.length < 10) {
+      setReportError('Provide a clear description (at least 10 characters).');
+      return;
+    }
+    setReporting(true);
+    try {
+      await createCollegeProposal({
+        proposalType: 'STUDENT_REPORT',
+        targetUserId: person.userId,
+        category: reportCategory,
+        reason: trimmed,
+      });
+      setReportOpen(false);
+      setReportReason('');
+      setReportSuccess('Student report sent to the System Administrator.');
+    } catch (err) {
+      setReportError(err?.message || 'Unable to submit student report.');
+    } finally {
+      setReporting(false);
+    }
+  }
 
   return (
     <Dialog
@@ -138,9 +176,58 @@ function PersonDetailDrawer({ userId, onClose }) {
           {/* Student academic summary (no individual clearance request details) */}
           {person.student && (
             <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
-                Academic &amp; clearance summary
-              </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
+                  Academic &amp; clearance summary
+                </h4>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setReportOpen((v) => !v);
+                    setReportError(null);
+                  }}
+                >
+                  {reportOpen ? 'Cancel report' : 'Report student'}
+                </Button>
+              </div>
+              {reportSuccess && <InfoBanner tone="success">{reportSuccess}</InfoBanner>}
+              {reportOpen && (
+                <form
+                  onSubmit={handleSubmitReport}
+                  className="space-y-3 rounded-xl border border-border bg-surface-subtle p-3"
+                >
+                  {reportError && <InfoBanner tone="danger">{reportError}</InfoBanner>}
+                  <Select
+                    id="student-report-category"
+                    label="Report category"
+                    required
+                    value={reportCategory}
+                    onChange={(e) => setReportCategory(e.target.value)}
+                    options={[
+                      { value: 'WRONG_COLLEGE_OR_DEPARTMENT', label: 'Wrong college or department' },
+                      { value: 'DUPLICATE_ACCOUNT', label: 'Duplicate account' },
+                      { value: 'INVALID_STUDENT_ID', label: 'Invalid student ID' },
+                      { value: 'ACADEMIC_STATUS_ISSUE', label: 'Academic status issue' },
+                      { value: 'OTHER', label: 'Other' },
+                    ]}
+                  />
+                  <Textarea
+                    id="student-report-reason"
+                    label="Details for System Administrator"
+                    required
+                    rows={3}
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value)}
+                    placeholder="Describe the issue (visible only to College Admin and System Admin)…"
+                  />
+                  <div className="flex justify-end">
+                    <Button type="submit" variant="primary" size="sm" loading={reporting}>
+                      Submit report
+                    </Button>
+                  </div>
+                </form>
+              )}
               <dl className="grid gap-3 text-xs sm:grid-cols-2">
                 <div>
                   <dt className="text-ink-subtle">Department</dt>

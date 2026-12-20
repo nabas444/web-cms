@@ -2,6 +2,12 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
 import { withTransaction } from '../../db/tx.js';
 import { writeAudit } from '../../services/auditService.js';
+import {
+  assertOfficeNotStranded,
+  assertOfficerMatchesTargetOfficeType,
+  assertUniqueOfficeTitle,
+  releaseOfficerOpenTasksToPool,
+} from '../../services/officeAssignmentRules.js';
 import { relativeDate } from '../../utils/dates.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 import { assertNoAdminRegistrarConflict } from '../college/service.js';
@@ -155,14 +161,35 @@ export async function getAdminOfficeLookups() {
 
 export async function createAdminOffice(
   auth,
-  { collegeId, officeTypeId, departmentId = null, title, isLockedByAdmin = true }
+  {
+    scopeType = 'COLLEGE',
+    collegeId = null,
+    officeTypeId,
+    departmentId = null,
+    title,
+    isLockedByAdmin = true,
+  }
 ) {
+  const resolvedScope = scopeType === 'CROSS_COLLEGE' ? 'CROSS_COLLEGE' : 'COLLEGE';
   return withTransaction(async (conn) => {
-    const [[col]] = await conn.query(
-      'SELECT college_id, code, name_en FROM college WHERE college_id = ? LIMIT 1',
-      [collegeId]
-    );
-    if (!col) throw Errors.notFound('College not found.');
+    let col = null;
+    let resolvedCollegeId = null;
+    let resolvedDeptId = null;
+
+    if (resolvedScope === 'COLLEGE') {
+      if (!collegeId) {
+        throw Errors.validation('Select a college for a college-scoped office.', [
+          { field: 'collegeId', message: 'College is required.' },
+        ]);
+      }
+      const [[colRow]] = await conn.query(
+        'SELECT college_id, code, name_en FROM college WHERE college_id = ? LIMIT 1',
+        [collegeId]
+      );
+      if (!colRow) throw Errors.notFound('College not found.');
+      col = colRow;
+      resolvedCollegeId = Number(colRow.college_id);
+    }
 
     const [[ot]] = await conn.query(
       'SELECT office_type_id, type_code FROM office_type WHERE office_type_id = ? LIMIT 1',
@@ -174,11 +201,10 @@ export async function createAdminOffice(
       ]);
     }
 
-    let resolvedDeptId = null;
-    if (departmentId) {
+    if (resolvedScope === 'COLLEGE' && departmentId) {
       const [[dept]] = await conn.query(
         'SELECT department_id FROM department WHERE department_id = ? AND college_id = ? LIMIT 1',
-        [departmentId, collegeId]
+        [departmentId, resolvedCollegeId]
       );
       if (!dept) {
         throw Errors.validation('Selected department does not belong to that college.', [
@@ -189,31 +215,30 @@ export async function createAdminOffice(
     }
 
     const cleanTitle = String(title || '').trim();
-    const [[dupOffice]] = await conn.query(
-      `SELECT office_id
-         FROM office
-        WHERE college_id = ?
-          AND office_type_id = ?
-          AND COALESCE(department_id, 0) = COALESCE(?, 0)
-          AND LOWER(TRIM(title_en)) = LOWER(?)
-        LIMIT 1`,
-      [collegeId, officeTypeId, resolvedDeptId, cleanTitle]
-    );
-    if (dupOffice) {
-      throw Errors.conflict(
-        ERROR_CODES.DUPLICATE_CODE,
-        `An office named "${cleanTitle}" already exists for this office type and department.`,
-        [{ field: 'title', message: 'Duplicate office in this college.' }]
-      );
-    }
+    await assertUniqueOfficeTitle(conn, {
+      scopeType: resolvedScope,
+      collegeId: resolvedCollegeId,
+      officeTypeId,
+      departmentId: resolvedDeptId,
+      title: cleanTitle,
+    });
 
     const effectiveFrom = relativeDate(0);
-    const lockedInt = isLockedByAdmin ? 1 : 0;
+    const lockedInt = resolvedScope === 'CROSS_COLLEGE' ? 1 : isLockedByAdmin ? 1 : 0;
     const [ins] = await conn.query(
       `INSERT INTO office
          (college_id, office_type_id, department_id, title_en, scope_type, status, is_locked_by_admin, effective_from, created_by)
-       VALUES (?, ?, ?, ?, 'COLLEGE', 'ACTIVE', ?, ?, ?)`,
-      [collegeId, officeTypeId, resolvedDeptId, cleanTitle, lockedInt, effectiveFrom, auth.userId]
+       VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`,
+      [
+        resolvedCollegeId,
+        officeTypeId,
+        resolvedDeptId,
+        cleanTitle,
+        resolvedScope,
+        lockedInt,
+        effectiveFrom,
+        auth.userId,
+      ]
     );
     const officeId = Number(ins.insertId);
 
@@ -221,7 +246,7 @@ export async function createAdminOffice(
       {
         actorId: auth.userId,
         actorRoleCode: auth.primaryRoleCode,
-        collegeId: Number(collegeId),
+        collegeId: resolvedCollegeId,
         action: 'OFFICE_CREATED',
         entityType: 'OFFICE',
         entityId: officeId,
@@ -229,12 +254,13 @@ export async function createAdminOffice(
           before: null,
           after: {
             officeId,
-            collegeId: Number(collegeId),
-            collegeCode: col.code,
+            scopeType: resolvedScope,
+            collegeId: resolvedCollegeId,
+            collegeCode: col?.code || null,
             officeTypeId,
             officeTypeCode: ot.type_code,
             departmentId: resolvedDeptId,
-            title,
+            title: cleanTitle,
             status: 'ACTIVE',
             isLockedByAdmin: Boolean(lockedInt),
             effectiveFrom,
@@ -246,8 +272,9 @@ export async function createAdminOffice(
 
     return {
       officeId,
-      collegeId: Number(collegeId),
-      title,
+      scopeType: resolvedScope,
+      collegeId: resolvedCollegeId,
+      title: cleanTitle,
       status: 'ACTIVE',
       isLockedByAdmin: Boolean(lockedInt),
       effectiveFrom,
@@ -283,26 +310,14 @@ export async function updateAdminOffice(auth, officeId, { title, departmentId, i
       }
     }
 
-    if (row.college_id) {
-      const [[dupOffice]] = await conn.query(
-        `SELECT office_id
-           FROM office
-          WHERE college_id = ?
-            AND office_type_id = ?
-            AND COALESCE(department_id, 0) = COALESCE(?, 0)
-            AND LOWER(TRIM(title_en)) = LOWER(?)
-            AND office_id <> ?
-          LIMIT 1`,
-        [row.college_id, row.office_type_id, nextDeptId, nextTitle, officeId]
-      );
-      if (dupOffice) {
-        throw Errors.conflict(
-          ERROR_CODES.DUPLICATE_CODE,
-          `An office named "${nextTitle}" already exists for this office type and department.`,
-          [{ field: 'title', message: 'Duplicate office in this college.' }]
-        );
-      }
-    }
+    await assertUniqueOfficeTitle(conn, {
+      scopeType: row.scope_type,
+      collegeId: row.college_id ? Number(row.college_id) : null,
+      officeTypeId: row.office_type_id,
+      departmentId: nextDeptId,
+      title: nextTitle,
+      excludingOfficeId: officeId,
+    });
 
     await conn.query(
       'UPDATE office SET title_en = ?, department_id = ?, is_locked_by_admin = ? WHERE office_id = ?',
@@ -567,24 +582,89 @@ export async function assignOfficerToAdminOffice(auth, officeId, { userId, valid
   });
 }
 
-export async function removeAdminOfficerAssignment(auth, assignmentId, { reason = null } = {}) {
+export async function removeAdminOfficerAssignment(
+  auth,
+  assignmentId,
+  { reason = null, replacementUserId = null } = {}
+) {
   return withTransaction(async (conn) => {
     const [[row]] = await conn.query(
-      `SELECT ra.assignment_id, ra.user_id, ra.college_id, ra.office_id, ra.status,
-              u.university_email, o.title_en AS office_title, r.role_code
+      `SELECT ra.assignment_id, ra.user_id, ra.college_id, ra.office_id, ra.scope_type, ra.role_id, ra.status,
+              u.university_email, o.title_en AS office_title, o.office_type_id,
+              ot.default_role_id, r.role_code
          FROM role_assignment ra
          JOIN user_account u ON u.user_id = ra.user_id
          JOIN office o ON o.office_id = ra.office_id
+         JOIN office_type ot ON ot.office_type_id = o.office_type_id
          JOIN role r ON r.role_id = ra.role_id
         WHERE ra.assignment_id = ?
           AND ra.scope_type IN ('OFFICE', 'CROSS_COLLEGE')
-        LIMIT 1`,
+        LIMIT 1
+        FOR UPDATE`,
       [assignmentId]
     );
     if (!row) throw Errors.notFound('Officer assignment not found.');
     if (row.status !== 'ACTIVE') {
       throw Errors.conflict(ERROR_CODES.CONFLICT, 'Assignment is already inactive.');
     }
+
+    const repId = replacementUserId ? Number(replacementUserId) : null;
+    if (repId && repId === Number(row.user_id)) {
+      throw Errors.validation('Replacement officer must be a different user.');
+    }
+
+    await assertOfficeNotStranded(conn, Number(row.office_id), {
+      excludingAssignmentId: Number(assignmentId),
+      replacementUserId: repId,
+    });
+
+    let replacementAssignmentId = null;
+    if (repId) {
+      const [[repUser]] = await conn.query(
+        'SELECT user_id, status FROM user_account WHERE user_id = ? LIMIT 1',
+        [repId]
+      );
+      if (!repUser || repUser.status !== 'ACTIVE') {
+        throw Errors.validation('Replacement officer must be an active user account.');
+      }
+      const [repAssignments] = await conn.query(
+        `SELECT ra.college_id, ra.office_id, ra.status, r.role_code
+           FROM role_assignment ra
+           JOIN role r ON r.role_id = ra.role_id
+          WHERE ra.user_id = ?`,
+        [repId]
+      );
+      const repActiveRoles = repAssignments.filter((a) => a.status === 'ACTIVE').map((a) => a.role_code);
+      if (repActiveRoles.includes(ROLE_CODE.SYSTEM_ADMIN) || repActiveRoles.includes(ROLE_CODE.STUDENT)) {
+        throw Errors.validation('System Admin or Student accounts cannot be assigned as office officers.');
+      }
+      assertNoAdminRegistrarConflict(repActiveRoles, row.role_code);
+      const alreadyInOffice = repAssignments.some(
+        (a) => a.status === 'ACTIVE' && Number(a.office_id) === Number(row.office_id)
+      );
+      if (!alreadyInOffice) {
+        const [insRep] = await conn.query(
+          `INSERT INTO role_assignment
+             (user_id, role_id, scope_type, college_id, office_id, valid_from, valid_until, status, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, NULL, 'ACTIVE', ?)`,
+          [
+            repId,
+            row.default_role_id,
+            row.scope_type,
+            row.college_id ? Number(row.college_id) : null,
+            row.office_id,
+            relativeDate(0),
+            auth.userId,
+          ]
+        );
+        replacementAssignmentId = Number(insRep.insertId);
+      }
+    }
+
+    const releasedTasks = await releaseOfficerOpenTasksToPool(conn, {
+      officeId: Number(row.office_id),
+      userId: Number(row.user_id),
+    });
 
     await conn.query("UPDATE role_assignment SET status = 'INACTIVE' WHERE assignment_id = ?", [
       assignmentId,
@@ -605,6 +685,9 @@ export async function removeAdminOfficerAssignment(auth, assignmentId, { reason 
           officeTitle: row.office_title,
           roleCode: row.role_code,
           reason: reason || null,
+          replacementUserId: repId,
+          replacementAssignmentId,
+          releasedTasksToPool: releasedTasks,
           before: { status: 'ACTIVE', officeId: Number(row.office_id) },
           after: { status: 'INACTIVE', officeId: Number(row.office_id) },
         },
@@ -612,6 +695,164 @@ export async function removeAdminOfficerAssignment(auth, assignmentId, { reason 
       { db: conn }
     );
 
-    return { assignmentId: Number(assignmentId), userId: Number(row.user_id), status: 'INACTIVE' };
+    return {
+      assignmentId: Number(assignmentId),
+      userId: Number(row.user_id),
+      status: 'INACTIVE',
+      replacementAssignmentId,
+      releasedTasksToPool: releasedTasks,
+    };
+  });
+}
+
+export async function moveAdminOfficerAssignment(
+  auth,
+  assignmentId,
+  { targetOfficeId, validUntil = null, replacementUserId = null, reason = null }
+) {
+  return withTransaction(async (conn) => {
+    const [[source]] = await conn.query(
+      `SELECT ra.assignment_id, ra.user_id, ra.college_id, ra.office_id, ra.scope_type, ra.role_id, ra.status,
+              u.university_email, o.title_en AS office_title, o.office_type_id AS source_office_type_id,
+              r.role_code
+         FROM role_assignment ra
+         JOIN user_account u ON u.user_id = ra.user_id
+         JOIN office o ON o.office_id = ra.office_id
+         JOIN role r ON r.role_id = ra.role_id
+        WHERE ra.assignment_id = ?
+          AND ra.scope_type IN ('OFFICE', 'CROSS_COLLEGE')
+        LIMIT 1
+        FOR UPDATE`,
+      [assignmentId]
+    );
+    if (!source) throw Errors.notFound('Officer assignment not found.');
+    if (source.status !== 'ACTIVE') {
+      throw Errors.conflict(ERROR_CODES.CONFLICT, 'Only active assignments can be moved.');
+    }
+    if (Number(source.office_id) === Number(targetOfficeId)) {
+      throw Errors.validation('Officer is already assigned to that office.');
+    }
+
+    const [[targetOffice]] = await conn.query(
+      `SELECT o.office_id, o.college_id, o.scope_type, o.title_en, o.status, o.office_type_id,
+              ot.default_role_id, r.role_code
+         FROM office o
+         JOIN office_type ot ON ot.office_type_id = o.office_type_id
+         JOIN role r ON r.role_id = ot.default_role_id
+        WHERE o.office_id = ? AND o.status = 'ACTIVE'
+        LIMIT 1`,
+      [targetOfficeId]
+    );
+    if (!targetOffice) throw Errors.notFound('Target active office not found.');
+
+    assertOfficerMatchesTargetOfficeType({
+      sourceOfficeTypeId: source.source_office_type_id,
+      sourceRoleId: source.role_id,
+      targetOfficeTypeId: targetOffice.office_type_id,
+      targetRoleId: targetOffice.default_role_id,
+    });
+
+    const repId = replacementUserId ? Number(replacementUserId) : null;
+    if (repId && repId === Number(source.user_id)) {
+      throw Errors.validation('Replacement officer must be a different user.');
+    }
+
+    await assertOfficeNotStranded(conn, Number(source.office_id), {
+      excludingAssignmentId: Number(assignmentId),
+      replacementUserId: repId,
+    });
+
+    let replacementAssignmentId = null;
+    if (repId) {
+      const [[repUser]] = await conn.query(
+        'SELECT user_id, status FROM user_account WHERE user_id = ? LIMIT 1',
+        [repId]
+      );
+      if (!repUser || repUser.status !== 'ACTIVE') {
+        throw Errors.validation('Replacement officer must be an active user account.');
+      }
+      const [insRep] = await conn.query(
+        `INSERT INTO role_assignment
+           (user_id, role_id, scope_type, college_id, office_id, valid_from, valid_until, status, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, 'ACTIVE', ?)`,
+        [
+          repId,
+          source.role_id,
+          source.scope_type,
+          source.college_id ? Number(source.college_id) : null,
+          source.office_id,
+          relativeDate(0),
+          auth.userId,
+        ]
+      );
+      replacementAssignmentId = Number(insRep.insertId);
+    }
+
+    const releasedTasks = await releaseOfficerOpenTasksToPool(conn, {
+      officeId: Number(source.office_id),
+      userId: Number(source.user_id),
+    });
+
+    await conn.query("UPDATE role_assignment SET status = 'INACTIVE' WHERE assignment_id = ?", [
+      assignmentId,
+    ]);
+
+    const raScope = targetOffice.scope_type === 'CROSS_COLLEGE' ? 'CROSS_COLLEGE' : 'OFFICE';
+    const raCollegeId = raScope === 'CROSS_COLLEGE' ? null : Number(targetOffice.college_id);
+    const [ins] = await conn.query(
+      `INSERT INTO role_assignment
+         (user_id, role_id, scope_type, college_id, office_id, valid_from, valid_until, status, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)`,
+      [
+        source.user_id,
+        targetOffice.default_role_id,
+        raScope,
+        raCollegeId,
+        targetOfficeId,
+        relativeDate(0),
+        validUntil,
+        auth.userId,
+      ]
+    );
+    const newAssignmentId = Number(ins.insertId);
+
+    await writeAudit(
+      {
+        actorId: auth.userId,
+        actorRoleCode: auth.primaryRoleCode,
+        collegeId: raCollegeId,
+        action: 'OFFICER_MOVED',
+        entityType: 'ROLE_ASSIGNMENT',
+        entityId: newAssignmentId,
+        detail: {
+          targetUserId: Number(source.user_id),
+          email: source.university_email,
+          fromAssignmentId: Number(assignmentId),
+          fromOfficeId: Number(source.office_id),
+          fromOfficeTitle: source.office_title,
+          toAssignmentId: newAssignmentId,
+          toOfficeId: Number(targetOfficeId),
+          toOfficeTitle: targetOffice.title_en,
+          roleCode: targetOffice.role_code,
+          reason: reason || null,
+          replacementUserId: repId,
+          replacementAssignmentId,
+          releasedTasksToPool: releasedTasks,
+        },
+      },
+      { db: conn }
+    );
+
+    return {
+      previousAssignmentId: Number(assignmentId),
+      assignmentId: newAssignmentId,
+      userId: Number(source.user_id),
+      officeId: Number(targetOfficeId),
+      officeTitle: targetOffice.title_en,
+      roleCode: targetOffice.role_code,
+      replacementAssignmentId,
+      releasedTasksToPool: releasedTasks,
+      status: 'ACTIVE',
+    };
   });
 }

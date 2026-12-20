@@ -33,6 +33,7 @@ export function AdminOfficesPage() {
   const [collegeFilter, setCollegeFilter] = useState('ALL');
   const [formOpen, setFormOpen] = useState(false);
   const [editingOffice, setEditingOffice] = useState(null);
+  const [scopeType, setScopeType] = useState('COLLEGE');
   const [collegeId, setCollegeId] = useState('');
   const [officeTypeId, setOfficeTypeId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
@@ -88,6 +89,7 @@ export function AdminOfficesPage() {
 
   function openCreateDialog() {
     setEditingOffice(null);
+    setScopeType(collegeFilter === 'CROSS_COLLEGE' ? 'CROSS_COLLEGE' : 'COLLEGE');
     setCollegeId(collegeFilter !== 'ALL' && collegeFilter !== 'CROSS_COLLEGE' ? collegeFilter : '');
     setOfficeTypeId('');
     setDepartmentId('');
@@ -118,7 +120,7 @@ export function AdminOfficesPage() {
     if (e) e.preventDefault();
     setFormError(null);
     const trimmed = title.trim();
-    if (!editingOffice && !collegeId) {
+    if (!editingOffice && scopeType === 'COLLEGE' && !collegeId) {
       setFormError('Select a college.');
       return;
     }
@@ -145,11 +147,12 @@ export function AdminOfficesPage() {
         setFeedback('Office updated.');
       } else {
         await createAdminOffice({
-          collegeId: Number(collegeId),
+          scopeType,
+          collegeId: scopeType === 'COLLEGE' ? Number(collegeId) : null,
           officeTypeId: Number(officeTypeId),
-          departmentId: departmentId ? Number(departmentId) : null,
+          departmentId: scopeType === 'COLLEGE' && departmentId ? Number(departmentId) : null,
           title: trimmed,
-          isLockedByAdmin,
+          isLockedByAdmin: scopeType === 'CROSS_COLLEGE' ? true : isLockedByAdmin,
         });
         setFeedback('Office created.');
       }
@@ -473,22 +476,41 @@ export function AdminOfficesPage() {
           {!editingOffice && (
             <>
               <Select
-                id="admin-office-college"
-                label="College"
+                id="admin-office-scope"
+                label="Office scope"
                 required
-                value={collegeId}
+                value={scopeType}
                 onChange={(e) => {
-                  setCollegeId(e.target.value);
-                  setDepartmentId('');
+                  setScopeType(e.target.value);
+                  if (e.target.value === 'CROSS_COLLEGE') {
+                    setCollegeId('');
+                    setDepartmentId('');
+                  }
                 }}
                 options={[
-                  { value: '', label: 'Select college…' },
-                  ...(lookups?.colleges || []).map((c) => ({
-                    value: String(c.collegeId),
-                    label: `${c.code} — ${c.name}`,
-                  })),
+                  { value: 'COLLEGE', label: 'College office' },
+                  { value: 'CROSS_COLLEGE', label: 'University-wide (Cross-college) office' },
                 ]}
               />
+              {scopeType === 'COLLEGE' && (
+                <Select
+                  id="admin-office-college"
+                  label="College"
+                  required
+                  value={collegeId}
+                  onChange={(e) => {
+                    setCollegeId(e.target.value);
+                    setDepartmentId('');
+                  }}
+                  options={[
+                    { value: '', label: 'Select college…' },
+                    ...(lookups?.colleges || []).map((c) => ({
+                      value: String(c.collegeId),
+                      label: `${c.code} — ${c.name}`,
+                    })),
+                  ]}
+                />
+              )}
               <Select
                 id="admin-office-type"
                 label="Office type"
@@ -505,7 +527,8 @@ export function AdminOfficesPage() {
               />
             </>
           )}
-          {(!editingOffice || editingOffice.scopeType === 'COLLEGE') && (
+          {((!editingOffice && scopeType === 'COLLEGE') ||
+            editingOffice?.scopeType === 'COLLEGE') && (
             <Select
               id="admin-office-dept"
               label="Department (optional)"
