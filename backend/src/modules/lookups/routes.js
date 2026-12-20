@@ -18,15 +18,34 @@ import {
 export function buildLookupsRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
   const adminRoles = [ROLE_CODE.COLLEGE_ADMIN, ROLE_CODE.SYSTEM_ADMIN];
+  const adminLookupGuard = [
+    sessionMiddleware,
+    requirePermission(
+      [
+        'MONITOR_COLLEGE_REQUESTS',
+        'MANAGE_OFFICES_OFFICERS',
+        'MANAGE_COLLEGE_SETTINGS',
+        'SUBMIT_PROPOSALS',
+        'MANAGE_COLLEGES',
+        'MANAGE_ACADEMIC_STRUCTURE',
+        'MANAGE_ROLE_ASSIGNMENTS',
+        'MANAGE_WORKFLOWS',
+        'MANAGE_PLATFORM_SETTINGS',
+        'IMPORT_DATA',
+        'MANAGE_PROPOSALS',
+      ],
+      { legacyRoles: adminRoles, env }
+    ),
+  ];
 
   router.get('/academic-reference', sessionMiddleware, requireRole('ANY_AUTHENTICATED'), getAcademicReference);
-  router.get('/office-types', sessionMiddleware, requireRole(...adminRoles), listOfficeTypes);
-  router.get('/roles', sessionMiddleware, requireRole(...adminRoles), listRoles);
-  router.get('/colleges', sessionMiddleware, requireRole(...adminRoles), listCollegeLookup);
-  router.get('/schools', sessionMiddleware, requireRole(...adminRoles), listSchoolLookup);
-  router.get('/departments', sessionMiddleware, requireRole(...adminRoles), listDepartmentLookup);
-  router.get('/programs', sessionMiddleware, requireRole(...adminRoles), listProgramLookup);
-  router.get('/programs/:programId/offerings', sessionMiddleware, requireRole(...adminRoles), listProgramOfferingLookup);
+  router.get('/office-types', ...adminLookupGuard, listOfficeTypes);
+  router.get('/roles', ...adminLookupGuard, listRoles);
+  router.get('/colleges', ...adminLookupGuard, listCollegeLookup);
+  router.get('/schools', ...adminLookupGuard, listSchoolLookup);
+  router.get('/departments', ...adminLookupGuard, listDepartmentLookup);
+  router.get('/programs', ...adminLookupGuard, listProgramLookup);
+  router.get('/programs/:programId/offerings', ...adminLookupGuard, listProgramOfferingLookup);
   router.get(
     '/return-options',
     sessionMiddleware,

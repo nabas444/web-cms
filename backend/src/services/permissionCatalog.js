@@ -40,6 +40,11 @@ export const SYSTEM_ADMIN_LOCKED_PERMISSIONS = Object.freeze([
   'READ_AUDIT_GLOBAL',
 ]);
 
+export const STUDENT_LOCKED_PERMISSIONS = Object.freeze([
+  'SUBMIT_REQUEST',
+  'VIEW_OWN_REQUESTS',
+]);
+
 export const NOT_YET_AVAILABLE_PERMISSIONS = Object.freeze([
   'TRANSFER_RECORDS',
   'ACKNOWLEDGE_TRANSFER',

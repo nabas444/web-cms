@@ -221,9 +221,12 @@ describe.skipIf(!dbUp)('Phase 2 DB integration: Workflow & Student database-driv
     }
     expect((await request(studentDbApp).get('/api/v1/ai/conversations')).status).toBe(200);
 
-    // 2. Remove SUBMIT_REQUEST from ROLE_STUDENT -> /forms and POST /requests return 403 while GET /requests stays 200
+    // 2. Removing locked SUBMIT_REQUEST or VIEW_OWN_REQUESTS from ROLE_STUDENT is blocked with 422
     const roles2 = await getRoles();
     const stuRole2 = roles2.find((r) => r.roleCode === ROLE_CODE.STUDENT);
+    expect(stuRole2.constraints.lockedPermissions.map((l) => l.code)).toEqual(
+      expect.arrayContaining(['SUBMIT_REQUEST', 'VIEW_OWN_REQUESTS'])
+    );
     const removeSubmitRes = await request(adminApp)
       .put(`/api/v1/admin/roles/${stuRole2.roleId}/permissions`)
       .set('X-Requested-With', 'aau-clearance')
@@ -231,24 +234,8 @@ describe.skipIf(!dbUp)('Phase 2 DB integration: Workflow & Student database-driv
         permissions: stuRole2.permissions.map((p) => p.code).filter((c) => c !== 'SUBMIT_REQUEST'),
         permissionsVersion: stuRole2.permissionsVersion,
       });
-    expect(removeSubmitRes.status).toBe(200);
-    try {
-      expect((await request(studentDbApp).get('/api/v1/forms')).status).toBe(403);
-      expect(
-        (
-          await request(studentDbApp)
-            .post('/api/v1/requests')
-            .set('X-Requested-With', 'aau-clearance')
-            .send({ formTypeCode: 'UNDERGRADUATE' })
-        ).status
-      ).toBe(403);
-      expect((await request(studentDbApp).get('/api/v1/requests')).status).toBe(200);
-    } finally {
-      await request(adminApp)
-        .post(`/api/v1/admin/roles/${stuRole2.roleId}/permissions/reset`)
-        .set('X-Requested-With', 'aau-clearance')
-        .send({ permissionsVersion: removeSubmitRes.body.role.permissionsVersion });
-    }
+    expect(removeSubmitRes.status).toBe(422);
+    expect(removeSubmitRes.body.error.message).toMatch(/submit and track their clearance requests/i);
     expect((await request(studentDbApp).get('/api/v1/forms')).status).toBe(200);
 
     // 3. Remove VIEW_STUDENT_PHOTO from ROLE_CAMPUS_POLICE_OFFICER -> /office/access-log returns 403

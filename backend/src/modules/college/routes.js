@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
-import { requireRole } from '../../middleware/requireRole.js';
+import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 import {
@@ -63,9 +63,45 @@ import {
   exportCollegeAcademicCsv,
 } from './academicStructureService.js';
 
-export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) {
+export function buildCollegeRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
-  const guard = [sessionMiddleware, requireRole(ROLE_CODE.COLLEGE_ADMIN)];
+  const collegeLegacy = [ROLE_CODE.COLLEGE_ADMIN];
+  const monitorGuard = [
+    sessionMiddleware,
+    requirePermission('MONITOR_COLLEGE_REQUESTS', { legacyRoles: collegeLegacy, env }),
+  ];
+  const remindGuard = [
+    sessionMiddleware,
+    requirePermission('SEND_REMINDER', { legacyRoles: collegeLegacy, env }),
+  ];
+  const reassignGuard = [
+    sessionMiddleware,
+    requirePermission('REASSIGN_TASK', { legacyRoles: collegeLegacy, env }),
+  ];
+  const officesGuard = [
+    sessionMiddleware,
+    requirePermission('MANAGE_OFFICES_OFFICERS', { legacyRoles: collegeLegacy, env }),
+  ];
+  const proposalsGuard = [
+    sessionMiddleware,
+    requirePermission('SUBMIT_PROPOSALS', { legacyRoles: collegeLegacy, env }),
+  ];
+  const recordsGuard = [
+    sessionMiddleware,
+    requirePermission(['MONITOR_COLLEGE_REQUESTS', 'VIEW_COMPLETED_RECORDS'], {
+      match: 'all',
+      legacyRoles: collegeLegacy,
+      env,
+    }),
+  ];
+  const markFiledGuard = [
+    sessionMiddleware,
+    requirePermission('MARK_RECORD_FILED', { legacyRoles: collegeLegacy, env }),
+  ];
+  const settingsGuard = [
+    sessionMiddleware,
+    requirePermission('MANAGE_COLLEGE_SETTINGS', { legacyRoles: collegeLegacy, env }),
+  ];
   const wrap = (fn) => async (req, res, next) => {
     try {
       const out = await fn(req);
@@ -75,55 +111,55 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
     }
   };
 
-  router.get('/dashboard', ...guard, wrap((req) => getCollegeDashboard(req.auth, req.query)));
-  router.get('/requests', ...guard, wrap((req) => listCollegeRequests(req.auth, req.query)));
-  router.get('/requests/:requestId', ...guard, wrap((req) => getCollegeRequest(req.auth, Number(req.params.requestId))));
-  router.get('/overdue', ...guard, wrap((req) => listOverdueTasks(req.auth)));
+  router.get('/dashboard', ...monitorGuard, wrap((req) => getCollegeDashboard(req.auth, req.query)));
+  router.get('/requests', ...monitorGuard, wrap((req) => listCollegeRequests(req.auth, req.query)));
+  router.get('/requests/:requestId', ...monitorGuard, wrap((req) => getCollegeRequest(req.auth, Number(req.params.requestId))));
+  router.get('/overdue', ...monitorGuard, wrap((req) => listOverdueTasks(req.auth)));
   router.post(
     '/tasks/:taskId/remind',
-    ...guard,
+    ...remindGuard,
     validateBody(remindOfficeSchema),
     wrap((req) => remindOfficeTask(req.auth, Number(req.params.taskId), req.body))
   );
   router.post(
     '/tasks/:taskId/reassign',
-    ...guard,
+    ...reassignGuard,
     validateBody(reassignTaskSchema),
     wrap((req) => reassignCollegeTask(req.auth, Number(req.params.taskId), req.body))
   );
-  router.get('/tasks/unassigned', ...guard, wrap((req) => listUnassignedTasks(req.auth)));
+  router.get('/tasks/unassigned', ...reassignGuard, wrap((req) => listUnassignedTasks(req.auth)));
   router.post(
     '/tasks/:taskId/assign',
-    ...guard,
+    ...reassignGuard,
     validateBody(reassignTaskSchema),
     wrap((req) => reassignCollegeTask(req.auth, Number(req.params.taskId), req.body))
   );
 
-  router.get('/departments', ...guard, wrap((req) => listCollegeDepartments(req.auth)));
+  router.get('/departments', ...monitorGuard, wrap((req) => listCollegeDepartments(req.auth)));
 
   // Read-only College Academic Structure (GET only, strictly server-scoped to own college)
-  router.get('/academic-structure/overview', ...guard, wrap((req) => getCollegeAcademicOverview(req.auth)));
+  router.get('/academic-structure/overview', ...monitorGuard, wrap((req) => getCollegeAcademicOverview(req.auth)));
   router.get(
     '/academic-structure/departments',
-    ...guard,
+    ...monitorGuard,
     wrap((req) => listCollegeAcademicDepartments(req.auth, req.query))
   );
   router.get(
     '/academic-structure/programs',
-    ...guard,
+    ...monitorGuard,
     wrap((req) => listCollegeAcademicPrograms(req.auth, req.query))
   );
   router.get(
     '/academic-structure/modalities',
-    ...guard,
+    ...monitorGuard,
     wrap((req) => listCollegeAcademicModalities(req.auth))
   );
   router.get(
     '/academic-structure/tree',
-    ...guard,
+    ...monitorGuard,
     wrap((req) => getCollegeAcademicTree(req.auth, req.query))
   );
-  router.get('/academic-structure/export', ...guard, async (req, res, next) => {
+  router.get('/academic-structure/export', ...monitorGuard, async (req, res, next) => {
     try {
       const { fileName, csv } = await exportCollegeAcademicCsv(req.auth, req.query);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -135,37 +171,37 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
   });
   router.get(
     '/academic-structure/:entityType/:entityId',
-    ...guard,
+    ...monitorGuard,
     wrap((req) => getCollegeAcademicDetail(req.auth, req.params.entityType, Number(req.params.entityId)))
   );
 
-  router.get('/offices', ...guard, wrap((req) => listCollegeOffices(req.auth)));
+  router.get('/offices', ...officesGuard, wrap((req) => listCollegeOffices(req.auth)));
   router.post(
     '/offices',
-    ...guard,
+    ...officesGuard,
     validateBody(createOfficeSchema),
     wrap(async (req) => ({ __status: 201, __data: await createCollegeOffice(req.auth, req.body) }))
   );
   router.patch(
     '/offices/:officeId',
-    ...guard,
+    ...officesGuard,
     validateBody(updateOfficeSchema),
     wrap((req) => updateCollegeOffice(req.auth, Number(req.params.officeId), req.body))
   );
   router.post(
     '/offices/:officeId/deactivate',
-    ...guard,
+    ...officesGuard,
     validateBody(deactivateOfficeSchema),
     wrap((req) => deactivateCollegeOffice(req.auth, Number(req.params.officeId), req.body))
   );
   router.post(
     '/offices/:officeId/reactivate',
-    ...guard,
+    ...officesGuard,
     wrap((req) => reactivateCollegeOffice(req.auth, Number(req.params.officeId)))
   );
 
-  router.get('/people', ...guard, wrap((req) => getCollegePeople(req.auth, req.query)));
-  router.get('/people/export', ...guard, async (req, res, next) => {
+  router.get('/people', ...monitorGuard, wrap((req) => getCollegePeople(req.auth, req.query)));
+  router.get('/people/export', ...monitorGuard, async (req, res, next) => {
     try {
       const { fileName, csv } = await exportCollegePeopleCsv(req.auth, req.query, {
         ipAddress: req.ip,
@@ -178,13 +214,13 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
       next(err);
     }
   });
-  router.get('/people/:userId', ...guard, wrap((req) => getCollegePersonDetail(req.auth, Number(req.params.userId))));
+  router.get('/people/:userId', ...monitorGuard, wrap((req) => getCollegePersonDetail(req.auth, Number(req.params.userId))));
 
-  router.get('/staff', ...guard, wrap((req) => listCollegeStaff(req.auth)));
-  router.get('/staff/eligible-officers', ...guard, wrap((req) => listEligibleCollegeOfficers(req.auth)));
+  router.get('/staff', ...officesGuard, wrap((req) => listCollegeStaff(req.auth)));
+  router.get('/staff/eligible-officers', ...officesGuard, wrap((req) => listEligibleCollegeOfficers(req.auth)));
   router.post(
     '/staff/assignments',
-    ...guard,
+    ...officesGuard,
     validateBody(assignExistingOfficerSchema),
     wrap(async (req) => ({
       __status: 201,
@@ -193,7 +229,7 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
   );
   router.post(
     '/staff/assignments/:assignmentId/remove',
-    ...guard,
+    ...officesGuard,
     validateBody(removeOfficerAssignmentSchema),
     wrap((req) =>
       removeCollegeOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
@@ -201,7 +237,7 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
   );
   router.post(
     '/staff/assignments/:assignmentId/move',
-    ...guard,
+    ...officesGuard,
     validateBody(moveOfficerAssignmentSchema),
     wrap((req) =>
       moveCollegeOfficerAssignment(req.auth, Number(req.params.assignmentId), req.body)
@@ -210,20 +246,20 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
   // Blocked server-side: College Admin can never create or directly deactivate officer accounts
   router.post(
     '/staff',
-    ...guard,
+    ...officesGuard,
     wrap(() => createCollegeOfficer())
   );
   router.post(
     '/staff/:userId/deactivate',
-    ...guard,
+    ...officesGuard,
     wrap(() => deactivateCollegeOfficer())
   );
 
   // Governance proposals & student reports (own college only)
-  router.get('/proposals', ...guard, wrap((req) => listCollegeProposals(req.auth, req.query)));
+  router.get('/proposals', ...proposalsGuard, wrap((req) => listCollegeProposals(req.auth, req.query)));
   router.post(
     '/proposals',
-    ...guard,
+    ...proposalsGuard,
     validateBody(createCollegeProposalSchema),
     wrap(async (req) => ({
       __status: 201,
@@ -232,18 +268,18 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession } = {}) 
   );
   router.post(
     '/proposals/:proposalId/withdraw',
-    ...guard,
+    ...proposalsGuard,
     wrap((req) => withdrawCollegeProposal(req.auth, Number(req.params.proposalId)))
   );
 
-  router.get('/records', ...guard, wrap((req) => listCollegeRecords(req.auth, req.query)));
-  router.get('/records/:recordId', ...guard, wrap((req) => getCollegeRecord(req.auth, Number(req.params.recordId))));
-  router.post('/records/:recordId/file', ...guard, wrap((req) => markRecordFiled(req.auth, Number(req.params.recordId))));
+  router.get('/records', ...recordsGuard, wrap((req) => listCollegeRecords(req.auth, req.query)));
+  router.get('/records/:recordId', ...recordsGuard, wrap((req) => getCollegeRecord(req.auth, Number(req.params.recordId))));
+  router.post('/records/:recordId/file', ...markFiledGuard, wrap((req) => markRecordFiled(req.auth, Number(req.params.recordId))));
 
-  router.get('/settings', ...guard, wrap((req) => getCollegeSettings(req.auth)));
+  router.get('/settings', ...settingsGuard, wrap((req) => getCollegeSettings(req.auth)));
   router.patch(
     '/settings',
-    ...guard,
+    ...settingsGuard,
     validateBody(updateCollegeSettingsSchema),
     wrap((req) => updateCollegeSettings(req.auth, req.body))
   );

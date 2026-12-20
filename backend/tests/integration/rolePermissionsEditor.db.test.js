@@ -280,6 +280,50 @@ describe.skipIf(!dbUp)('Phase 1b DB integration: Roles & Permissions editor endp
         permissionsVersion: student.permissionsVersion,
       });
     expect(emptyRes.status).toBe(422);
+
+    // 8. Removing SUBMIT_REQUEST or VIEW_OWN_REQUESTS from Student is locked with plain-language reason
+    expect(student.constraints.lockedPermissions.map((l) => l.code)).toEqual(
+      expect.arrayContaining(['SUBMIT_REQUEST', 'VIEW_OWN_REQUESTS'])
+    );
+    for (const lockedStudentPerm of ['SUBMIT_REQUEST', 'VIEW_OWN_REQUESTS']) {
+      const res = await request(app)
+        .put(`/api/v1/admin/roles/${student.roleId}/permissions`)
+        .set('X-Requested-With', 'aau-clearance')
+        .send({
+          permissions: student.permissions
+            .map((p) => p.code)
+            .filter((c) => c !== lockedStudentPerm),
+          permissionsVersion: student.permissionsVersion,
+        });
+      expect(res.status).toBe(422);
+      expect(res.body.error.message).toMatch(/submit and track their clearance requests/i);
+    }
+
+    // 9. Removing VERIFY_PAYMENT_1 from Campus Police or VERIFY_PAYMENT_2 from Registrar while LOST_ID is active is blocked (409)
+    const police = body.roles.find((r) => r.roleCode === ROLE_CODE.CAMPUS_POLICE_OFFICER);
+    const registrar = body.roles.find((r) => r.roleCode === ROLE_CODE.REGISTRAR_OFFICER);
+    expect(police.constraints.lockedPermissions.map((l) => l.code)).toContain('VERIFY_PAYMENT_1');
+    expect(registrar.constraints.lockedPermissions.map((l) => l.code)).toContain('VERIFY_PAYMENT_2');
+
+    const policeRemovePay = await request(app)
+      .put(`/api/v1/admin/roles/${police.roleId}/permissions`)
+      .set('X-Requested-With', 'aau-clearance')
+      .send({
+        permissions: police.permissions.map((p) => p.code).filter((c) => c !== 'VERIFY_PAYMENT_1'),
+        permissionsVersion: police.permissionsVersion,
+      });
+    expect(policeRemovePay.status).toBe(409);
+    expect(policeRemovePay.body.error.message).toMatch(/Lost Student ID/i);
+
+    const regRemovePay = await request(app)
+      .put(`/api/v1/admin/roles/${registrar.roleId}/permissions`)
+      .set('X-Requested-With', 'aau-clearance')
+      .send({
+        permissions: registrar.permissions.map((p) => p.code).filter((c) => c !== 'VERIFY_PAYMENT_2'),
+        permissionsVersion: registrar.permissionsVersion,
+      });
+    expect(regRemovePay.status).toBe(409);
+    expect(regRemovePay.body.error.message).toMatch(/Lost Student ID/i);
   });
 
   it('blocks removing APPROVE_RETURN_TASK or VIEW_TASK_QUEUE when active workflows or open tasks depend on the role', async () => {
