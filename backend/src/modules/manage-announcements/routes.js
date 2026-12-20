@@ -3,7 +3,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
 import { withTransaction } from '../../db/tx.js';
 import { requireSession } from '../../middleware/session.js';
-import { requireRole } from '../../middleware/requireRole.js';
+import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
 import { writeAudit } from '../../services/auditService.js';
 import { toMysqlDatetime } from '../../utils/dates.js';
@@ -11,7 +11,11 @@ import { Errors } from '../../utils/errors.js';
 import { createAnnouncementSchema, updateAnnouncementSchema } from './schemas.js';
 
 function resolveScope(auth) {
-  if (auth.roleCodes.includes(ROLE_CODE.SYSTEM_ADMIN)) {
+  const actingRole = auth.actingRoleCode || auth.primaryRoleCode;
+  if (
+    actingRole === ROLE_CODE.SYSTEM_ADMIN ||
+    (!actingRole && auth.roleCodes?.includes(ROLE_CODE.SYSTEM_ADMIN))
+  ) {
     return { scope: 'UNIVERSITY', collegeId: null };
   }
   const collegeId = auth.primaryAssignment?.college_id;
@@ -35,6 +39,7 @@ function assertInScope(row, scope, collegeId) {
 
 export function buildManageAnnouncementsRouter({
   sessionMiddleware = requireSession,
+  env = null,
   db = null,
   nowFn = () => new Date(),
 } = {}) {
@@ -44,7 +49,10 @@ export function buildManageAnnouncementsRouter({
 
   const managers = [
     sessionMiddleware,
-    requireRole(ROLE_CODE.COLLEGE_ADMIN, ROLE_CODE.SYSTEM_ADMIN),
+    requirePermission(['PUBLISH_ANNOUNCEMENT_COLLEGE', 'PUBLISH_ANNOUNCEMENT_UNIVERSITY'], {
+      legacyRoles: [ROLE_CODE.COLLEGE_ADMIN, ROLE_CODE.SYSTEM_ADMIN],
+      env,
+    }),
   ];
 
   router.get('/', ...managers, async (req, res, next) => {

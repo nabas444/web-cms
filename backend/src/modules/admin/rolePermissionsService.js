@@ -12,6 +12,7 @@ import {
   PERMISSION_CATEGORY,
   RETIRED_PERMISSIONS,
   ROLE_FAMILY,
+  STUDENT_LOCKED_PERMISSIONS,
   SYSTEM_ADMIN_LOCKED_PERMISSIONS,
   WORKFLOW_STRAND_GUARD_PERMISSIONS,
   getDefaultPermissionsForRole,
@@ -92,6 +93,20 @@ function buildStrandReason(permLabel, { openTaskCount, activeWorkflowCount }) {
   return `${permLabel} cannot be removed because this role is relied on by ${parts.join(' and ')}.`;
 }
 
+function buildLostIdPaymentStrandReason(permLabel, { activeLostIdWorkflows, openPaymentCount }) {
+  const parts = [];
+  if (activeLostIdWorkflows > 0) {
+    parts.push('the Lost Student ID clearance workflow is active');
+  }
+  if (openPaymentCount > 0) {
+    parts.push(
+      `there ${openPaymentCount === 1 ? 'is 1 open payment verification' : `are ${openPaymentCount} open payment verifications`}`
+    );
+  }
+  if (parts.length === 0) return null;
+  return `${permLabel} cannot be removed while ${parts.join(' and ')}.`;
+}
+
 /**
  * Computes per-role server-side constraints (locked permissions, allowed editable
  * permissions, and read-only state) from real database counts.
@@ -101,6 +116,8 @@ export function buildRoleConstraints({
   currentPermissionCodes,
   openTaskCount = 0,
   activeWorkflowCount = 0,
+  activeLostIdWorkflows = 0,
+  openPaymentCount = 0,
   allCatalogCodes = Object.keys(PERMISSION_CATALOG),
 }) {
   const currentSet = new Set(currentPermissionCodes);
@@ -119,7 +136,20 @@ export function buildRoleConstraints({
     }
   }
 
-  // 2. Strand guard: cannot remove APPROVE_RETURN_TASK or VIEW_TASK_QUEUE if active
+  // 2. Student core-flow protection: students must always be able to submit and view own requests
+  if (roleCode === ROLE_CODE.STUDENT) {
+    for (const lockedCode of STUDENT_LOCKED_PERMISSIONS) {
+      if (currentSet.has(lockedCode)) {
+        const label = getPermissionMeta(lockedCode)?.label || lockedCode;
+        lockedPermissions.push({
+          code: lockedCode,
+          reason: `${label} is required on Student so students can always submit and track their clearance requests.`,
+        });
+      }
+    }
+  }
+
+  // 3. Strand guard: cannot remove APPROVE_RETURN_TASK or VIEW_TASK_QUEUE if active
   // workflows depend on this role or open tasks exist for officers of this role.
   if (openTaskCount > 0 || activeWorkflowCount > 0) {
     for (const guardedCode of WORKFLOW_STRAND_GUARD_PERMISSIONS) {
@@ -133,7 +163,29 @@ export function buildRoleConstraints({
     }
   }
 
-  // 3. "Not yet available" permissions are read-only everywhere
+  // 4. Lost ID payment verification strand guard:
+  // Campus Police is the only office that can verify WOREDA_POLICE payments, and
+  // Registrar Office is the only office that can verify ID_REPLACEMENT payments.
+  if (activeLostIdWorkflows > 0 || openPaymentCount > 0) {
+    const paymentPermCode =
+      roleCode === ROLE_CODE.CAMPUS_POLICE_OFFICER
+        ? 'VERIFY_PAYMENT_1'
+        : roleCode === ROLE_CODE.REGISTRAR_OFFICER
+          ? 'VERIFY_PAYMENT_2'
+          : null;
+    if (paymentPermCode && currentSet.has(paymentPermCode)) {
+      const label = getPermissionMeta(paymentPermCode)?.label || paymentPermCode;
+      const reason = buildLostIdPaymentStrandReason(label, {
+        activeLostIdWorkflows,
+        openPaymentCount,
+      });
+      if (reason) {
+        lockedPermissions.push({ code: paymentPermCode, reason });
+      }
+    }
+  }
+
+  // 5. "Not yet available" permissions are read-only everywhere
   for (const code of currentPermissionCodes) {
     if (NOT_YET_AVAILABLE_SET.has(code)) {
       lockedPermissions.push({
@@ -171,6 +223,8 @@ export function validateRolePermissionUpdate({
   knownPermissionCodes,
   openTaskCount = 0,
   activeWorkflowCount = 0,
+  activeLostIdWorkflows = 0,
+  openPaymentCount = 0,
 }) {
   const knownSet = new Set(knownPermissionCodes);
   const currentSet = new Set(currentPermissionCodes);
@@ -261,6 +315,19 @@ export function validateRolePermissionUpdate({
     }
   }
 
+  // 5b. Student core-flow lockout guard
+  if (roleCode === ROLE_CODE.STUDENT) {
+    for (const lockedCode of STUDENT_LOCKED_PERMISSIONS) {
+      if (!requestedSet.has(lockedCode)) {
+        const label = getPermissionMeta(lockedCode)?.label || lockedCode;
+        throw Errors.validation(
+          `Student must keep "${label}" so students can always submit and track their clearance requests.`,
+          [{ field: 'permissions', message: `${lockedCode} is required on Student.` }]
+        );
+      }
+    }
+  }
+
   // 6. Strand guard (Addition #1): block removing APPROVE_RETURN_TASK or VIEW_TASK_QUEUE
   // when active workflows depend on the role or officers of this role have open tasks.
   if (openTaskCount > 0 || activeWorkflowCount > 0) {
@@ -270,6 +337,24 @@ export function validateRolePermissionUpdate({
         const reason = buildStrandReason(label, { openTaskCount, activeWorkflowCount });
         throw Errors.conflict('ROLE_PERMISSION_STRAND_GUARD', reason);
       }
+    }
+  }
+
+  // 6b. Lost ID payment verification strand guard
+  if (activeLostIdWorkflows > 0 || openPaymentCount > 0) {
+    const paymentPermCode =
+      roleCode === ROLE_CODE.CAMPUS_POLICE_OFFICER
+        ? 'VERIFY_PAYMENT_1'
+        : roleCode === ROLE_CODE.REGISTRAR_OFFICER
+          ? 'VERIFY_PAYMENT_2'
+          : null;
+    if (paymentPermCode && currentSet.has(paymentPermCode) && !requestedSet.has(paymentPermCode)) {
+      const label = getPermissionMeta(paymentPermCode)?.label || paymentPermCode;
+      const reason = buildLostIdPaymentStrandReason(label, {
+        activeLostIdWorkflows,
+        openPaymentCount,
+      });
+      throw Errors.conflict('ROLE_PERMISSION_STRAND_GUARD', reason);
     }
   }
 
@@ -335,6 +420,27 @@ async function loadRoleRuntimeMetrics(db, roleId = null) {
     params
   );
 
+  const [lostIdWfRows] = await db.query(
+    `SELECT COUNT(DISTINCT wd.workflow_id) AS cnt
+       FROM workflow_definition wd
+       JOIN form_type ft ON ft.form_type_id = wd.form_type_id
+      WHERE ft.type_code = 'LOST_ID'
+        AND wd.status = 'ACTIVE'`
+  );
+  const activeLostIdWorkflows = Number(lostIdWfRows?.[0]?.cnt ?? 0);
+
+  const [openPaymentRows] = await db.query(
+    `SELECT pr.payment_code, COUNT(*) AS cnt
+       FROM payment_record pr
+       JOIN clearance_request cr ON cr.request_id = pr.request_id
+      WHERE pr.verification_status IN ('AWAITING_EVIDENCE', 'SUBMITTED')
+        AND cr.status IN ('IN_REVIEW', 'RETURNED')
+      GROUP BY pr.payment_code`
+  );
+  const openPaymentsByCode = new Map(
+    openPaymentRows.map((r) => [r.payment_code, Number(r.cnt || 0)])
+  );
+
   const activeUsersByRole = new Map(userCounts.map((r) => [Number(r.role_id), Number(r.active_users || 0)]));
   const workflowsByRole = new Map(
     workflowCounts.map((r) => [Number(r.role_id), Number(r.active_workflows || 0)])
@@ -343,7 +449,23 @@ async function loadRoleRuntimeMetrics(db, roleId = null) {
     openTaskCounts.map((r) => [Number(r.role_id), Number(r.open_tasks || 0)])
   );
 
-  return { activeUsersByRole, workflowsByRole, openTasksByRole };
+  return {
+    activeUsersByRole,
+    workflowsByRole,
+    openTasksByRole,
+    activeLostIdWorkflows,
+    openPaymentsByCode,
+  };
+}
+
+function getOpenPaymentCountForRole(roleCode, openPaymentsByCode) {
+  if (roleCode === ROLE_CODE.CAMPUS_POLICE_OFFICER) {
+    return openPaymentsByCode.get('WOREDA_POLICE') || 0;
+  }
+  if (roleCode === ROLE_CODE.REGISTRAR_OFFICER) {
+    return openPaymentsByCode.get('ID_REPLACEMENT') || 0;
+  }
+  return 0;
 }
 
 function serializeRoleRow({
@@ -353,6 +475,8 @@ function serializeRoleRow({
   activeUserCount,
   openTaskCount,
   activeWorkflowCount,
+  activeLostIdWorkflows = 0,
+  openPaymentCount = 0,
   allCatalogCodes,
 }) {
   const familyKey = getRoleFamily(roleRow.role_code);
@@ -370,6 +494,8 @@ function serializeRoleRow({
     currentPermissionCodes: currentCodes,
     openTaskCount,
     activeWorkflowCount,
+    activeLostIdWorkflows,
+    openPaymentCount,
     allCatalogCodes,
   });
 
@@ -417,7 +543,13 @@ export async function getRolePermissionMatrixEnriched({ db = getPool(), env = nu
       ORDER BY p.permission_code`
   );
 
-  const { activeUsersByRole, workflowsByRole, openTasksByRole } = await loadRoleRuntimeMetrics(db);
+  const {
+    activeUsersByRole,
+    workflowsByRole,
+    openTasksByRole,
+    activeLostIdWorkflows,
+    openPaymentsByCode,
+  } = await loadRoleRuntimeMetrics(db);
 
   const permissionsCatalog = permRows
     .filter((p) => !RETIRED_SET.has(p.permission_code))
@@ -444,6 +576,8 @@ export async function getRolePermissionMatrixEnriched({ db = getPool(), env = nu
       activeUserCount: activeUsersByRole.get(roleId) || 0,
       openTaskCount: openTasksByRole.get(roleId) || 0,
       activeWorkflowCount: workflowsByRole.get(roleId) || 0,
+      activeLostIdWorkflows,
+      openPaymentCount: getOpenPaymentCountForRole(r.role_code, openPaymentsByCode),
       allCatalogCodes,
     });
   });
@@ -515,13 +649,17 @@ async function applyRolePermissionChange(
       .map((r) => r.permission_code)
       .filter((code) => !RETIRED_SET.has(code));
 
-    const { activeUsersByRole, workflowsByRole, openTasksByRole } = await loadRoleRuntimeMetrics(
-      conn,
-      roleId
-    );
+    const {
+      activeUsersByRole,
+      workflowsByRole,
+      openTasksByRole,
+      activeLostIdWorkflows,
+      openPaymentsByCode,
+    } = await loadRoleRuntimeMetrics(conn, roleId);
     const activeUserCount = activeUsersByRole.get(roleId) || 0;
     const activeWorkflowCount = workflowsByRole.get(roleId) || 0;
     const openTaskCount = openTasksByRole.get(roleId) || 0;
+    const openPaymentCount = getOpenPaymentCountForRole(roleRow.role_code, openPaymentsByCode);
 
     const requestedCodes = targetCodesProvider(roleRow.role_code, currentCodes, allCatalogCodes);
 
@@ -532,6 +670,8 @@ async function applyRolePermissionChange(
       knownPermissionCodes: [...permIdByCode.keys()],
       openTaskCount,
       activeWorkflowCount,
+      activeLostIdWorkflows,
+      openPaymentCount,
     });
 
     if (added.length === 0 && removed.length === 0) {
@@ -550,6 +690,8 @@ async function applyRolePermissionChange(
           activeUserCount,
           openTaskCount,
           activeWorkflowCount,
+          activeLostIdWorkflows,
+          openPaymentCount,
           allCatalogCodes,
         }),
       };
@@ -649,6 +791,8 @@ async function applyRolePermissionChange(
         activeUserCount,
         openTaskCount,
         activeWorkflowCount,
+        activeLostIdWorkflows,
+        openPaymentCount,
         allCatalogCodes,
       }),
     };
