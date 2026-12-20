@@ -2,6 +2,7 @@ import { getEnv } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { verifyGoogleIdToken } from '../../services/googleVerifier.js';
 import { resolveRoleTitles } from '../../services/displayTitles.js';
+import { getEffectivePermissionsForRole } from '../../services/permissionService.js';
 import { sendFirstTimeWelcomeEmail } from '../../services/welcomeEmailService.js';
 import {
   maskIpAddress,
@@ -145,6 +146,14 @@ async function issueSessionForRecord(
     roleTitles = new Map();
   }
 
+  const resolvePermsFn = deps.getEffectivePermissionsForRole || getEffectivePermissionsForRole;
+  let effectivePermissions = [];
+  try {
+    effectivePermissions = await resolvePermsFn(primary.role_code);
+  } catch {
+    effectivePermissions = [];
+  }
+
   const sessionUser = buildSessionUser({
     user: record.user,
     assignments: record.assignments,
@@ -152,6 +161,7 @@ async function issueSessionForRecord(
     unreadNotifications: record.unreadNotifications,
     expiresAt,
     roleTitles,
+    effectivePermissions,
   });
 
   // Trigger role-based welcome email asynchronously ONLY when this request won
@@ -266,6 +276,19 @@ export async function getCurrentSessionUser(auth) {
     roleTitles = new Map();
   }
 
+  let effectivePermissions = Array.isArray(auth.effectivePermissions)
+    ? auth.effectivePermissions
+    : null;
+  if (!effectivePermissions) {
+    try {
+      effectivePermissions = await getEffectivePermissionsForRole(
+        auth.actingRoleCode || auth.primaryRoleCode
+      );
+    } catch {
+      effectivePermissions = [];
+    }
+  }
+
   return buildSessionUser({
     user: auth.user,
     assignments: auth.assignments,
@@ -273,5 +296,6 @@ export async function getCurrentSessionUser(auth) {
     unreadNotifications: auth.unreadNotifications,
     expiresAt: auth.expiresAt,
     roleTitles,
+    effectivePermissions,
   });
 }

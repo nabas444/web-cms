@@ -40,6 +40,7 @@ const server = app.listen(env.PORT, '0.0.0.0', () => {
     nodeEnv: env.NODE_ENV,
     serveFrontend: env.serveFrontend,
     devLoginEnabled: env.devLoginEnabled,
+    permissionsEnforcement: env.PERMISSIONS_ENFORCEMENT,
     schedulerEnabled: env.schedulerEnabled,
   });
 

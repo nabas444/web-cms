@@ -31,6 +31,7 @@ const envSchema = z.object({
   ALLOWED_EMAIL_DOMAIN: z.string().min(1).default('aau.edu.et'),
 
   DEV_LOGIN_ENABLED: z.string().optional().default('false'),
+  PERMISSIONS_ENFORCEMENT: z.enum(['legacy', 'database']).default('legacy'),
 
   EMAIL_MODE: z.enum(['console', 'resend']).default('console'),
   EMAIL_FROM: z.string().min(1).default('AAU Clearance System <clearance@web-cms.app>'),

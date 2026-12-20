@@ -186,6 +186,7 @@ export function buildSessionUser({
   unreadNotifications,
   expiresAt,
   roleTitles = new Map(),
+  effectivePermissions = [],
 }) {
   const primary = pickPrimaryAssignment(assignments);
   if (!primary) {
@@ -217,6 +218,8 @@ export function buildSessionUser({
     language: user.language,
     photoUrl: user.photo_file_id ? `/api/v1/files/${user.photo_file_id}` : null,
     primaryRoleCode: primary.role_code,
+    actingRoleCode: primary.role_code,
+    effectivePermissions: Array.isArray(effectivePermissions) ? [...effectivePermissions] : [],
     homePath: homePathForRole(primary.role_code),
     headerChip: buildHeaderChip(primary, college, primaryRoleTitle, primary.office_title),
     assignments: assignments.map((a) => ({
