@@ -13,9 +13,8 @@ export function AppShell() {
   const { user } = useAuth();
   const { t } = useTranslation();
   const isStudent = user?.primaryRoleCode === 'ROLE_STUDENT';
-  const isSystemAdmin = user?.primaryRoleCode === 'ROLE_SYSTEM_ADMIN';
-  // System Admin starts in the compact icon-rail layout (expandable via menu or rail toggle)
-  const [collapsed, setCollapsed] = useState(isSystemAdmin);
+  // Collapsible nav groups keep the expanded sidebar calm by default (still collapsible to icon rail)
+  const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   function handleToggleNav() {

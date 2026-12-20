@@ -46,7 +46,8 @@ describe('Phase 03 design system, shell nav, and formatters', () => {
     const caGroups = getNavGroupsForUser({ primaryRoleCode: 'ROLE_COLLEGE_ADMIN' });
     const caPaths = caGroups.flatMap((g) => g.items.map((i) => i.to));
     expect(caPaths).toContain('/college/offices');
-    expect(caPaths).toContain('/college/audit');
+    // Global audit log is System Admin only; College Admin has no audit link.
+    expect(caPaths).not.toContain('/college/audit');
     expect(caPaths).not.toContain('/college/transfer');
     expect(caPaths).not.toContain('/college/reports');
 
