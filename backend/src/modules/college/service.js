@@ -714,12 +714,31 @@ export async function createCollegeOffice(auth, { officeTypeId, departmentId = n
       resolvedDeptId = Number(dept.department_id);
     }
 
+    const cleanTitle = String(title || '').trim();
+    const [[dupOffice]] = await conn.query(
+      `SELECT office_id
+         FROM office
+        WHERE college_id = ?
+          AND office_type_id = ?
+          AND COALESCE(department_id, 0) = COALESCE(?, 0)
+          AND LOWER(TRIM(title_en)) = LOWER(?)
+        LIMIT 1`,
+      [collegeId, officeTypeId, resolvedDeptId, cleanTitle]
+    );
+    if (dupOffice) {
+      throw Errors.conflict(
+        ERROR_CODES.DUPLICATE_CODE,
+        `An office named "${cleanTitle}" already exists for this office type and department.`,
+        [{ field: 'title', message: 'Duplicate office in this college.' }]
+      );
+    }
+
     const effectiveFrom = relativeDate(0);
     const [ins] = await conn.query(
       `INSERT INTO office
          (college_id, office_type_id, department_id, title_en, scope_type, status, is_locked_by_admin, effective_from, created_by)
        VALUES (?, ?, ?, ?, 'COLLEGE', 'ACTIVE', 0, ?, ?)`,
-      [collegeId, officeTypeId, resolvedDeptId, title, effectiveFrom, auth.userId]
+      [collegeId, officeTypeId, resolvedDeptId, cleanTitle, effectiveFrom, auth.userId]
     );
     const officeId = Number(ins.insertId);
     await writeAudit(
@@ -792,9 +811,29 @@ export async function updateCollegeOffice(auth, officeId, { title, departmentId 
       }
     }
 
+    const cleanTitle = String(title || '').trim();
+    const [[dupOffice]] = await conn.query(
+      `SELECT office_id
+         FROM office
+        WHERE college_id = ?
+          AND office_type_id = ?
+          AND COALESCE(department_id, 0) = COALESCE(?, 0)
+          AND LOWER(TRIM(title_en)) = LOWER(?)
+          AND office_id <> ?
+        LIMIT 1`,
+      [collegeId, row.office_type_id, nextDeptId, cleanTitle, officeId]
+    );
+    if (dupOffice) {
+      throw Errors.conflict(
+        ERROR_CODES.DUPLICATE_CODE,
+        `An office named "${cleanTitle}" already exists for this office type and department.`,
+        [{ field: 'title', message: 'Duplicate office in this college.' }]
+      );
+    }
+
     await conn.query(
       'UPDATE office SET title_en = ?, department_id = ? WHERE office_id = ?',
-      [title, nextDeptId, officeId]
+      [cleanTitle, nextDeptId, officeId]
     );
     await writeAudit(
       {

@@ -224,6 +224,7 @@ export function AdminUsersPage() {
     items,
     summary,
     lookups,
+    refetchLookups,
     isLoading,
     error,
     refetch,
@@ -814,6 +815,7 @@ export function AdminUsersPage() {
         open={addOpen}
         onClose={() => setAddOpen(false)}
         lookups={lookups}
+        onRefreshLookups={refetchLookups}
         onCreate={async (payload) => {
           const res = await createUser(payload);
           setToast(formatEmailToast(`Created ${res.fullName}.`, res?.emailDelivery));

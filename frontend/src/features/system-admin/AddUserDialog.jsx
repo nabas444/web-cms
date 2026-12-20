@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Icons } from '../../design-system/icons.js';
 import {
   Button,
@@ -28,13 +29,13 @@ const ROLE_CARDS = [
   {
     key: 'COLLEGE_ADMIN',
     title: 'College Administrator',
-    subtitle: 'Supervises one college (max 1 active per college, FR-010).',
+    subtitle: 'Supervises one college (max 1 active per college).',
     icon: 'Building2',
   },
   {
     key: 'SYSTEM_ADMIN',
     title: 'System Administrator',
-    subtitle: 'Global platform configuration and user governance (FR-017).',
+    subtitle: 'Global platform configuration and user governance.',
     icon: 'ShieldCheck',
   },
 ];
@@ -44,7 +45,7 @@ const INITIAL_FORM = {
   fullName: '',
   email: '',
   phone: '',
-  sendInvite: true,
+  sendInvite: false,
   studentNumber: '',
   collegeId: '',
   schoolUnitId: '',
@@ -75,12 +76,18 @@ function formatUnitLabel(c) {
   return `${c.code} — ${c.name}${tag}`;
 }
 
-export function AddUserDialog({ open, onClose, lookups, onCreate }) {
+export function AddUserDialog({ open, onClose, lookups, onRefreshLookups, onCreate }) {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open && typeof onRefreshLookups === 'function') {
+      onRefreshLookups();
+    }
+  }, [open, onRefreshLookups]);
 
   const classifications = lookups?.classifications || {};
 
@@ -107,23 +114,47 @@ export function AddUserDialog({ open, onClose, lookups, onCreate }) {
   }, [classifications.qualificationTypes, form.level]);
 
   // 4. Programs filtered by College -> School -> Department -> Study Level -> Qualification
+  const collegePrograms = useMemo(() => {
+    if (!form.collegeId) return [];
+    return (lookups?.programs || []).filter((p) => String(p.collegeId) === String(form.collegeId));
+  }, [lookups?.programs, form.collegeId]);
+
+  const selectedQualification = useMemo(
+    () =>
+      (classifications.qualificationTypes || []).find((q) => q.code === form.qualificationCode) ||
+      null,
+    [classifications.qualificationTypes, form.qualificationCode]
+  );
+
   const filteredPrograms = useMemo(() => {
-    return (lookups?.programs || []).filter((p) => {
-      if (String(p.collegeId) !== String(form.collegeId)) return false;
+    return collegePrograms.filter((p) => {
       if (form.schoolUnitId && String(p.schoolUnitId) !== String(form.schoolUnitId)) return false;
       if (form.departmentId && String(p.departmentId) !== String(form.departmentId)) return false;
       if (form.level && p.level !== form.level) return false;
-      if (form.qualificationCode && p.qualificationCode !== form.qualificationCode) return false;
+      if (form.qualificationCode) {
+        if (p.qualificationCode) {
+          if (p.qualificationCode !== form.qualificationCode) return false;
+        } else if (
+          selectedQualification?.studyLevelCode &&
+          p.level !== selectedQualification.studyLevelCode
+        ) {
+          return false;
+        }
+      }
       return true;
     });
   }, [
-    lookups?.programs,
-    form.collegeId,
+    collegePrograms,
     form.schoolUnitId,
     form.departmentId,
     form.level,
     form.qualificationCode,
+    selectedQualification,
   ]);
+
+  const hasOptionalProgramFilters = Boolean(
+    form.schoolUnitId || form.departmentId || form.level || form.qualificationCode
+  );
 
   const selectedProgram = useMemo(
     () => (lookups?.programs || []).find((p) => String(p.programId) === String(form.programId)) || null,
@@ -560,7 +591,7 @@ export function AddUserDialog({ open, onClose, lookups, onCreate }) {
                 />
 
                 {/* 6. Dependent Academic Program */}
-                <div className="sm:col-span-2">
+                <div className="space-y-2 sm:col-span-2">
                   <Select
                     id="add-user-program"
                     label={`Academic program${form.collegeId ? ` (${filteredPrograms.length} available)` : ''}`}
@@ -575,7 +606,9 @@ export function AddUserDialog({ open, onClose, lookups, onCreate }) {
                         label: !form.collegeId
                           ? 'Select college first…'
                           : filteredPrograms.length === 0
-                            ? 'No matching programs for current filters'
+                            ? collegePrograms.length === 0
+                              ? 'No active programs in this college'
+                              : 'No matching programs for current filters'
                             : 'Select academic program…',
                       },
                       ...filteredPrograms.map((p) => ({
@@ -584,6 +617,48 @@ export function AddUserDialog({ open, onClose, lookups, onCreate }) {
                       })),
                     ]}
                   />
+                  {form.collegeId && filteredPrograms.length === 0 && (
+                    <InfoBanner tone={collegePrograms.length === 0 ? 'warning' : 'info'}>
+                      {collegePrograms.length === 0 ? (
+                        <span>
+                          This college has no active academic programs yet.{' '}
+                          <Link
+                            to="/admin/academic-structure"
+                            onClick={resetAndClose}
+                            className="font-semibold underline"
+                          >
+                            Create one in Academic structure
+                          </Link>
+                          .
+                        </span>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            {collegePrograms.length} active program(s) exist in this college, hidden by optional filters.
+                          </span>
+                          {hasOptionalProgramFilters && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  schoolUnitId: '',
+                                  departmentId: '',
+                                  level: '',
+                                  qualificationCode: '',
+                                  programId: '',
+                                }))
+                              }
+                            >
+                              Clear optional filters
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </InfoBanner>
+                  )}
                 </div>
 
                 {/* 7. Program-constrained Delivery Modality */}
@@ -687,7 +762,7 @@ export function AddUserDialog({ open, onClose, lookups, onCreate }) {
 
                 <Select
                   id="add-user-sponsorship"
-                  label="Sponsorship (FR-053)"
+                  label="Sponsorship"
                   value={form.sponsorshipStatus}
                   onChange={(e) => setForm({ ...form, sponsorshipStatus: e.target.value })}
                   options={[
@@ -710,21 +785,39 @@ export function AddUserDialog({ open, onClose, lookups, onCreate }) {
             )}
 
             {form.roleGroup === 'OFFICER' && (
-              <Select
-                id="add-user-office"
-                label="Clearing office"
-                required
-                value={form.officeId}
-                onChange={(e) => setForm({ ...form, officeId: e.target.value })}
-                error={errors.officeId}
-                options={[
-                  { value: '', label: 'Select active office…' },
-                  ...(lookups?.offices || []).map((o) => ({
-                    value: String(o.officeId),
-                    label: o.collegeCode ? `${o.collegeCode} · ${o.title}` : `${o.title} (Cross-college)`,
-                  })),
-                ]}
-              />
+              <div className="space-y-2">
+                <Select
+                  id="add-user-office"
+                  label="Clearing office"
+                  required
+                  value={form.officeId}
+                  disabled={(lookups?.offices || []).length === 0}
+                  onChange={(e) => setForm({ ...form, officeId: e.target.value })}
+                  error={errors.officeId}
+                  options={[
+                    {
+                      value: '',
+                      label:
+                        (lookups?.offices || []).length === 0
+                          ? 'No active offices available'
+                          : 'Select active office…',
+                    },
+                    ...(lookups?.offices || []).map((o) => ({
+                      value: String(o.officeId),
+                      label: o.collegeCode ? `${o.collegeCode} · ${o.title}` : `${o.title} (Cross-college)`,
+                    })),
+                  ]}
+                />
+                {(lookups?.offices || []).length === 0 && (
+                  <InfoBanner tone="warning">
+                    No active clearing offices exist yet.{' '}
+                    <Link to="/offices" onClick={resetAndClose} className="font-semibold underline">
+                      Create an office in Offices
+                    </Link>
+                    .
+                  </InfoBanner>
+                )}
+              </div>
             )}
 
             {form.roleGroup === 'COLLEGE_ADMIN' && (
@@ -748,7 +841,7 @@ export function AddUserDialog({ open, onClose, lookups, onCreate }) {
             <div className="rounded-xl border border-border bg-surface-subtle px-3.5 py-2">
               <Toggle
                 id="add-user-send-invite"
-                label="Send AAU Google sign-in invite email (no password)"
+                label="Send AAU Google sign-in invite email (off by default — enable only for verified real @aau.edu.et mailboxes)"
                 checked={form.sendInvite}
                 onChange={(v) => setForm({ ...form, sendInvite: v })}
               />

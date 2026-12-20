@@ -700,14 +700,75 @@ export async function createUser(auth, body) {
         );
       }
 
+      const [[col]] = await conn.query(
+        'SELECT college_id, status FROM college WHERE college_id = ? LIMIT 1',
+        [body.collegeId]
+      );
+      if (!col || col.status !== 'ACTIVE') {
+        throw Errors.validation('Select an active college or academic unit.', [
+          { field: 'collegeId', message: 'Selected college must be active.' },
+        ]);
+      }
+
       const [[prog]] = await conn.query(
-        'SELECT program_id, college_id, school_unit_id, department_id, level, qualification_code, modality FROM program WHERE program_id = ? LIMIT 1',
+        'SELECT program_id, college_id, school_unit_id, department_id, level, qualification_code, modality, status FROM program WHERE program_id = ? LIMIT 1',
         [body.programId]
       );
-      if (!prog || Number(prog.college_id) !== Number(body.collegeId)) {
-        throw Errors.validation('Select a valid program belonging to the chosen college.', [
-          { field: 'programId', message: 'Program does not match selected college.' },
+      if (!prog || prog.status !== 'ACTIVE' || Number(prog.college_id) !== Number(body.collegeId)) {
+        throw Errors.validation('Select an active program belonging to the chosen college.', [
+          { field: 'programId', message: 'Program must be active and match the selected college.' },
         ]);
+      }
+
+      if (body.level && body.level !== prog.level) {
+        throw Errors.validation('Selected study level does not match the chosen academic program.', [
+          { field: 'level', message: `Selected program is ${prog.level.toLowerCase()}.` },
+        ]);
+      }
+
+      let resolvedDeptId = prog.department_id ? Number(prog.department_id) : null;
+      let deptSchoolUnitId = null;
+      if (body.departmentId) {
+        const [[dept]] = await conn.query(
+          'SELECT department_id, school_unit_id, status FROM department WHERE department_id = ? AND college_id = ? LIMIT 1',
+          [body.departmentId, body.collegeId]
+        );
+        if (!dept || dept.status !== 'ACTIVE') {
+          throw Errors.validation('Select an active department belonging to the chosen college.', [
+            { field: 'departmentId', message: 'Department does not belong to the selected college.' },
+          ]);
+        }
+        if (prog.department_id && Number(prog.department_id) !== Number(body.departmentId)) {
+          throw Errors.validation('Selected program belongs to a different department.', [
+            { field: 'departmentId', message: 'Department does not match the selected program.' },
+          ]);
+        }
+        resolvedDeptId = Number(dept.department_id);
+        deptSchoolUnitId = dept.school_unit_id ? Number(dept.school_unit_id) : null;
+      } else if (resolvedDeptId) {
+        const [[dept]] = await conn.query(
+          'SELECT school_unit_id FROM department WHERE department_id = ? LIMIT 1',
+          [resolvedDeptId]
+        );
+        deptSchoolUnitId = dept?.school_unit_id ? Number(dept.school_unit_id) : null;
+      }
+
+      let resolvedSchoolUnitId = body.schoolUnitId
+        ? Number(body.schoolUnitId)
+        : prog.school_unit_id
+          ? Number(prog.school_unit_id)
+          : deptSchoolUnitId;
+      if (body.schoolUnitId) {
+        const [[school]] = await conn.query(
+          "SELECT unit_id FROM academic_unit WHERE unit_id = ? AND college_id = ? AND unit_type = 'SCHOOL' AND status = 'ACTIVE' LIMIT 1",
+          [body.schoolUnitId, body.collegeId]
+        );
+        if (!school) {
+          throw Errors.validation('Selected constituent school does not belong to the chosen college.', [
+            { field: 'schoolUnitId', message: 'Constituent school must belong to the selected college.' },
+          ]);
+        }
+        resolvedSchoolUnitId = Number(school.unit_id);
       }
 
       let resolvedLegacyModality = body.modality || prog.modality || MODALITY.REGULAR;
@@ -741,9 +802,9 @@ export async function createUser(auth, body) {
           userId,
           studentNumber,
           Number(body.collegeId),
-          body.schoolUnitId ? Number(body.schoolUnitId) : prog.school_unit_id ?? null,
+          resolvedSchoolUnitId ?? null,
           Number(prog.program_id),
-          body.departmentId ? Number(body.departmentId) : prog.department_id,
+          resolvedDeptId,
           resolvedLegacyModality,
           body.deliveryModalityCode || (resolvedLegacyModality === 'EVENING' ? 'EXTENSION' : 'REGULAR'),
           body.scheduleCode || (resolvedLegacyModality === 'EVENING' ? 'EVENING' : 'DAYTIME'),
@@ -842,12 +903,13 @@ export async function createUser(auth, body) {
     }
 
     if (roleGroup === 'COLLEGE_ADMIN') {
-      const [[col]] = await conn.query('SELECT college_id, code FROM college WHERE college_id = ? LIMIT 1', [
-        body.collegeId,
-      ]);
-      if (!col) {
-        throw Errors.validation('Select a valid college.', [
-          { field: 'collegeId', message: 'College is required.' },
+      const [[col]] = await conn.query(
+        'SELECT college_id, code, status FROM college WHERE college_id = ? LIMIT 1',
+        [body.collegeId]
+      );
+      if (!col || col.status !== 'ACTIVE') {
+        throw Errors.validation('Select an active college.', [
+          { field: 'collegeId', message: 'Active college is required.' },
         ]);
       }
       const [[existingAdmin]] = await conn.query(

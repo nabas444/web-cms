@@ -29,10 +29,12 @@ export const updateDepartmentSchema = z.object({
 
 export const createProgramStandaloneSchema = z.object({
   collegeId: z.number().int().positive(),
+  schoolUnitId: z.number().int().positive().optional().nullable(),
   departmentId: z.number().int().positive().optional().nullable(),
   name: z.string().trim().min(2).max(255),
   programCode: z.string().trim().max(40).optional().nullable(),
   level: z.enum(['UNDERGRADUATE', 'GRADUATE']),
+  qualificationCode: z.string().trim().max(40).optional().nullable(),
   modality: z.enum(['REGULAR', 'EVENING']),
   track: z.string().trim().max(80).optional().nullable(),
   durationYears: z.number().positive().max(12).optional().nullable(),
@@ -40,10 +42,12 @@ export const createProgramStandaloneSchema = z.object({
 
 export const updateProgramSchema = z.object({
   collegeId: z.number().int().positive().optional(),
+  schoolUnitId: z.number().int().positive().optional().nullable(),
   departmentId: z.number().int().positive().optional().nullable(),
   name: z.string().trim().min(2).max(255).optional(),
   programCode: z.string().trim().max(40).optional().nullable(),
   level: z.enum(['UNDERGRADUATE', 'GRADUATE']).optional(),
+  qualificationCode: z.string().trim().max(40).optional().nullable(),
   modality: z.enum(['REGULAR', 'EVENING']).optional(),
   track: z.string().trim().max(80).optional().nullable(),
   durationYears: z.number().positive().max(12).optional().nullable(),
@@ -78,9 +82,11 @@ export const createDepartmentSchema = z.object({
 });
 
 export const createProgramSchema = z.object({
+  schoolUnitId: z.number().int().positive().optional().nullable(),
   departmentId: z.number().int().positive().optional().nullable(),
   name: z.string().trim().min(2).max(160),
   level: z.enum(['UNDERGRADUATE', 'GRADUATE']),
+  qualificationCode: z.string().trim().max(40).optional().nullable(),
   modality: z.enum(['REGULAR', 'EVENING']),
   track: z.string().trim().max(80).optional().nullable(),
 });

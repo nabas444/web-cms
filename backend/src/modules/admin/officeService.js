@@ -188,13 +188,32 @@ export async function createAdminOffice(
       resolvedDeptId = Number(dept.department_id);
     }
 
+    const cleanTitle = String(title || '').trim();
+    const [[dupOffice]] = await conn.query(
+      `SELECT office_id
+         FROM office
+        WHERE college_id = ?
+          AND office_type_id = ?
+          AND COALESCE(department_id, 0) = COALESCE(?, 0)
+          AND LOWER(TRIM(title_en)) = LOWER(?)
+        LIMIT 1`,
+      [collegeId, officeTypeId, resolvedDeptId, cleanTitle]
+    );
+    if (dupOffice) {
+      throw Errors.conflict(
+        ERROR_CODES.DUPLICATE_CODE,
+        `An office named "${cleanTitle}" already exists for this office type and department.`,
+        [{ field: 'title', message: 'Duplicate office in this college.' }]
+      );
+    }
+
     const effectiveFrom = relativeDate(0);
     const lockedInt = isLockedByAdmin ? 1 : 0;
     const [ins] = await conn.query(
       `INSERT INTO office
          (college_id, office_type_id, department_id, title_en, scope_type, status, is_locked_by_admin, effective_from, created_by)
        VALUES (?, ?, ?, ?, 'COLLEGE', 'ACTIVE', ?, ?, ?)`,
-      [collegeId, officeTypeId, resolvedDeptId, title, lockedInt, effectiveFrom, auth.userId]
+      [collegeId, officeTypeId, resolvedDeptId, cleanTitle, lockedInt, effectiveFrom, auth.userId]
     );
     const officeId = Number(ins.insertId);
 
@@ -239,12 +258,12 @@ export async function createAdminOffice(
 export async function updateAdminOffice(auth, officeId, { title, departmentId, isLockedByAdmin }) {
   return withTransaction(async (conn) => {
     const [[row]] = await conn.query(
-      'SELECT office_id, college_id, scope_type, department_id, title_en, status, is_locked_by_admin FROM office WHERE office_id = ? LIMIT 1',
+      'SELECT office_id, college_id, office_type_id, scope_type, department_id, title_en, status, is_locked_by_admin FROM office WHERE office_id = ? LIMIT 1',
       [officeId]
     );
     if (!row) throw Errors.notFound('Office not found.');
 
-    const nextTitle = title !== undefined ? title : row.title_en;
+    const nextTitle = title !== undefined ? String(title).trim() : row.title_en;
     const nextLocked =
       isLockedByAdmin !== undefined ? (isLockedByAdmin ? 1 : 0) : Number(row.is_locked_by_admin);
 
@@ -261,6 +280,27 @@ export async function updateAdminOffice(auth, officeId, { title, departmentId, i
           throw Errors.validation('Selected department does not belong to this office college.');
         }
         nextDeptId = Number(dept.department_id);
+      }
+    }
+
+    if (row.college_id) {
+      const [[dupOffice]] = await conn.query(
+        `SELECT office_id
+           FROM office
+          WHERE college_id = ?
+            AND office_type_id = ?
+            AND COALESCE(department_id, 0) = COALESCE(?, 0)
+            AND LOWER(TRIM(title_en)) = LOWER(?)
+            AND office_id <> ?
+          LIMIT 1`,
+        [row.college_id, row.office_type_id, nextDeptId, nextTitle, officeId]
+      );
+      if (dupOffice) {
+        throw Errors.conflict(
+          ERROR_CODES.DUPLICATE_CODE,
+          `An office named "${nextTitle}" already exists for this office type and department.`,
+          [{ field: 'title', message: 'Duplicate office in this college.' }]
+        );
       }
     }
 

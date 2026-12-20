@@ -1090,9 +1090,46 @@ export async function updateDepartmentEntity(auth, departmentId, body, { db = ge
   }, { pool: db });
 }
 
+async function resolveQualificationCode(conn, level, requestedCode = null) {
+  const cleaned = requestedCode ? String(requestedCode).trim().toUpperCase() : null;
+  const candidate = cleaned || (level === 'GRADUATE' ? 'MASTERS' : 'BACHELORS');
+  if (!(await hasTable(conn, 'ref_qualification_type'))) {
+    return cleaned || null;
+  }
+  const [[row]] = await conn.query(
+    'SELECT code, study_level_code FROM ref_qualification_type WHERE code = ? LIMIT 1',
+    [candidate]
+  );
+  if (!row) {
+    if (cleaned) {
+      throw Errors.validation('Selected qualification type is not recognized.', [
+        { field: 'qualificationCode', message: 'Choose a valid qualification type.' },
+      ]);
+    }
+    return null;
+  }
+  if (cleaned && row.study_level_code && row.study_level_code !== level) {
+    throw Errors.validation('Qualification type does not match the selected study level.', [
+      { field: 'qualificationCode', message: 'Qualification must match the study level.' },
+    ]);
+  }
+  return row.code;
+}
+
 export async function createProgramEntity(
   auth,
-  { collegeId, departmentId = null, name, programCode = null, level, modality, track = null, durationYears = null },
+  {
+    collegeId,
+    schoolUnitId = null,
+    departmentId = null,
+    name,
+    programCode = null,
+    level,
+    qualificationCode = null,
+    modality,
+    track = null,
+    durationYears = null,
+  },
   { db = getPool() } = {}
 ) {
   const cid = Number(collegeId);
@@ -1104,15 +1141,31 @@ export async function createProgramEntity(
     const [[col]] = await conn.query('SELECT college_id FROM college WHERE college_id = ? LIMIT 1', [cid]);
     if (!col) throw Errors.notFound('Selected college was not found.');
 
+    let resolvedSchoolUnitId = schoolUnitId ? Number(schoolUnitId) : null;
+    if (resolvedSchoolUnitId && (await hasTable(conn, 'academic_unit'))) {
+      const [[school]] = await conn.query(
+        "SELECT unit_id FROM academic_unit WHERE unit_id = ? AND college_id = ? AND unit_type = 'SCHOOL' LIMIT 1",
+        [resolvedSchoolUnitId, cid]
+      );
+      if (!school) {
+        throw Errors.validation('Selected constituent school does not belong to the chosen college.', [
+          { field: 'schoolUnitId', message: 'Constituent school must belong to the selected college.' },
+        ]);
+      }
+    }
+
     if (did) {
       const [[dept]] = await conn.query(
-        'SELECT department_id FROM department WHERE department_id = ? AND college_id = ? LIMIT 1',
+        'SELECT department_id, school_unit_id FROM department WHERE department_id = ? AND college_id = ? LIMIT 1',
         [did, cid]
       );
       if (!dept) {
         throw Errors.validation('Selected department does not belong to the chosen college.', [
           { field: 'departmentId', message: 'Department must belong to the selected college.' },
         ]);
+      }
+      if (!resolvedSchoolUnitId && dept.school_unit_id) {
+        resolvedSchoolUnitId = Number(dept.school_unit_id);
       }
     }
 
@@ -1128,11 +1181,24 @@ export async function createProgramEntity(
       );
     }
 
+    const resolvedQualificationCode = await resolveQualificationCode(conn, level, qualificationCode);
+
     const [ins] = await conn.query(
       `INSERT INTO program
-         (college_id, department_id, name_en, program_code, level, modality, track, duration_years, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
-      [cid, did, cleanName, cleanCode, level, modality, track || null, durationYears ?? null]
+         (college_id, school_unit_id, department_id, name_en, program_code, level, qualification_code, modality, track, duration_years, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+      [
+        cid,
+        resolvedSchoolUnitId,
+        did,
+        cleanName,
+        cleanCode,
+        level,
+        resolvedQualificationCode,
+        modality,
+        track || null,
+        durationYears ?? null,
+      ]
     );
     const programId = Number(ins.insertId);
 
@@ -1162,10 +1228,12 @@ export async function createProgramEntity(
         detail: {
           after: {
             collegeId: cid,
+            schoolUnitId: resolvedSchoolUnitId,
             departmentId: did,
             name: cleanName,
             programCode: cleanCode,
             level,
+            qualificationCode: resolvedQualificationCode,
             modality,
             durationYears: durationYears ?? null,
             status: 'ACTIVE',
@@ -1178,10 +1246,12 @@ export async function createProgramEntity(
     return {
       programId,
       collegeId: cid,
+      schoolUnitId: resolvedSchoolUnitId,
       departmentId: did,
       name: cleanName,
       programCode: cleanCode,
       level,
+      qualificationCode: resolvedQualificationCode,
       modality,
       durationYears: durationYears ?? null,
       status: 'ACTIVE',
@@ -1215,9 +1285,16 @@ export async function updateProgramEntity(auth, programId, body, { db = getPool(
       );
     }
 
+    let nextSchoolUnitId =
+      body.schoolUnitId !== undefined
+        ? body.schoolUnitId
+          ? Number(body.schoolUnitId)
+          : null
+        : before.school_unit_id ?? null;
+
     if (nextDeptId) {
       const [[dept]] = await conn.query(
-        'SELECT department_id FROM department WHERE department_id = ? AND college_id = ? LIMIT 1',
+        'SELECT department_id, school_unit_id FROM department WHERE department_id = ? AND college_id = ? LIMIT 1',
         [nextDeptId, nextCollegeId]
       );
       if (!dept) {
@@ -1225,7 +1302,18 @@ export async function updateProgramEntity(auth, programId, body, { db = getPool(
           { field: 'departmentId', message: 'Department must belong to the selected college.' },
         ]);
       }
+      if (body.schoolUnitId === undefined && !nextSchoolUnitId && dept.school_unit_id) {
+        nextSchoolUnitId = Number(dept.school_unit_id);
+      }
     }
+
+    const requestedQual =
+      body.qualificationCode !== undefined
+        ? body.qualificationCode
+        : nextLevel !== before.level
+          ? null
+          : before.qualification_code;
+    const nextQualificationCode = await resolveQualificationCode(conn, nextLevel, requestedQual);
 
     const [[dup]] = await conn.query(
       `SELECT program_id FROM program
@@ -1243,11 +1331,37 @@ export async function updateProgramEntity(auth, programId, body, { db = getPool(
 
     await conn.query(
       `UPDATE program
-          SET college_id = ?, department_id = ?, name_en = ?, program_code = ?,
-              level = ?, modality = ?, track = ?, duration_years = ?
+          SET college_id = ?, school_unit_id = ?, department_id = ?, name_en = ?, program_code = ?,
+              level = ?, qualification_code = ?, modality = ?, track = ?, duration_years = ?
         WHERE program_id = ?`,
-      [nextCollegeId, nextDeptId, nextName, nextCode, nextLevel, nextModality, nextTrack, nextDuration, id]
+      [
+        nextCollegeId,
+        nextSchoolUnitId,
+        nextDeptId,
+        nextName,
+        nextCode,
+        nextLevel,
+        nextQualificationCode,
+        nextModality,
+        nextTrack,
+        nextDuration,
+        id,
+      ]
     );
+
+    if (await hasTable(conn, 'program_offering')) {
+      await conn.query(
+        `INSERT IGNORE INTO program_offering
+           (program_id, delivery_modality_code, schedule_code, term_category_code, duration_years, verification_status, is_active)
+         VALUES (?, ?, ?, 'REGULAR_SEMESTER', ?, 'OFFICIALLY_VERIFIED', 1)`,
+        [
+          id,
+          nextModality === MODALITY.EVENING ? 'EXTENSION' : 'REGULAR',
+          nextModality === MODALITY.EVENING ? 'EVENING' : 'DAYTIME',
+          nextDuration ?? null,
+        ]
+      );
+    }
 
     await writeAudit(
       {

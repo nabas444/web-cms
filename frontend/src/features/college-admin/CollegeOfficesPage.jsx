@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createCollegeOffice,
   deactivateCollegeOffice,
@@ -25,6 +25,7 @@ import {
 } from '../../design-system/components/index.js';
 
 export function CollegeOfficesPage() {
+  const qc = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
   const [editingOffice, setEditingOffice] = useState(null);
   const [officeTypeId, setOfficeTypeId] = useState('');
@@ -118,6 +119,8 @@ export function CollegeOfficesPage() {
         setFeedback('College office created.');
       }
       closeFormDialog();
+      qc.invalidateQueries({ queryKey: ['admin-user-lookups'] });
+      qc.invalidateQueries({ queryKey: ['admin-office-lookups'] });
       await refetch();
     } catch (err) {
       setFormError(err?.message || 'Unable to save office.');
@@ -147,6 +150,8 @@ export function CollegeOfficesPage() {
       setDeactivateTarget(null);
       setDeactivateReason('');
       setFeedback('Office deactivated.');
+      qc.invalidateQueries({ queryKey: ['admin-user-lookups'] });
+      qc.invalidateQueries({ queryKey: ['admin-office-lookups'] });
       await refetch();
     } catch (err) {
       setDeactivateError(err?.message || 'Unable to deactivate office.');

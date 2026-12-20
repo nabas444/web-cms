@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   assignOfficerToAdminOffice,
   createAdminOffice,
@@ -29,6 +29,7 @@ import {
 } from '../../design-system/components/index.js';
 
 export function AdminOfficesPage() {
+  const qc = useQueryClient();
   const [collegeFilter, setCollegeFilter] = useState('ALL');
   const [formOpen, setFormOpen] = useState(false);
   const [editingOffice, setEditingOffice] = useState(null);
@@ -153,6 +154,8 @@ export function AdminOfficesPage() {
         setFeedback('Office created.');
       }
       closeFormDialog();
+      qc.invalidateQueries({ queryKey: ['admin-user-lookups'] });
+      qc.invalidateQueries({ queryKey: ['admin-office-lookups'] });
       await refetch();
     } catch (err) {
       setFormError(err?.message || 'Unable to save office.');
@@ -176,6 +179,8 @@ export function AdminOfficesPage() {
       setDeactivateTarget(null);
       setDeactivateReason('');
       setFeedback('Office deactivated and locked.');
+      qc.invalidateQueries({ queryKey: ['admin-user-lookups'] });
+      qc.invalidateQueries({ queryKey: ['admin-office-lookups'] });
       await refetch();
     } catch (err) {
       setDeactivateError(err?.message || 'Unable to deactivate office.');
@@ -190,6 +195,8 @@ export function AdminOfficesPage() {
     try {
       await reactivateAdminOffice(officeId);
       setFeedback('Office reactivated.');
+      qc.invalidateQueries({ queryKey: ['admin-user-lookups'] });
+      qc.invalidateQueries({ queryKey: ['admin-office-lookups'] });
       await refetch();
     } catch (err) {
       setErrMsg(err?.message || 'Unable to reactivate office.');

@@ -269,6 +269,21 @@ export function AcademicEntityDrawer({
   );
 }
 
+const QUALIFICATION_OPTIONS = [
+  { code: 'BACHELORS', label: "Bachelor's Degree (BA / BSc / BEd / LLB)", level: 'UNDERGRADUATE' },
+  { code: 'MD_DVM_PROFESSIONAL', label: 'Professional First Doctorate (MD / DDM / DVM)', level: 'UNDERGRADUATE' },
+  { code: 'DIPLOMA', label: 'Diploma', level: 'UNDERGRADUATE' },
+  { code: 'POSTGRADUATE_DIPLOMA', label: 'Postgraduate Diploma (PGDT)', level: 'GRADUATE' },
+  { code: 'MASTERS', label: "Master's Degree (MA / MSc / MBA / MPH / LLM)", level: 'GRADUATE' },
+  { code: 'PHD', label: 'Doctor of Philosophy (PhD)', level: 'GRADUATE' },
+  { code: 'SPECIALTY_CERTIFICATE', label: 'Specialty Certificate (Health Sciences)', level: 'GRADUATE' },
+  { code: 'SUBSPECIALTY_CERTIFICATE', label: 'Subspecialty Certificate / Fellowship', level: 'GRADUATE' },
+];
+
+function defaultQualificationForLevel(lvl) {
+  return lvl === 'GRADUATE' ? 'MASTERS' : 'BACHELORS';
+}
+
 /**
  * Add / Edit Dialog for College, Department, or Program.
  */
@@ -291,6 +306,7 @@ export function AcademicEntityFormDialog({
   const [departmentId, setDepartmentId] = useState('');
   const [programCode, setProgramCode] = useState('');
   const [level, setLevel] = useState('UNDERGRADUATE');
+  const [qualificationCode, setQualificationCode] = useState('BACHELORS');
   const [modality, setModality] = useState('REGULAR');
   const [durationYears, setDurationYears] = useState('');
   const [confirmRecode, setConfirmRecode] = useState(false);
@@ -308,7 +324,9 @@ export function AcademicEntityFormDialog({
       setCollegeId(initial.collegeId ? String(initial.collegeId) : initial.parent?.collegeId ? String(initial.parent.collegeId) : '');
       setDepartmentId(initial.departmentId ? String(initial.departmentId) : '');
       setProgramCode(initial.programCode ?? initial.code ?? '');
-      setLevel(initial.level || 'UNDERGRADUATE');
+      const initLevel = initial.level || 'UNDERGRADUATE';
+      setLevel(initLevel);
+      setQualificationCode(initial.qualificationCode || defaultQualificationForLevel(initLevel));
       setModality(initial.modality || 'REGULAR');
       setDurationYears(
         initial.durationYears !== null && initial.durationYears !== undefined
@@ -324,6 +342,7 @@ export function AcademicEntityFormDialog({
       setDepartmentId('');
       setProgramCode('');
       setLevel('UNDERGRADUATE');
+      setQualificationCode('BACHELORS');
       setModality('REGULAR');
       setDurationYears('');
     }
@@ -384,6 +403,7 @@ export function AcademicEntityFormDialog({
       name: name.trim(),
       programCode: programCode.trim() ? programCode.trim().toUpperCase() : null,
       level,
+      qualificationCode: qualificationCode || defaultQualificationForLevel(level),
       modality,
       durationYears: durationYears !== '' ? Number(durationYears) : null,
       ...(mode === 'edit' ? { confirmRecode, reason: reason.trim() || undefined } : {}),
@@ -554,23 +574,37 @@ export function AcademicEntityFormDialog({
                 id="as-prog-level"
                 label="Study level"
                 value={level}
-                onChange={(e) => setLevel(e.target.value)}
+                onChange={(e) => {
+                  const nextLevel = e.target.value;
+                  setLevel(nextLevel);
+                  setQualificationCode(defaultQualificationForLevel(nextLevel));
+                }}
                 options={[
                   { value: 'UNDERGRADUATE', label: 'Undergraduate' },
                   { value: 'GRADUATE', label: 'Graduate' },
                 ]}
               />
               <Select
-                id="as-prog-modality"
-                label="Workflow modality (BR-021)"
-                value={modality}
-                onChange={(e) => setModality(e.target.value)}
-                options={[
-                  { value: 'REGULAR', label: 'Regular' },
-                  { value: 'EVENING', label: 'Evening' },
-                ]}
+                id="as-prog-qualification"
+                label="Qualification type"
+                value={qualificationCode}
+                onChange={(e) => setQualificationCode(e.target.value)}
+                options={QUALIFICATION_OPTIONS.filter((q) => q.level === level).map((q) => ({
+                  value: q.code,
+                  label: q.label,
+                }))}
               />
             </div>
+            <Select
+              id="as-prog-modality"
+              label="Workflow modality"
+              value={modality}
+              onChange={(e) => setModality(e.target.value)}
+              options={[
+                { value: 'REGULAR', label: 'Regular' },
+                { value: 'EVENING', label: 'Evening' },
+              ]}
+            />
           </>
         )}
 

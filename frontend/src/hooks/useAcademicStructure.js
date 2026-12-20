@@ -47,6 +47,8 @@ export function useAcademicStructure({
   function invalidateAll() {
     qc.invalidateQueries({ queryKey: ACADEMIC_KEYS.all });
     qc.invalidateQueries({ queryKey: ['admin-colleges'] });
+    qc.invalidateQueries({ queryKey: ['admin-user-lookups'] });
+    qc.invalidateQueries({ queryKey: ['admin-office-lookups'] });
   }
 
   const overview = useQuery({

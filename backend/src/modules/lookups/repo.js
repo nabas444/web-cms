@@ -120,7 +120,7 @@ export async function findProgramsFiltered(
     params.push(Number(collegeId));
   }
   if (schoolUnitId !== null) {
-    where.push('p.school_unit_id = ?');
+    where.push('COALESCE(p.school_unit_id, d.school_unit_id) = ?');
     params.push(Number(schoolUnitId));
   }
   if (departmentId !== null) {
@@ -139,7 +139,7 @@ export async function findProgramsFiltered(
   const [programs] = await db.query(
     `SELECT p.program_id AS programId,
             p.college_id AS collegeId,
-            p.school_unit_id AS schoolUnitId,
+            COALESCE(p.school_unit_id, d.school_unit_id) AS schoolUnitId,
             p.department_id AS departmentId,
             p.name_en AS name,
             p.program_code AS programCode,
@@ -155,6 +155,7 @@ export async function findProgramsFiltered(
             p.source_url AS sourceUrl,
             p.research_notes AS researchNotes
        FROM program p
+       LEFT JOIN department d ON d.department_id = p.department_id
       WHERE ${where.join(' AND ')}
       ORDER BY p.name_en`,
     params

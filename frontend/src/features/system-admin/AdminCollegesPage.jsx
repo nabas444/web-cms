@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createCollege,
   createCollegeAdministrator,
@@ -28,6 +28,7 @@ const UNIT_TYPE_BADGE = {
 };
 
 export function AdminCollegesPage() {
+  const qc = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [adminTarget, setAdminTarget] = useState(null);
   const [code, setCode] = useState('');
@@ -107,6 +108,8 @@ export function AdminCollegesPage() {
       setCampus('');
       setUnitType('COLLEGE');
       setFeedback('Academic unit registered.');
+      qc.invalidateQueries({ queryKey: ['admin-user-lookups'] });
+      qc.invalidateQueries({ queryKey: ['admin-office-lookups'] });
       await refetch();
     } catch (err) {
       setErrMsg(err.message);

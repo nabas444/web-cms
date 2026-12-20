@@ -23,7 +23,7 @@ export function useUsersAdmin(filters = {}) {
   const lookupsQuery = useQuery({
     queryKey: ['admin-user-lookups'],
     queryFn: getUserLookups,
-    staleTime: 60_000,
+    staleTime: 0,
   });
 
   const invalidate = () => {
@@ -71,6 +71,7 @@ export function useUsersAdmin(filters = {}) {
     items: usersQuery.data?.items || [],
     summary: usersQuery.data?.summary || null,
     lookups: lookupsQuery.data || { colleges: [], campuses: [], departments: [], programs: [], offices: [] },
+    refetchLookups: lookupsQuery.refetch,
     isLoading: usersQuery.isLoading,
     error: usersQuery.error,
     refetch: usersQuery.refetch,
