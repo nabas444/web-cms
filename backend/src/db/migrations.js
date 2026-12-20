@@ -1,6 +1,7 @@
 import { getPool } from './pool.js';
 import { runReferenceDataMigrations } from './referenceSchemaMigrations.js';
 import { ensureCoreFormWorkflowCatalog } from './coreFormCatalogMigration.js';
+import { runPermissionFoundationMigration } from './permissionMigrations.js';
 
 /**
  * Idempotent additive schema migrations:
@@ -343,6 +344,7 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     ) ENGINE=InnoDB
   `);
 
+  await runPermissionFoundationMigration(db);
   await ensureCoreFormWorkflowCatalog(db);
 
   if (includeReferenceSchema) {

@@ -208,6 +208,8 @@ paths:
                 language: en
                 photoUrl: null
                 primaryRoleCode: ROLE_STUDENT
+                actingRoleCode: ROLE_STUDENT
+                effectivePermissions: [SUBMIT_REQUEST, USE_AI_ASSISTANT, VIEW_OWN_REQUESTS]
                 homePath: /student
                 headerChip: College of Natural and Computational Sciences · Student
                 assignments:
@@ -3413,6 +3415,13 @@ components:
         language: { type: string, enum: [en, am, om] }
         photoUrl: { type: string, nullable: true }
         primaryRoleCode: { $ref: '#/components/schemas/RoleCode' }
+        actingRoleCode:
+          $ref: '#/components/schemas/RoleCode'
+          description: 'The single role the caller is currently acting as (never a union across multiple assignments).'
+        effectivePermissions:
+          type: array
+          description: 'Sorted database-backed permission codes active for actingRoleCode only.'
+          items: { type: string }
         homePath:
           type: string
           description: 'Frontend route to land on after sign-in: /student, /office, /college or /admin'

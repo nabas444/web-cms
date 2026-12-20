@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { getEnv } from '../config/env.js';
+import { logger } from '../config/logger.js';
 import {
   verifySessionToken,
   signSessionToken,
@@ -7,6 +8,7 @@ import {
   getInactivityMinutes,
   validateResolvedRoleIntegrity,
 } from '../services/sessionService.js';
+import { getEffectivePermissionsForRole } from '../services/permissionService.js';
 import { recordSessionExpiredAudit } from '../services/auditService.js';
 import {
   extractLocationHint,
@@ -22,6 +24,7 @@ import { Errors, ERROR_CODES } from '../utils/errors.js';
 export function createSessionMiddleware({
   env = getEnv(),
   loadSessionById = findUserSessionById,
+  resolvePermissions = getEffectivePermissionsForRole,
 } = {}) {
   return async (req, res, next) => {
     try {
@@ -119,6 +122,19 @@ export function createSessionMiddleware({
         res.cookie(env.SESSION_COOKIE_NAME, token, cookieOptions({ env, maxAgeMs }));
       }
 
+      let effectivePermissions = [];
+      try {
+        effectivePermissions = await resolvePermissions(primary.role_code);
+      } catch (permErr) {
+        if (env.NODE_ENV !== 'test') {
+          logger.warn('Failed to load effective permissions for session', {
+            roleCode: primary.role_code,
+            message: permErr?.message || 'Unknown error',
+          });
+        }
+        effectivePermissions = [];
+      }
+
       req.auth = {
         userId: Number(record.user.user_id),
         sessionId,
@@ -126,7 +142,9 @@ export function createSessionMiddleware({
         assignments: record.assignments,
         primaryAssignment: primary,
         primaryRoleCode: primary.role_code,
+        actingRoleCode: primary.role_code,
         roleCodes: [...new Set(record.assignments.map((a) => a.role_code))],
+        effectivePermissions,
         student: record.student,
         unreadNotifications: record.unreadNotifications,
         expiresAt,

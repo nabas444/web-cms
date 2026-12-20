@@ -38,11 +38,13 @@ SET time_zone = '+00:00';
 -- 1. ROLES AND PERMISSIONS
 -- =====================================================================
 CREATE TABLE role (
-  role_id        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  role_code      VARCHAR(60)  NOT NULL,                -- stable id, never shown to users
-  default_title  VARCHAR(120) NOT NULL,                -- display label (BR-004)
-  is_approving   TINYINT(1)   NOT NULL DEFAULT 0,      -- may approve or return tasks
-  is_pilot       TINYINT(1)   NOT NULL DEFAULT 1,
+  role_id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  role_code           VARCHAR(60)  NOT NULL,                -- stable id, never shown to users
+  default_title       VARCHAR(120) NOT NULL,                -- display label (BR-004)
+  is_approving        TINYINT(1)   NOT NULL DEFAULT 0,      -- may approve or return tasks
+  is_pilot            TINYINT(1)   NOT NULL DEFAULT 1,
+  permissions_version INT UNSIGNED NOT NULL DEFAULT 1,
+  updated_at          DATETIME(3)  NULL,
   PRIMARY KEY (role_id),
   UNIQUE KEY uq_role_code (role_code)
 ) ENGINE=InnoDB;
@@ -1196,25 +1198,32 @@ INSERT INTO permission (permission_code, description, is_pilot) VALUES
  ('MANAGE_WORKFLOWS',                'Edit and publish workflow versions and cross-college scope rules', 1),
  ('MANAGE_PLATFORM_SETTINGS',        'Edit platform settings, deadlines and reminder times', 1),
  ('IMPORT_DATA',                     'Import colleges, programs, departments and students', 1),
- ('MONITOR_AGGREGATES',              'Read platform aggregates (never request content)', 0),
+ ('MONITOR_AGGREGATES',              'Read platform aggregates (never request content)', 1),
+ ('MANAGE_ROLES_PERMISSIONS',        'View and edit permissions assigned to each role', 1),
+ ('MANAGE_ACADEMIC_STRUCTURE',       'Manage colleges, schools, departments, and programs', 1),
+ ('MANAGE_PROPOSALS',                'Review and decide college proposals and student reports', 1),
+ ('MANAGE_KNOWLEDGE_BASE',           'Upload, approve, and manage clearance assistant knowledge documents', 1),
+ ('SUBMIT_PROPOSALS',                'Submit proposals and student reports to the System Administrator', 1),
+ ('USE_AI_ASSISTANT',                'Ask questions using the Clearance Assistant', 1),
  ('TRANSFER_RECORDS',                'Transfer eligible undergraduate records to central records', 0),
  ('ACKNOWLEDGE_TRANSFER',            'Acknowledge or return an incoming transfer', 0),
  ('SEARCH_ARCHIVE',                  'Search and open the central archive', 0),
  ('MANAGE_KENNEDY_STAFF',            'Manage Kennedy Library staff and queue', 0);
 
--- Role to permission matrix (read-only view in the pilot; SA-10 editor is post-pilot).
+-- Role to permission matrix defaults.
 INSERT INTO role_permission (role_id, permission_id)
 SELECT r.role_id, p.permission_id FROM role r JOIN permission p
- WHERE (r.role_code = 'ROLE_STUDENT' AND p.permission_code IN ('SUBMIT_REQUEST','VIEW_OWN_REQUESTS'))
+ WHERE (r.role_code = 'ROLE_STUDENT' AND p.permission_code IN ('SUBMIT_REQUEST','VIEW_OWN_REQUESTS','USE_AI_ASSISTANT'))
     OR (r.is_approving = 1 AND p.permission_code IN ('VIEW_TASK_QUEUE','APPROVE_RETURN_TASK'))
     OR (r.role_code = 'ROLE_CAMPUS_POLICE_OFFICER' AND p.permission_code IN ('VERIFY_PAYMENT_1','VIEW_STUDENT_PHOTO'))
     OR (r.role_code = 'ROLE_REGISTRAR_OFFICER' AND p.permission_code IN ('VERIFY_PAYMENT_2','VIEW_COMPLETED_RECORDS'))
     OR (r.role_code = 'ROLE_COLLEGE_ADMIN' AND p.permission_code IN
         ('MONITOR_COLLEGE_REQUESTS','REASSIGN_TASK','SEND_REMINDER','MANAGE_OFFICES_OFFICERS','MANAGE_COLLEGE_SETTINGS',
-         'VIEW_COMPLETED_RECORDS','MARK_RECORD_FILED','READ_AUDIT_COLLEGE','PUBLISH_ANNOUNCEMENT_COLLEGE','TRANSFER_RECORDS'))
+         'VIEW_COMPLETED_RECORDS','MARK_RECORD_FILED','PUBLISH_ANNOUNCEMENT_COLLEGE','SUBMIT_PROPOSALS','TRANSFER_RECORDS'))
     OR (r.role_code = 'ROLE_SYSTEM_ADMIN' AND p.permission_code IN
-        ('MANAGE_COLLEGES','MANAGE_ROLE_ASSIGNMENTS','MANAGE_DISPLAY_TITLES','MANAGE_WORKFLOWS','MANAGE_PLATFORM_SETTINGS',
-         'IMPORT_DATA','READ_AUDIT_GLOBAL','PUBLISH_ANNOUNCEMENT_UNIVERSITY','MONITOR_AGGREGATES'))
+        ('MANAGE_COLLEGES','MANAGE_ACADEMIC_STRUCTURE','MANAGE_ROLE_ASSIGNMENTS','MANAGE_ROLES_PERMISSIONS',
+         'MANAGE_DISPLAY_TITLES','MANAGE_WORKFLOWS','MANAGE_PLATFORM_SETTINGS','IMPORT_DATA','MANAGE_PROPOSALS',
+         'MANAGE_KNOWLEDGE_BASE','READ_AUDIT_GLOBAL','PUBLISH_ANNOUNCEMENT_UNIVERSITY','MONITOR_AGGREGATES'))
     OR (r.role_code = 'ROLE_KENNEDY_LIBRARY_ADMIN' AND p.permission_code = 'MANAGE_KENNEDY_STAFF')
     OR (r.role_code = 'ROLE_CENTRAL_RECORDS' AND p.permission_code IN ('ACKNOWLEDGE_TRANSFER','SEARCH_ARCHIVE'));
 
@@ -1487,6 +1496,7 @@ INSERT INTO system_configuration (config_key, scope_type, value_json) VALUES
  ('knowledge.index_retry_limit',    'PLATFORM', JSON_OBJECT('value', 3));
 
 INSERT INTO schema_migration (version, description) VALUES ('001', 'Chatbot and knowledge base');
+INSERT IGNORE INTO schema_migration (version, description) VALUES ('003', 'Role permissions foundation and additive defaults');
 CREATE TABLE IF NOT EXISTS user_session (
   session_id                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id                    BIGINT UNSIGNED NOT NULL,
