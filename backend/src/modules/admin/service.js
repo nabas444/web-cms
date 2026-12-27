@@ -12,7 +12,10 @@ import {
 } from '../college/service.js';
 import { assertNoStudentStaffConflict } from '../../services/sessionService.js';
 import { formatFormNoLabel } from '../forms/service.js';
-import { resolveStageOffice } from '../../engine/routeResolver.js';
+import {
+  listWorkflowsStudio,
+  getWorkflowStudioDetail,
+} from './workflowStudioService.js';
 import {
   isExplicitPagination,
   parsePagination,
@@ -1077,138 +1080,11 @@ export async function setDisplayTitle(auth, roleId, { title }) {
 }
 
 export async function listWorkflows() {
-  const [rows] = await getPool().query(
-    `SELECT ft.form_type_id, ft.type_code, ft.name_en, ft.official_form_no, ft.form_no_status,
-            wd.workflow_id, wd.version_no, wd.status AS workflow_status, wd.effective_from,
-            (SELECT COUNT(*) FROM workflow_stage ws WHERE ws.workflow_id = wd.workflow_id) AS stage_count
-       FROM form_type ft
-       LEFT JOIN workflow_definition wd ON wd.form_type_id = ft.form_type_id AND wd.status = 'ACTIVE'
-      ORDER BY ft.form_type_id`
-  );
-  return rows.map((r) => ({
-    formTypeId: Number(r.form_type_id),
-    typeCode: r.type_code,
-    name: r.name_en,
-    formNoLabel: formatFormNoLabel(r.official_form_no, r.form_no_status),
-    activeWorkflowId: r.workflow_id ? Number(r.workflow_id) : null,
-    activeVersionNo: r.version_no ? Number(r.version_no) : null,
-    stageCount: Number(r.stage_count ?? 0),
-  }));
+  return listWorkflowsStudio();
 }
 
 export async function getWorkflowDetail(typeCode) {
-  const db = getPool();
-  const [[ft]] = await db.query('SELECT * FROM form_type WHERE type_code = ? LIMIT 1', [typeCode]);
-  if (!ft) throw Errors.notFound();
-
-  const [versions] = await db.query(
-    'SELECT * FROM workflow_definition WHERE form_type_id = ? ORDER BY version_no DESC',
-    [ft.form_type_id]
-  );
-
-  const enriched = [];
-  for (const v of versions) {
-    const [stages] = await db.query(
-      `SELECT ws.*, ot.type_code AS office_type_code, ot.default_title_en AS office_type_title,
-              r.role_code, r.default_title AS role_title
-         FROM workflow_stage ws
-         JOIN office_type ot ON ot.office_type_id = ws.office_type_id
-         JOIN role r ON r.role_id = ws.responsible_role_id
-        WHERE ws.workflow_id = ?
-        ORDER BY ws.sequence_no`,
-      [v.workflow_id]
-    );
-    enriched.push({
-      workflowId: Number(v.workflow_id),
-      versionNo: Number(v.version_no),
-      status: v.status,
-      effectiveFrom: v.effective_from ? String(v.effective_from).slice(0, 10) : null,
-      changeNote: v.change_note ?? null,
-      stages: stages.map((s) => ({
-        stageId: Number(s.stage_id),
-        sequenceNo: Number(s.sequence_no),
-        officeTypeId: Number(s.office_type_id),
-        officeTypeCode: s.office_type_code,
-        officeTypeTitle: s.title_en || s.office_type_title,
-        roleCode: s.role_code,
-        roleTitle: s.role_title,
-        conditionType: s.condition_type,
-        conditionField: s.condition_field ?? null,
-        isMandatory: Boolean(s.is_mandatory),
-        isLockedLast: Boolean(s.is_locked_last),
-      })),
-    });
-  }
-
-  const activeVersion = enriched.find((v) => v.status === 'ACTIVE') || null;
-  let unreadyColleges = [];
-  if (activeVersion && activeVersion.stages.length > 0) {
-    const [activeStages] = await db.query(
-      `SELECT ws.*, ot.type_code AS office_type_code, ot.default_title_en AS default_office_title,
-              ot.is_department_scoped
-         FROM workflow_stage ws
-         JOIN office_type ot ON ot.office_type_id = ws.office_type_id
-        WHERE ws.workflow_id = ? AND ws.condition_type = 'ALWAYS'
-        ORDER BY ws.sequence_no`,
-      [activeVersion.workflowId]
-    );
-    const [[colleges], [offices], [ccs], [staffedRows]] = await Promise.all([
-      db.query("SELECT college_id, code, name_en, campus FROM college WHERE status = 'ACTIVE' ORDER BY code"),
-      db.query("SELECT * FROM office WHERE status = 'ACTIVE'"),
-      db.query("SELECT * FROM cross_college_scope WHERE status = 'ACTIVE'"),
-      db.query('SELECT DISTINCT office_id FROM v_active_role_assignment WHERE is_approving = 1'),
-    ]);
-    const staffedSet = new Set(staffedRows.map((r) => Number(r.office_id)));
-
-    for (const col of colleges) {
-      const colId = Number(col.college_id);
-      const missingOffices = [];
-      for (const stage of activeStages) {
-        if (stage.is_department_scoped) continue;
-        const { office } = resolveStageOffice({
-          stage,
-          formTypeId: ft.form_type_id,
-          formTypeCode: ft.type_code,
-          student: { college: { collegeId: colId, campus: col.campus || '' }, departmentId: null },
-          offices,
-          crossCollegeScopes: ccs,
-        });
-        const label = stage.title_en || office?.title_en || stage.default_office_title;
-        if (!office) {
-          missingOffices.push({
-            officeTypeCode: stage.office_type_code,
-            officeTitle: label,
-            reason: 'NO_ACTIVE_OFFICE',
-          });
-        } else if (!staffedSet.has(Number(office.office_id))) {
-          missingOffices.push({
-            officeTypeCode: stage.office_type_code,
-            officeTitle: label,
-            officeId: Number(office.office_id),
-            reason: 'NO_ACTIVE_OFFICER',
-          });
-        }
-      }
-      if (missingOffices.length > 0) {
-        unreadyColleges.push({
-          collegeId: colId,
-          collegeCode: col.code,
-          collegeName: col.name_en,
-          campus: col.campus ?? null,
-          missingOffices,
-        });
-      }
-    }
-  }
-
-  return {
-    formTypeId: Number(ft.form_type_id),
-    typeCode: ft.type_code,
-    name: ft.name_en,
-    formNoLabel: formatFormNoLabel(ft.official_form_no, ft.form_no_status),
-    versions: enriched,
-    unreadyColleges,
-  };
+  return getWorkflowStudioDetail(typeCode);
 }
 
 export async function checkWorkflowDraft(workflowId) {

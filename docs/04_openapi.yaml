@@ -3207,6 +3207,38 @@ paths:
                         effectiveFrom: { type: string, format: date, nullable: true }
                         changeNote: { type: string, nullable: true }
         '404': { $ref: '#/components/responses/NotFound' }
+  /admin/workflows/{typeCode}/compare:
+    get:
+      tags: [Admin]
+      summary: Compare two versions of a clearance workflow
+      operationId: compareWorkflowVersions
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/TypeCode' }
+        - name: from
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: to
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Added, removed, changed, and unchanged stages between the two versions
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/workflows/{typeCode}/preview:
+    post:
+      tags: [Admin]
+      summary: Read-only route preview for a hypothetical student context (creates no data)
+      operationId: previewWorkflowRoute
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/TypeCode' }
+      responses:
+        '200':
+          description: Resolved offices, readiness status, and blockers without modifying the database
+        '404': { $ref: '#/components/responses/NotFound' }
   /admin/workflows/versions/{workflowId}/check:
     post:
       tags: [Admin]

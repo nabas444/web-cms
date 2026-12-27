@@ -51,6 +51,7 @@ import {
   crossCollegeRuleSchema,
   crossCollegeRuleStatusSchema,
   setupKennedyRulesSchema,
+  previewWorkflowRouteSchema,
 } from './schemas.js';
 import { decideAdminProposalSchema } from '../proposals/schemas.js';
 import {
@@ -143,6 +144,10 @@ import {
   getCrossCollegeCoverageGrid,
   setupStandardKennedyRules,
 } from './crossCollegeService.js';
+import {
+  compareWorkflowVersions,
+  previewWorkflowRoute,
+} from './workflowStudioService.js';
 import {
   MAX_IMPORT_FILE_BYTES,
   assertValidImportUpload,
@@ -509,6 +514,24 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
 
   router.get('/workflows', ...workflowsGuard, wrap(() => listWorkflows()));
   router.get('/workflows/:typeCode', ...workflowsGuard, wrap((req) => getWorkflowDetail(req.params.typeCode)));
+  router.get(
+    '/workflows/:typeCode/compare',
+    ...workflowsGuard,
+    wrap((req) => {
+      const fromWorkflowId = Number(req.query.from);
+      const toWorkflowId = Number(req.query.to);
+      if (!Number.isInteger(fromWorkflowId) || fromWorkflowId <= 0 || !Number.isInteger(toWorkflowId) || toWorkflowId <= 0) {
+        throw Errors.validation('Provide valid positive integer "from" and "to" workflow version IDs.');
+      }
+      return compareWorkflowVersions(req.params.typeCode, { fromWorkflowId, toWorkflowId });
+    })
+  );
+  router.post(
+    '/workflows/:typeCode/preview',
+    ...workflowsGuard,
+    validateBody(previewWorkflowRouteSchema),
+    wrap((req) => previewWorkflowRoute(req.params.typeCode, req.body))
+  );
   router.post(
     '/workflows/versions/:workflowId/check',
     ...workflowsGuard,

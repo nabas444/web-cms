@@ -177,6 +177,14 @@ export function getWorkflowDetail(typeCode) {
   return apiRequest(`/admin/workflows/${typeCode}`);
 }
 
+export function compareWorkflowVersions(typeCode, { from, to }) {
+  return apiRequest(`/admin/workflows/${typeCode}/compare${toQuery({ from, to })}`);
+}
+
+export function previewWorkflowRoute(typeCode, payload) {
+  return apiRequest(`/admin/workflows/${typeCode}/preview`, { method: 'POST', body: payload });
+}
+
 export function listCrossCollegeScopes() {
   return apiRequest('/admin/cross-college-scopes');
 }

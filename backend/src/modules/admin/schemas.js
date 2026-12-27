@@ -353,3 +353,15 @@ export const setupKennedyRulesSchema = z.object({
   dryRun: z.boolean().optional().default(true),
   officeId: z.number().int().positive().optional().nullable(),
 });
+
+export const previewWorkflowRouteSchema = z.object({
+  collegeId: z.number().int().positive(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  programId: z.number().int().positive().optional().nullable(),
+  isForeign: z.boolean().optional().default(false),
+  sponsorshipStatus: z
+    .enum(['GOVERNMENT_SPONSORED', 'SELF_SPONSORED', 'FOREIGN'])
+    .optional()
+    .nullable(),
+  workflowId: z.number().int().positive().optional().nullable(),
+});
