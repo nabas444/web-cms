@@ -59,7 +59,8 @@ describe('OfficeDashboardPage (work-queue-first, office-tailored, BR-028/BR-050)
     expect(await screen.findByText('Awaiting Final Sign-Off')).toBeTruthy();
     expect(screen.getByText('Clearance requests awaiting action')).toBeTruthy();
     expect(screen.getByText('Waiting on Earlier Offices')).toBeTruthy();
-    expect(screen.getByText(/Sequential gating active \(BR-028, BR-050\)/i)).toBeTruthy();
+    expect(screen.getByText('Sequential gating active')).toBeTruthy();
+    expect(screen.queryByText(/BR-028|BR-050/i)).toBeNull();
     expect(screen.getByRole('link', { name: 'Completed records' })).toBeTruthy();
 
     // Waiting task must show Inspect (waiting) and zero Approve actions
