@@ -46,6 +46,16 @@ const OFFICE_PROFILES = {
     decidedLabel: 'Approved by Department',
     deadlineBadge: 'Department',
   },
+  DEAN_OF_STUDENTS: {
+    subtitle: 'Dean of Students obligations and Lost Student ID verification.',
+    queueTitle: 'Clearance requests awaiting action',
+    queueSubtitle: 'First stage for Lost Student ID requests.',
+    pendingLabel: 'Awaiting Dean of Students Check',
+    overdueLabel: 'Overdue Dean of Students Reviews',
+    resubmittedLabel: 'Resubmitted Checks',
+    decidedLabel: 'Cleared by Dean of Students',
+    deadlineBadge: 'Dean of Students',
+  },
   STUDENT_SERVICES: {
     subtitle: 'Dormitory, cafeteria, and student services obligations.',
     queueTitle: 'Clearance requests awaiting action',

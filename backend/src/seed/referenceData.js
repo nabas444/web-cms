@@ -112,8 +112,14 @@ export async function seedReferenceData(conn, dates, org) {
       { seq: 8, ot: 'REGISTRAR', role: 'ROLE_REGISTRAR_OFFICER', cond: 'ALWAYS', lockedLast: 1 },
     ],
     LOST_ID: [
-      { seq: 1, ot: 'STUDENT_SERVICES', role: 'ROLE_STUDENT_SERVICES_OFFICER', cond: 'ALWAYS' },
-      { seq: 2, ot: 'LIBRARY', role: 'ROLE_LIBRARY_OFFICER', cond: 'ALWAYS' },
+      { seq: 1, ot: 'DEAN_OF_STUDENTS', role: 'ROLE_DEAN_OF_STUDENTS_OFFICER', cond: 'ALWAYS' },
+      {
+        seq: 2,
+        ot: 'LIBRARY',
+        role: 'ROLE_LIBRARY_OFFICER',
+        cond: 'ALWAYS',
+        titleEn: 'Library Chief of Circulation',
+      },
       { seq: 3, ot: 'STUDENT_BUSINESS_AFFAIRS', role: 'ROLE_STUDENT_BUSINESS_AFFAIRS_OFFICER', cond: 'ALWAYS' },
       { seq: 4, ot: 'CAMPUS_POLICE', role: 'ROLE_CAMPUS_POLICE_OFFICER', cond: 'ALWAYS' },
       { seq: 5, ot: 'REGISTRAR', role: 'ROLE_REGISTRAR_OFFICER', cond: 'ALWAYS', lockedLast: 1 },
@@ -136,9 +142,12 @@ export async function seedReferenceData(conn, dates, org) {
       await conn.query(
         `INSERT INTO workflow_stage
            (workflow_id, sequence_no, office_type_id, responsible_role_id, condition_type,
-            condition_field, condition_value, is_mandatory, is_locked_last)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-         ON DUPLICATE KEY UPDATE office_type_id = VALUES(office_type_id)`,
+            condition_field, condition_value, is_mandatory, is_locked_last, title_en)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           office_type_id = VALUES(office_type_id),
+           responsible_role_id = VALUES(responsible_role_id),
+           title_en = VALUES(title_en)`,
         [
           wf.workflow_id,
           s.seq,
@@ -148,6 +157,7 @@ export async function seedReferenceData(conn, dates, org) {
           s.field ?? null,
           s.val ?? null,
           s.lockedLast ?? 0,
+          s.titleEn ?? null,
         ]
       );
     }

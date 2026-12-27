@@ -12,6 +12,7 @@ import {
 } from '../college/service.js';
 import { assertNoStudentStaffConflict } from '../../services/sessionService.js';
 import { formatFormNoLabel } from '../forms/service.js';
+import { resolveStageOffice } from '../../engine/routeResolver.js';
 import {
   isExplicitPagination,
   parsePagination,
@@ -1139,12 +1140,74 @@ export async function getWorkflowDetail(typeCode) {
     });
   }
 
+  const activeVersion = enriched.find((v) => v.status === 'ACTIVE') || null;
+  let unreadyColleges = [];
+  if (activeVersion && activeVersion.stages.length > 0) {
+    const [activeStages] = await db.query(
+      `SELECT ws.*, ot.type_code AS office_type_code, ot.default_title_en AS default_office_title,
+              ot.is_department_scoped
+         FROM workflow_stage ws
+         JOIN office_type ot ON ot.office_type_id = ws.office_type_id
+        WHERE ws.workflow_id = ? AND ws.condition_type = 'ALWAYS'
+        ORDER BY ws.sequence_no`,
+      [activeVersion.workflowId]
+    );
+    const [[colleges], [offices], [ccs], [staffedRows]] = await Promise.all([
+      db.query("SELECT college_id, code, name_en, campus FROM college WHERE status = 'ACTIVE' ORDER BY code"),
+      db.query("SELECT * FROM office WHERE status = 'ACTIVE'"),
+      db.query("SELECT * FROM cross_college_scope WHERE status = 'ACTIVE'"),
+      db.query('SELECT DISTINCT office_id FROM v_active_role_assignment WHERE is_approving = 1'),
+    ]);
+    const staffedSet = new Set(staffedRows.map((r) => Number(r.office_id)));
+
+    for (const col of colleges) {
+      const colId = Number(col.college_id);
+      const missingOffices = [];
+      for (const stage of activeStages) {
+        if (stage.is_department_scoped) continue;
+        const { office } = resolveStageOffice({
+          stage,
+          formTypeId: ft.form_type_id,
+          formTypeCode: ft.type_code,
+          student: { college: { collegeId: colId, campus: col.campus || '' }, departmentId: null },
+          offices,
+          crossCollegeScopes: ccs,
+        });
+        const label = stage.title_en || office?.title_en || stage.default_office_title;
+        if (!office) {
+          missingOffices.push({
+            officeTypeCode: stage.office_type_code,
+            officeTitle: label,
+            reason: 'NO_ACTIVE_OFFICE',
+          });
+        } else if (!staffedSet.has(Number(office.office_id))) {
+          missingOffices.push({
+            officeTypeCode: stage.office_type_code,
+            officeTitle: label,
+            officeId: Number(office.office_id),
+            reason: 'NO_ACTIVE_OFFICER',
+          });
+        }
+      }
+      if (missingOffices.length > 0) {
+        unreadyColleges.push({
+          collegeId: colId,
+          collegeCode: col.code,
+          collegeName: col.name_en,
+          campus: col.campus ?? null,
+          missingOffices,
+        });
+      }
+    }
+  }
+
   return {
     formTypeId: Number(ft.form_type_id),
     typeCode: ft.type_code,
     name: ft.name_en,
     formNoLabel: formatFormNoLabel(ft.official_form_no, ft.form_no_status),
     versions: enriched,
+    unreadyColleges,
   };
 }
 

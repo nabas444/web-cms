@@ -3,6 +3,7 @@ const OFFICER_SHORT_TITLES = {
   LIBRARY: 'Library',
   FINANCIAL_SERVICES: 'Finance',
   DEPARTMENT: 'Department',
+  DEAN_OF_STUDENTS: 'Dean of Students',
   STUDENT_SERVICES: 'Student Svc',
   STUDENT_BUSINESS_AFFAIRS: 'Business Affairs',
   CAMPUS_POLICE: 'Campus Police',

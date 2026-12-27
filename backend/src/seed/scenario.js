@@ -135,6 +135,7 @@ export const DEMO_PEOPLE = {
     { email: 'samuel.mekonnen@aau.edu.et', fullName: 'Ato Samuel Mekonnen', roleCode: 'ROLE_COLLEGE_ADMIN', scopeType: 'COLLEGE', collegeCode: 'CNCS' },
     { email: 'almaz.negash@aau.edu.et', fullName: 'W/ro Almaz Negash', roleCode: 'ROLE_COLLEGE_ADMIN', scopeType: 'COLLEGE', collegeCode: 'CSS' },
     { email: 'meron.alemu@aau.edu.et', fullName: 'Meron Alemu', roleCode: 'ROLE_DEPARTMENT_OFFICER', scopeType: 'OFFICE', collegeCode: 'CNCS', officeType: 'DEPARTMENT', department: 'Information Science' },
+    { email: 'dawit.girma@aau.edu.et', fullName: 'Dawit Girma', roleCode: 'ROLE_DEAN_OF_STUDENTS_OFFICER', scopeType: 'OFFICE', collegeCode: 'CNCS', officeType: 'DEAN_OF_STUDENTS' },
     { email: 'abel.tesfaye@aau.edu.et', fullName: 'Abel Tesfaye', roleCode: 'ROLE_STUDENT_SERVICES_OFFICER', scopeType: 'OFFICE', collegeCode: 'CNCS', officeType: 'STUDENT_SERVICES' },
     { email: 'yared.tilahun@aau.edu.et', fullName: 'Yared Tilahun', roleCode: 'ROLE_LIBRARY_OFFICER', scopeType: 'OFFICE', collegeCode: 'CNCS', officeType: 'LIBRARY' },
     { email: 'tigist.bekele@aau.edu.et', fullName: 'Tigist Bekele', roleCode: 'ROLE_LIBRARY_OFFICER', scopeType: 'CROSS_COLLEGE', officeKey: 'KENNEDY_LIBRARY' },

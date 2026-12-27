@@ -92,6 +92,14 @@ export function AdminOfficesPage() {
     return (lookups?.departments || []).filter((d) => String(d.collegeId) === String(collegeFilter));
   }, [lookups, collegeFilter]);
 
+  const selectedOfficeType = useMemo(
+    () =>
+      (lookups?.officeTypes || []).find((ot) => String(ot.officeTypeId) === String(officeTypeId)) ||
+      null,
+    [lookups, officeTypeId]
+  );
+  const isLibraryOfficeType = selectedOfficeType?.typeCode === 'LIBRARY';
+
   const filteredDepts = useMemo(() => {
     const cid = scopeType === 'COLLEGE' ? Number(collegeId) : 0;
     if (!cid) return [];
@@ -636,7 +644,7 @@ export function AdminOfficesPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <Select
               id="admin-office-scope"
-              label="Office scope"
+              label={isLibraryOfficeType ? 'Library kind' : 'Office scope'}
               required
               disabled={Boolean(editingOffice && Number(editingOffice.openTasks || 0) > 0)}
               value={scopeType}
@@ -646,12 +654,25 @@ export function AdminOfficesPage() {
                   setCollegeId('');
                   setDepartmentId('');
                   setIsLockedByAdmin(true);
+                  if (isLibraryOfficeType && !editingOffice && !title.trim()) {
+                    setTitle('Library Chief of Circulation (Kennedy Library)');
+                  }
                 }
               }}
-              options={[
-                { value: 'COLLEGE', label: 'College office' },
-                { value: 'CROSS_COLLEGE', label: 'University-wide (Cross-college)' },
-              ]}
+              options={
+                isLibraryOfficeType
+                  ? [
+                      { value: 'COLLEGE', label: 'College-level Library (own college only)' },
+                      {
+                        value: 'CROSS_COLLEGE',
+                        label: 'Cross-college / University-wide Library (Kennedy · Library Chief of Circulation)',
+                      },
+                    ]
+                  : [
+                      { value: 'COLLEGE', label: 'College office' },
+                      { value: 'CROSS_COLLEGE', label: 'University-wide (Cross-college)' },
+                    ]
+              }
             />
             <Select
               id="admin-office-type"
@@ -669,6 +690,13 @@ export function AdminOfficesPage() {
               ]}
             />
           </div>
+          {isLibraryOfficeType && (
+            <InfoBanner tone="info">
+              {scopeType === 'CROSS_COLLEGE'
+                ? 'Cross-college Library (located at 6 Kilo) serves students from all colleges for Lost Student ID and Graduate clearance, and 6 Kilo colleges for Undergraduate and Evening clearance.'
+                : 'College-level Library serves only students in the selected college for Undergraduate and Evening clearance. Lost Student ID requests always route to the cross-college Library Chief of Circulation.'}
+            </InfoBanner>
+          )}
           {scopeType === 'COLLEGE' && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Select
@@ -711,7 +739,13 @@ export function AdminOfficesPage() {
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. CNCS Campus Police Office"
+            placeholder={
+              isLibraryOfficeType && scopeType === 'CROSS_COLLEGE'
+                ? 'e.g. Library Chief of Circulation (Kennedy Library)'
+                : isLibraryOfficeType
+                  ? 'e.g. CNCS College Library'
+                  : 'e.g. CNCS Dean of Students Office'
+            }
           />
           <Checkbox
             id="admin-office-locked"
