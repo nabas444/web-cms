@@ -124,27 +124,18 @@ export async function seedPeople(conn, dates, org, ref) {
       );
       if (!uPhoto?.photo_file_id) {
         const avatarBytes = await fs.readFile(DEMO_AVATAR_PATH);
-        const stored = await saveUploadedFile({
-          buffer: avatarBytes,
-          originalName: 'demo-student-avatar.png',
-          mimeType: 'image/png',
-          subDir: 'photos',
-        });
-        const [fRes] = await conn.query(
-          `INSERT INTO uploaded_file
-             (purpose, uploaded_by, original_name, stored_path, mime_type, size_bytes, checksum_sha256, version_no, is_current)
-           VALUES ('USER_PHOTO', ?, ?, ?, ?, ?, ?, 1, 1)`,
-          [
-            lostIdStudentId,
-            stored.originalName,
-            stored.storedPath,
-            stored.mimeType,
-            stored.sizeBytes,
-            stored.checksumSha256,
-          ]
+        const stored = await saveUploadedFile(
+          {
+            purpose: 'USER_PHOTO',
+            uploadedBy: lostIdStudentId,
+            originalName: 'demo-student-avatar.png',
+            mimeType: 'image/png',
+            buffer: avatarBytes,
+          },
+          { db: conn }
         );
         await conn.query('UPDATE user_account SET photo_file_id = ? WHERE user_id = ?', [
-          fRes.insertId,
+          stored.fileId,
           lostIdStudentId,
         ]);
       }
