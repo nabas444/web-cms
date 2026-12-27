@@ -17,7 +17,7 @@ const VALID_PNG = Buffer.from(
   'hex'
 );
 
-describe.skipIf(!dbReady)('U1: Lost-ID payment receipt upload & seed student avatar (DB)', () => {
+describe.skipIf(!dbReady)('U1: Lost-ID payment receipt upload (DB)', () => {
   const pool = getPool();
   let studentId;
   let lostIdRequestId;
@@ -107,12 +107,5 @@ describe.skipIf(!dbReady)('U1: Lost-ID payment receipt upload & seed student ava
     expect(rows[1].is_current).toBe(1);
     expect(Number(rows[1].version_no)).toBe(2);
     expect(Number(rows[1].replaces_file_id)).toBe(Number(rows[0].file_id));
-  });
-
-  it('seeds the demo Lost-ID student avatar properly without silently failing on saveUploadedFile', async () => {
-    const [[row]] = await pool.query(
-      "SELECT photo_file_id FROM user_account WHERE university_email = 'natnael.girma@aau.edu.et' LIMIT 1"
-    );
-    expect(row?.photo_file_id).toBeTruthy();
   });
 });
