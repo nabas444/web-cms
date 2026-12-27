@@ -351,3 +351,53 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     await runReferenceDataMigrations(db);
   }
 }
+
+const MIGRATION_LOCK_NAME = 'aau_migrations';
+
+/**
+ * Runs idempotent boot migrations (and one-time verified AAU reference data seeding)
+ * under a MySQL advisory lock so concurrent container starts never race DDL.
+ * Throws on failure or lock timeout so callers can abort server startup.
+ */
+export async function runStartupMigrationsWithLock({
+  db = getPool(),
+  migrateFn = runIdempotentMigrations,
+  seedRefFn = null,
+  lockName = MIGRATION_LOCK_NAME,
+  timeoutSeconds = 60,
+} = {}) {
+  const conn = await db.getConnection();
+  let lockAcquired = false;
+  try {
+    const [[lockRow]] = await conn.query('SELECT GET_LOCK(?, ?) AS acquired', [
+      lockName,
+      Number(timeoutSeconds),
+    ]);
+    lockAcquired = Number(lockRow?.acquired ?? 0) === 1;
+    if (!lockAcquired) {
+      throw new Error(`Failed to acquire MySQL migration advisory lock "${lockName}" within ${timeoutSeconds}s.`);
+    }
+
+    await migrateFn(db);
+
+    if (typeof seedRefFn === 'function') {
+      const [[marker]] = await db.query(
+        "SELECT COUNT(*) AS cnt FROM schema_migration WHERE version = '002'"
+      );
+      if (Number(marker?.cnt ?? 0) === 0) {
+        const res = await seedRefFn(db);
+        return { seededReferenceData: true, counts: res?.counts ?? null };
+      }
+    }
+    return { seededReferenceData: false };
+  } finally {
+    if (lockAcquired) {
+      try {
+        await conn.query('SELECT RELEASE_LOCK(?)', [lockName]);
+      } catch {
+        // Lock releases automatically when connection closes
+      }
+    }
+    conn.release();
+  }
+}
