@@ -163,7 +163,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   const inviteLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
   const uploadCsv = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_IMPORT_FILE_BYTES },
+    limits: { fileSize: MAX_IMPORT_FILE_BYTES, files: 1, fields: 20, fieldSize: 64 * 1024 },
   }).single('file');
 
   const wrap = (fn) => async (req, res, next) => {

@@ -28,7 +28,7 @@ export function buildAiAdminRouter({ sessionMiddleware = requireSession, env = n
   ];
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 20 * 1024 * 1024 },
+    limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 20, fieldSize: 64 * 1024 },
   }).single('file');
 
   router.get('/knowledge-store', ...sysAdmin, async (_req, res, next) => {

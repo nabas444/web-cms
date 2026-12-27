@@ -16,6 +16,25 @@ export function errorHandler(err, _req, res, _next) {
     return res.status(err.status).json(err.toEnvelope());
   }
 
+  if (err?.name === 'MulterError') {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({
+        error: {
+          code: ERROR_CODES.FILE_TOO_LARGE,
+          message: 'Uploaded file exceeds the maximum allowed size.',
+          details: [],
+        },
+      });
+    }
+    return res.status(422).json({
+      error: {
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: err.message || 'Invalid file upload.',
+        details: [],
+      },
+    });
+  }
+
   logger.error('Unhandled request error', { name: err?.name, code: err?.code });
   return res.status(500).json({
     error: {

@@ -212,6 +212,18 @@ export async function saveStudentDraft(requestId, studentId, incomingFieldData) 
   return getMyRequestDetail(requestId, studentId);
 }
 
+export const MAX_DOCUMENTS_PER_REQUEST = 10;
+
+export function assertDocumentCountWithinLimit(currentFiles = [], { replacingExisting = false, maxFiles = MAX_DOCUMENTS_PER_REQUEST } = {}) {
+  if (replacingExisting) return;
+  const activeCount = currentFiles.filter((f) => f.is_current && !f.deleted_at).length;
+  if (activeCount >= maxFiles) {
+    throw Errors.validation(
+      `Maximum of ${maxFiles} supporting documents per request reached. Remove an existing document before uploading another.`
+    );
+  }
+}
+
 export async function uploadDocumentForRequest(requestId, studentId, { file, requirementKey = null }) {
   const bundle = await findStudentRequestFull(requestId, studentId);
   if (!bundle) throw Errors.notFound();
@@ -225,6 +237,8 @@ export async function uploadDocumentForRequest(requestId, studentId, { file, req
   const existing = requirementKey
     ? bundle.files.find((f) => f.requirement_key === requirementKey && f.is_current)
     : null;
+
+  assertDocumentCountWithinLimit(bundle.files, { replacingExisting: Boolean(existing) });
 
   return saveUploadedFile({
     purpose: 'SUPPORTING_DOCUMENT',

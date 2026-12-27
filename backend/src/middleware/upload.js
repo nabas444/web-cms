@@ -34,23 +34,49 @@ export function createUploadMiddleware({
   mimeConfigKey = 'upload.allowed_mime',
   maxMbConfigKey = 'upload.max_mb',
 } = {}) {
-  const memoryUpload = multer({ storage: multer.memoryStorage() }).single(fieldName);
-
   return async (req, res, next) => {
-    memoryUpload(req, res, async (multerErr) => {
+    let allowedMime;
+    let maxMb;
+    try {
+      // Read the size limit BEFORE parsing so multer rejects oversized uploads early without buffering them.
+      [allowedMime, maxMb] = await Promise.all([
+        configService.get(mimeConfigKey),
+        configService.get(maxMbConfigKey),
+      ]);
+    } catch (err) {
+      return next(err);
+    }
+    const effectiveMaxMb = Math.max(1, Number(maxMb) || 5);
+
+    const memoryUpload = multer({
+      storage: multer.memoryStorage(),
+      limits: {
+        fileSize: effectiveMaxMb * 1024 * 1024,
+        files: 1,
+        fields: 20,
+        fieldSize: 64 * 1024,
+      },
+    }).single(fieldName);
+
+    return memoryUpload(req, res, (multerErr) => {
       if (multerErr) {
+        if (multerErr.code === 'LIMIT_FILE_SIZE') {
+          return next(
+            new AppError(
+              413,
+              ERROR_CODES.FILE_TOO_LARGE,
+              `File exceeds the maximum allowed size of ${effectiveMaxMb} MB.`
+            )
+          );
+        }
         return next(new AppError(422, ERROR_CODES.VALIDATION_FAILED, multerErr.message));
       }
       try {
-        const [allowedMime, maxMb] = await Promise.all([
-          configService.get(mimeConfigKey),
-          configService.get(maxMbConfigKey),
-        ]);
         validateUploadedFile(req.file, {
           allowedMime: Array.isArray(allowedMime)
             ? allowedMime
             : ['image/jpeg', 'image/png', 'application/pdf'],
-          maxMb: Number(maxMb) || 5,
+          maxMb: effectiveMaxMb,
         });
         return next();
       } catch (err) {

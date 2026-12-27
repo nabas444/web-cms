@@ -25,7 +25,7 @@ import { getMyProfile, updateMyProfile } from './controller.js';
 function createPhotoUploadMiddleware() {
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_PHOTO_UPLOAD_BYTES },
+    limits: { fileSize: MAX_PHOTO_UPLOAD_BYTES, files: 1, fields: 10, fieldSize: 16 * 1024 },
   }).single('file');
 
   return (req, res, next) => {
