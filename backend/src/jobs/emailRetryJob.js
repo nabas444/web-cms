@@ -48,7 +48,25 @@ export async function runEmailRetryJob({
                 attempts, idempotency_key
            FROM email_delivery_log
           WHERE status = 'QUEUED_LIMIT'
-          ORDER BY created_at ASC, email_log_id ASC
+          ORDER BY CASE
+            WHEN email_type IN (
+              'USER_INVITE',
+              'ACCOUNT_REACTIVATED',
+              'FIRST_TIME_WELCOME',
+              'NOTIFICATION_RETURNED',
+              'NOTIFICATION_COMPLETED',
+              'NOTIFICATION_PAYMENT_REQUIRED',
+              'NOTIFICATION_PAYMENT_RESULT'
+            ) THEN 0
+            WHEN email_type IN (
+              'NOTIFICATION_NEW_TASK',
+              'NOTIFICATION_RESUBMITTED',
+              'NOTIFICATION_DECISION'
+            ) THEN 1
+            ELSE 2
+          END ASC,
+          created_at ASC,
+          email_log_id ASC
           LIMIT ?`,
         [queueBudget]
       );

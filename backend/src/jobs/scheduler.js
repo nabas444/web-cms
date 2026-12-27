@@ -15,6 +15,10 @@ export async function runAllJobsOnce({ asOf = new Date() } = {}) {
   const announcements = await runAnnouncementPublishJob({ asOf });
   const aiIndexing = await runAiIndexingSweep();
   const chatRetention = await runChatRetentionJob({ asOf });
+  // Keep free-tier MySQL storage compact by pruning expired rate-limit buckets
+  await getPool()
+    .query('DELETE FROM rate_limit_bucket WHERE expires_at < UTC_TIMESTAMP(3) LIMIT 2000')
+    .catch(() => {});
   return {
     asOf: asOf.toISOString(),
     reminders,
@@ -61,16 +65,35 @@ export async function runAllJobsWithLock({ asOf = new Date(), db = getPool() } =
   }
 }
 
-export function startScheduler({ env }) {
-  if (!env.schedulerEnabled || env.NODE_ENV === 'test') return null;
+export function startScheduler({
+  env,
+  runSweepFn = runAllJobsWithLock,
+  startupDelayMs = 2000,
+} = {}) {
+  if (!env?.schedulerEnabled || env.NODE_ENV === 'test') return null;
   const intervalMs = Math.max(5, Number(env.SCHEDULER_INTERVAL_SECONDS || 60)) * 1000;
-  const timer = setInterval(async () => {
+  const runSafe = async () => {
     try {
-      await runAllJobsWithLock();
+      await runSweepFn();
     } catch (err) {
-      logger.warn('Scheduled job sweep failed', { message: err.message });
+      logger.warn('Scheduled job sweep failed', { message: err?.message || String(err) });
     }
-  }, intervalMs);
-  timer.unref?.();
-  return timer;
+  };
+
+  // Run one catch-up sweep shortly after boot/wake so a sleeping free-tier service still
+  // processes overdue reminders, scheduled announcements, and queued emails immediately.
+  const startupTimer = setTimeout(runSafe, Math.max(0, Number(startupDelayMs) || 0));
+  startupTimer.unref?.();
+
+  const intervalTimer = setInterval(runSafe, intervalMs);
+  intervalTimer.unref?.();
+
+  return {
+    intervalTimer,
+    startupTimer,
+    stop() {
+      clearTimeout(startupTimer);
+      clearInterval(intervalTimer);
+    },
+  };
 }

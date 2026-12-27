@@ -48,7 +48,11 @@ export async function startServer({
 
       const shutdown = (signal) => {
         logger.info('Shutting down gracefully', { signal });
-        if (schedulerTimer) clearInterval(schedulerTimer);
+        if (schedulerTimer && typeof schedulerTimer.stop === 'function') {
+          schedulerTimer.stop();
+        } else if (schedulerTimer) {
+          clearInterval(schedulerTimer);
+        }
         server?.close(async () => {
           try {
             await closePool();
