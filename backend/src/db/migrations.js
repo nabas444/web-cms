@@ -203,6 +203,11 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
       column: 'storage_driver',
       ddl: "ALTER TABLE completion_document ADD COLUMN storage_driver VARCHAR(16) NOT NULL DEFAULT 'local' AFTER pdf_path",
     },
+    {
+      table: 'import_batch',
+      column: 'staged_payload',
+      ddl: 'ALTER TABLE import_batch ADD COLUMN staged_payload LONGTEXT NULL AFTER error_rows',
+    },
   ];
   for (const col of additiveCols) {
     const [foundRows] = await db.query(

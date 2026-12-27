@@ -147,17 +147,23 @@ export function parseAndValidateCsv(dataset, csvText, { allowedDomain = 'aau.edu
   };
 }
 
-// Ephemeral in-memory cache of validated CSV payloads keyed by batchId until committed
-const pendingBatchRows = new Map();
-
 export async function createValidatedImportBatch({ dataset, fileName, csvText, userId }) {
   const parsed = parseAndValidateCsv(dataset, csvText);
+  const stagedPayload = JSON.stringify({ dataset, validRows: parsed.validRows });
 
   const batchId = await withTransaction(async (conn) => {
     const [ins] = await conn.query(
-      `INSERT INTO import_batch (dataset, file_name, status, total_rows, valid_rows, error_rows, imported_by)
-       VALUES (?, ?, 'VALIDATED', ?, ?, ?, ?)`,
-      [dataset, fileName, parsed.totalRows, parsed.validRows.length, parsed.errors.length, userId]
+      `INSERT INTO import_batch (dataset, file_name, status, total_rows, valid_rows, error_rows, staged_payload, imported_by)
+       VALUES (?, ?, 'VALIDATED', ?, ?, ?, ?, ?)`,
+      [
+        dataset,
+        fileName,
+        parsed.totalRows,
+        parsed.validRows.length,
+        parsed.errors.length,
+        stagedPayload,
+        userId,
+      ]
     );
     const id = Number(ins.insertId);
     for (const err of parsed.errors) {
@@ -169,8 +175,6 @@ export async function createValidatedImportBatch({ dataset, fileName, csvText, u
     }
     return id;
   });
-
-  pendingBatchRows.set(batchId, { dataset, validRows: parsed.validRows });
 
   return {
     batchId,
@@ -185,21 +189,35 @@ export async function createValidatedImportBatch({ dataset, fileName, csvText, u
 }
 
 export async function commitImportBatch(batchId, { actorId, actorRoleCode }) {
-  const cached = pendingBatchRows.get(batchId);
-  if (!cached) {
-    throw Errors.conflict(
-      ERROR_CODES.IMPORT_NOT_VALID,
-      'Import batch payload expired or already committed. Please re-upload the CSV.'
-    );
-  }
-
   return withTransaction(async (conn) => {
     const [[batch]] = await conn.query(
       'SELECT * FROM import_batch WHERE batch_id = ? FOR UPDATE',
       [batchId]
     );
-    if (!batch || batch.status !== 'VALIDATED') {
-      throw Errors.conflict(ERROR_CODES.IMPORT_NOT_VALID, 'Batch is not in VALIDATED state.');
+    if (!batch || batch.status !== 'VALIDATED' || !batch.staged_payload) {
+      throw Errors.conflict(
+        ERROR_CODES.IMPORT_NOT_VALID,
+        'Import batch payload expired or already committed. Please re-upload the CSV.'
+      );
+    }
+
+    let cached;
+    try {
+      cached =
+        typeof batch.staged_payload === 'string'
+          ? JSON.parse(batch.staged_payload)
+          : batch.staged_payload;
+    } catch {
+      throw Errors.conflict(
+        ERROR_CODES.IMPORT_NOT_VALID,
+        'Import batch payload could not be read. Please re-upload the CSV.'
+      );
+    }
+    if (!cached || !Array.isArray(cached.validRows)) {
+      throw Errors.conflict(
+        ERROR_CODES.IMPORT_NOT_VALID,
+        'Import batch payload expired or already committed. Please re-upload the CSV.'
+      );
     }
 
     let committed = 0;
@@ -331,7 +349,7 @@ export async function commitImportBatch(batchId, { actorId, actorRoleCode }) {
     }
 
     await conn.query(
-      "UPDATE import_batch SET status = 'IMPORTED', imported_at = ? WHERE batch_id = ?",
+      "UPDATE import_batch SET status = 'IMPORTED', staged_payload = NULL, imported_at = ? WHERE batch_id = ?",
       [toMysqlDatetime(new Date()), batchId]
     );
     await writeAudit(
@@ -346,7 +364,6 @@ export async function commitImportBatch(batchId, { actorId, actorRoleCode }) {
       { db: conn }
     );
 
-    pendingBatchRows.delete(batchId);
     return { batchId, dataset, status: 'IMPORTED', committed };
   });
 }

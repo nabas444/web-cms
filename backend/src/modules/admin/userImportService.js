@@ -203,9 +203,6 @@ export async function inspectUserImportFile({ fileName, buffer }) {
   };
 }
 
-// Ephemeral cache of dry-run validated user import batches keyed by batchId
-const pendingUserImportBatches = new Map();
-
 /**
  * Pure validation engine for user import rows against reference lookups & existing accounts.
  * Never writes to user_account; testable without MySQL.
@@ -545,15 +542,22 @@ export async function validateUserImportBatch({
     activeSystemAdminIds,
   });
 
+  const stagedPayload = JSON.stringify({
+    fileName,
+    rows: validation.rows,
+    requiresSystemAdminConfirm: Boolean(validation.requiresSystemAdminConfirm),
+  });
+
   const batchId = await withTransaction(async (conn) => {
     const [ins] = await conn.query(
-      `INSERT INTO import_batch (dataset, file_name, status, total_rows, valid_rows, error_rows, imported_by)
-       VALUES ('USERS', ?, 'VALIDATED', ?, ?, ?, ?)`,
+      `INSERT INTO import_batch (dataset, file_name, status, total_rows, valid_rows, error_rows, staged_payload, imported_by)
+       VALUES ('USERS', ?, 'VALIDATED', ?, ?, ?, ?, ?)`,
       [
         fileName,
         validation.summary.totalRows,
         validation.summary.validCount,
         validation.summary.errorCount,
+        stagedPayload,
         actorId,
       ]
     );
@@ -569,12 +573,6 @@ export async function validateUserImportBatch({
     return id;
   });
 
-  pendingUserImportBatches.set(batchId, {
-    fileName,
-    rows: validation.rows,
-    requiresSystemAdminConfirm: validation.requiresSystemAdminConfirm,
-  });
-
   return {
     batchId,
     fileName,
@@ -588,8 +586,33 @@ export async function commitUserImportBatch(
   { onExisting = 'SKIP', confirmSystemAdminChanges = false },
   auth
 ) {
-  const cached = pendingUserImportBatches.get(batchId);
-  if (!cached) {
+  const db = getPool();
+  const [[batchRow]] = await db.query(
+    `SELECT batch_id, status, file_name, staged_payload
+       FROM import_batch
+      WHERE batch_id = ? AND dataset = 'USERS'
+      LIMIT 1`,
+    [batchId]
+  );
+  if (!batchRow || batchRow.status !== 'VALIDATED' || !batchRow.staged_payload) {
+    throw Errors.conflict(
+      ERROR_CODES.IMPORT_NOT_VALID,
+      'Import batch expired or already committed. Please validate the file again.'
+    );
+  }
+  let cached;
+  try {
+    cached =
+      typeof batchRow.staged_payload === 'string'
+        ? JSON.parse(batchRow.staged_payload)
+        : batchRow.staged_payload;
+  } catch {
+    throw Errors.conflict(
+      ERROR_CODES.IMPORT_NOT_VALID,
+      'Import batch payload could not be read. Please validate the file again.'
+    );
+  }
+  if (!cached || !Array.isArray(cached.rows)) {
     throw Errors.conflict(
       ERROR_CODES.IMPORT_NOT_VALID,
       'Import batch expired or already committed. Please validate the file again.'
@@ -603,7 +626,6 @@ export async function commitUserImportBatch(
   }
 
   const mode = String(onExisting || 'SKIP').toUpperCase() === 'UPDATE' ? 'UPDATE' : 'SKIP';
-  const db = getPool();
   const [roles] = await db.query('SELECT role_id, role_code FROM role');
   const roleIdByCode = new Map(roles.map((r) => [r.role_code, Number(r.role_id)]));
 
@@ -792,7 +814,7 @@ export async function commitUserImportBatch(
   }
 
   await db.query(
-    "UPDATE import_batch SET status = 'IMPORTED', valid_rows = ?, error_rows = ?, imported_at = ? WHERE batch_id = ?",
+    "UPDATE import_batch SET status = 'IMPORTED', valid_rows = ?, error_rows = ?, staged_payload = NULL, imported_at = ? WHERE batch_id = ?",
     [created + updated, failed, toMysqlDatetime(new Date()), batchId]
   );
 
@@ -811,8 +833,6 @@ export async function commitUserImportBatch(
       failed,
     },
   });
-
-  pendingUserImportBatches.delete(batchId);
 
   return {
     batchId,
