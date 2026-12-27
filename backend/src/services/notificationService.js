@@ -1,11 +1,100 @@
 import { getPool } from '../db/pool.js';
+import { getTransactionPool, isTransactionConnection, registerAfterCommit } from '../db/tx.js';
+import { logger } from '../config/logger.js';
 import { deliverTrackedEmail } from './emailDeliveryService.js';
 import { toMysqlDatetime } from '../utils/dates.js';
 
+const pendingEmailDeliveries = new Set();
+
+/**
+ * Awaits all in-flight post-commit email deliveries (for tests and graceful shutdown).
+ */
+export async function waitForPendingEmailDeliveries() {
+  while (pendingEmailDeliveries.size > 0) {
+    await Promise.allSettled([...pendingEmailDeliveries]);
+  }
+}
+
+async function deliverNotificationEmail({
+  notificationId,
+  userId,
+  recipient,
+  type,
+  title,
+  body,
+  db,
+  sendEmailFn,
+}) {
+  const delivery = await deliverTrackedEmail(
+    {
+      userId,
+      notificationId,
+      emailType: `NOTIFICATION_${type || 'SYSTEM'}`,
+      to: recipient,
+      subject: title,
+      text: body || title,
+      idempotencyKey: `notif-${notificationId}`,
+    },
+    { db, ...(sendEmailFn ? { sendEmailFn } : {}) }
+  );
+
+  if (delivery.delivered && delivery.messageId) {
+    await db.query(
+      `UPDATE notification
+          SET delivery_status = 'SENT',
+              attempts = ?,
+              sent_at = ?,
+              provider_message_id = ?,
+              last_error = NULL
+        WHERE notification_id = ?`,
+      [delivery.attempts || 1, toMysqlDatetime(new Date()), delivery.messageId, notificationId]
+    );
+  } else if (delivery.queued) {
+    await db.query(
+      `UPDATE notification
+          SET delivery_status = 'PENDING',
+              last_error = ?
+        WHERE notification_id = ?`,
+      [String(delivery.queuedReason || 'Queued due to sending quota').slice(0, 255), notificationId]
+    );
+  } else {
+    const errText = delivery.skipped
+      ? `Suppressed (${delivery.skippedReason}): ${delivery.skippedNote || 'Address undeliverable'}`
+      : delivery.errorMessage || delivery.errorCode || 'Email delivery failed';
+    await db.query(
+      `UPDATE notification
+          SET delivery_status = 'FAILED',
+              attempts = ?,
+              last_error = ?
+        WHERE notification_id = ?`,
+      [delivery.skipped ? 0 : Math.max(1, delivery.attempts || 1), String(errText).slice(0, 255), notificationId]
+    );
+  }
+}
+
+function schedulePostCommitEmail(params) {
+  const task = Promise.resolve()
+    .then(() => deliverNotificationEmail(params))
+    .catch((err) => {
+      logger.warn('Post-commit notification email delivery failed', {
+        notificationId: params.notificationId,
+        userId: params.userId,
+        code: err?.code || null,
+        message: err?.message || String(err),
+      });
+    })
+    .finally(() => {
+      pendingEmailDeliveries.delete(task);
+    });
+  pendingEmailDeliveries.add(task);
+}
+
 /**
  * Creates IN_APP and EMAIL notification rows.
- * If email delivery fails or is suppressed, the IN_APP row remains intact and the EMAIL row records
- * FAILED + last_error (or is skipped safely when the user's email is flagged/bounced/complained).
+ * When called inside a transaction (`withTransaction`), the EMAIL row is persisted as PENDING
+ * and external email delivery is deferred until AFTER the transaction commits and releases its
+ * connection (outbox pattern). If the process exits before delivery finishes, `emailRetryJob`
+ * picks up stale PENDING rows safely using the same idempotency key.
  * Never imports Express.
  */
 export async function notifyUser(
@@ -36,43 +125,25 @@ export async function notifyUser(
       [userId, requestId, taskId, type, title, body, linkPath]
     );
     const notificationId = Number(res.insertId);
-    const delivery = await deliverTrackedEmail(
-      {
-        userId,
-        notificationId,
-        emailType: `NOTIFICATION_${type || 'SYSTEM'}`,
-        to: recipient,
-        subject: title,
-        text: body || title,
-        idempotencyKey: `notif-${notificationId}`,
-      },
-      { db, ...(sendEmailFn ? { sendEmailFn } : {}) }
-    );
+    const payload = {
+      notificationId,
+      userId,
+      recipient,
+      type,
+      title,
+      body,
+      sendEmailFn,
+    };
 
-    if (delivery.delivered && delivery.messageId) {
-      await db.query(
-        `UPDATE notification
-            SET delivery_status = 'SENT',
-                attempts = ?,
-                sent_at = ?,
-                provider_message_id = ?,
-                last_error = NULL
-          WHERE notification_id = ?`,
-        [delivery.attempts || 1, toMysqlDatetime(new Date()), delivery.messageId, notificationId]
-      );
-    } else {
-      const errText = delivery.skipped
-        ? `Suppressed (${delivery.skippedReason}): ${delivery.skippedNote || 'Address undeliverable'}`
-        : delivery.errorMessage || delivery.errorCode || 'Email delivery failed';
-      await db.query(
-        `UPDATE notification
-            SET delivery_status = 'FAILED',
-                attempts = ?,
-                last_error = ?
-          WHERE notification_id = ?`,
-        [delivery.skipped ? 0 : Math.max(1, delivery.attempts || 1), String(errText).slice(0, 255), notificationId]
-      );
+    if (isTransactionConnection(db)) {
+      const postCommitPool = getTransactionPool(db) || getPool();
+      registerAfterCommit(db, () => {
+        schedulePostCommitEmail({ ...payload, db: postCommitPool });
+      });
+      return;
     }
+
+    await deliverNotificationEmail({ ...payload, db });
   }
 }
 

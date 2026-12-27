@@ -167,7 +167,7 @@ export async function runEmailRetryJob({
     }
   }
 
-  // Step B: Retry FAILED EMAIL notifications within remaining quota
+  // Step B: Retry FAILED EMAIL notifications and recover stale PENDING outbox rows within remaining quota
   const notifBudget = enforceQuota
     ? Math.max(0, Math.min(batchSize, remainingQuota - queuedDrained))
     : 50;
@@ -176,20 +176,32 @@ export async function runEmailRetryJob({
   }
 
   const [rows] = await db.query(
-    `SELECT n.notification_id, n.user_id, n.type, n.title, n.body, n.attempts, u.university_email
+    `SELECT n.notification_id, n.user_id, n.type, n.title, n.body, n.attempts, n.delivery_status, u.university_email
        FROM notification n
        JOIN user_account u ON u.user_id = n.user_id
       WHERE n.channel = 'EMAIL'
-        AND n.delivery_status = 'FAILED'
+        AND (
+          n.delivery_status = 'FAILED'
+          OR (n.delivery_status = 'PENDING' AND n.created_at <= DATE_SUB(?, INTERVAL 60 SECOND))
+        )
         AND n.attempts < ?
         AND (u.email_delivery_status IS NULL OR u.email_delivery_status = 'DELIVERABLE')
+        AND NOT EXISTS (
+          SELECT 1
+            FROM email_delivery_log el
+           WHERE el.notification_id = n.notification_id
+             AND el.status IN ('SENT', 'QUEUED_LIMIT', 'SKIPPED_SUPPRESSED')
+        )
       ORDER BY n.created_at ASC
       LIMIT ?`,
-    [retryLimit, notifBudget]
+    [nowSql, retryLimit, notifBudget]
   );
 
   for (const r of rows) {
-    const nextAttempt = Number(r.attempts || 0) + 1;
+    const prevAttempts = Number(r.attempts || 0);
+    const nextAttempt = prevAttempts + 1;
+    const idempotencyKey =
+      prevAttempts === 0 ? `notif-${r.notification_id}` : `notif-${r.notification_id}-retry-${nextAttempt}`;
     const delivery = await deliverTrackedEmail(
       {
         userId: Number(r.user_id),
@@ -198,7 +210,7 @@ export async function runEmailRetryJob({
         to: r.university_email,
         subject: r.title,
         text: r.body || r.title,
-        idempotencyKey: `notif-${r.notification_id}-retry-${nextAttempt}`,
+        idempotencyKey,
       },
       { db, env, ...(sendEmailFn ? { sendEmailFn } : {}), safeWriteAuditFn }
     );
