@@ -39,9 +39,9 @@ export function buildAiAdminRouter({ sessionMiddleware = requireSession, env = n
     }
   });
 
-  router.get('/knowledge-documents', ...sysAdmin, async (_req, res, next) => {
+  router.get('/knowledge-documents', ...sysAdmin, async (req, res, next) => {
     try {
-      res.status(200).json(await listKnowledgeDocuments());
+      res.status(200).json(await listKnowledgeDocuments(req.query));
     } catch (err) {
       next(err);
     }

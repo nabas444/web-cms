@@ -5,6 +5,11 @@ import { configService } from '../../services/configService.js';
 import { generateGroundedAnswer } from '../../services/geminiService.js';
 import { toMysqlDatetime } from '../../utils/dates.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
+import {
+  isExplicitPagination,
+  paginatedResult,
+  parsePagination,
+} from '../../utils/pagination.js';
 
 const DEFAULT_DISCLAIMER =
   'The assistant explains clearance procedures from approved AAU documents. It cannot approve or return requests, and it can make mistakes. Check important answers with the responsible office.';
@@ -59,16 +64,21 @@ export function isWorkflowMutationAttempt(text) {
   return INJECTION_PATTERNS.some((re) => re.test(s));
 }
 
-export async function listChatConversations(studentId) {
+export async function listChatConversations(studentId, query = {}) {
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 20 : 30,
+    maxPageSize: 100,
+  });
   const [rows] = await getPool().query(
     `SELECT conversation_id, title, status, message_count, last_message_at, created_at
        FROM chat_conversation
       WHERE user_id = ? AND status = 'ACTIVE'
       ORDER BY COALESCE(last_message_at, created_at) DESC
-      LIMIT 30`,
-    [studentId]
+      LIMIT ? OFFSET ?`,
+    [studentId, pageSize, offset]
   );
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     conversationId: Number(r.conversation_id),
     title: r.title,
     status: r.status,
@@ -76,6 +86,14 @@ export async function listChatConversations(studentId) {
     lastMessageAt: r.last_message_at ? new Date(r.last_message_at).toISOString() : null,
     createdAt: new Date(r.created_at).toISOString(),
   }));
+  if (explicit) {
+    const [[countRow]] = await getPool().query(
+      "SELECT COUNT(*) AS total FROM chat_conversation WHERE user_id = ? AND status = 'ACTIVE'",
+      [studentId]
+    );
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
 export async function createChatConversation(studentId, title = 'Clearance Assistant') {
@@ -93,7 +111,7 @@ export async function createChatConversation(studentId, title = 'Clearance Assis
   };
 }
 
-export async function listChatMessages(studentId, conversationId) {
+export async function listChatMessages(studentId, conversationId, query = {}) {
   const db = getPool();
   const [[conv]] = await db.query(
     'SELECT conversation_id FROM chat_conversation WHERE conversation_id = ? AND user_id = ? LIMIT 1',
@@ -101,15 +119,22 @@ export async function listChatMessages(studentId, conversationId) {
   );
   if (!conv) throw Errors.notFound();
 
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 50 : 200,
+    maxPageSize: 200,
+  });
+
   const [rows] = await db.query(
     `SELECT message_id, conversation_id, seq_no, role, content, outcome, citations, created_at
        FROM chat_message
       WHERE conversation_id = ?
-      ORDER BY seq_no ASC`,
-    [conversationId]
+      ORDER BY seq_no ASC
+      LIMIT ? OFFSET ?`,
+    [conversationId, pageSize, offset]
   );
 
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     messageId: Number(r.message_id),
     conversationId: Number(r.conversation_id),
     seqNo: Number(r.seq_no),
@@ -120,6 +145,15 @@ export async function listChatMessages(studentId, conversationId) {
       typeof r.citations === 'string' ? JSON.parse(r.citations) : r.citations ?? [],
     createdAt: new Date(r.created_at).toISOString(),
   }));
+
+  if (explicit) {
+    const [[countRow]] = await db.query(
+      'SELECT COUNT(*) AS total FROM chat_message WHERE conversation_id = ?',
+      [conversationId]
+    );
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
 export async function archiveChatConversation(studentId, conversationId) {

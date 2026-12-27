@@ -10,6 +10,7 @@ import {
 import { revokeAllUserSessions } from '../../services/userSessionService.js';
 import { toMysqlDatetime } from '../../utils/dates.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
+import { parsePagination } from '../../utils/pagination.js';
 
 function getCallerCollegeId(auth) {
   const cid = auth.primaryAssignment?.college_id ?? auth.activeAssignment?.collegeId;
@@ -111,25 +112,35 @@ export async function listCollegeProposals(auth, query = {}) {
     params.push(query.status);
   }
 
-  const [rows] = await db.query(
-    `${BASE_SELECT}
-      WHERE ${where.join(' AND ')}
-      ORDER BY gp.status = 'PENDING' DESC, gp.created_at DESC
-      LIMIT 200`,
-    params
-  );
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: 50,
+    maxPageSize: 100,
+  });
 
-  const [[counts]] = await db.query(
-    `SELECT SUM(status = 'PENDING') AS pending,
-            SUM(status = 'APPROVED') AS approved,
-            SUM(status = 'DECLINED') AS declined,
-            SUM(proposal_type = 'STUDENT_REPORT') AS studentReports
-       FROM governance_proposal
-      WHERE college_id = ?`,
-    [collegeId]
-  );
+  const [[{ total }], [rows], [[counts]]] = await Promise.all([
+    db.query(`SELECT COUNT(*) AS total FROM governance_proposal gp WHERE ${where.join(' AND ')}`, params).then(([r]) => r),
+    db.query(
+      `${BASE_SELECT}
+        WHERE ${where.join(' AND ')}
+        ORDER BY gp.status = 'PENDING' DESC, gp.created_at DESC
+        LIMIT ? OFFSET ?`,
+      [...params, pageSize, offset]
+    ),
+    db.query(
+      `SELECT SUM(status = 'PENDING') AS pending,
+              SUM(status = 'APPROVED') AS approved,
+              SUM(status = 'DECLINED') AS declined,
+              SUM(proposal_type = 'STUDENT_REPORT') AS studentReports
+         FROM governance_proposal
+        WHERE college_id = ?`,
+      [collegeId]
+    ),
+  ]);
 
   return {
+    page,
+    pageSize,
+    total: Number(total ?? 0),
     kpis: {
       pending: Number(counts?.pending ?? 0),
       approved: Number(counts?.approved ?? 0),

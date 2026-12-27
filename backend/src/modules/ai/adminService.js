@@ -13,6 +13,11 @@ import { indexKnowledgeVersion } from '../../jobs/aiIndexingJob.js';
 import { toMysqlDatetime } from '../../utils/dates.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 import { detectMimeFromBuffer } from '../../utils/fileMagic.js';
+import {
+  isExplicitPagination,
+  paginatedResult,
+  parsePagination,
+} from '../../utils/pagination.js';
 
 const KNOWLEDGE_ALLOWED_MIME = new Set([
   'application/pdf',
@@ -53,7 +58,12 @@ export function validateKnowledgeFile(file, maxMb = 20) {
   }
 }
 
-export async function listKnowledgeDocuments() {
+export async function listKnowledgeDocuments(query = {}) {
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 20 : 100,
+    maxPageSize: 100,
+  });
   const [rows] = await getPool().query(
     `SELECT kd.document_id, kd.title, kd.category, kd.department_label, kd.description,
             kd.status, kd.current_version_id, kd.updated_at,
@@ -65,9 +75,11 @@ export async function listKnowledgeDocuments() {
               kd.current_version_id,
               (SELECT MAX(v2.version_id) FROM knowledge_document_version v2 WHERE v2.document_id = kd.document_id)
             )
-      ORDER BY kd.updated_at DESC`
+      ORDER BY kd.updated_at DESC
+      LIMIT ? OFFSET ?`,
+    [pageSize, offset]
   );
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     documentId: Number(r.document_id),
     title: r.title,
     category: r.category,
@@ -83,6 +95,11 @@ export async function listKnowledgeDocuments() {
     indexedAt: r.indexed_at ? new Date(r.indexed_at).toISOString() : null,
     updatedAt: new Date(r.updated_at).toISOString(),
   }));
+  if (explicit) {
+    const [[countRow]] = await getPool().query('SELECT COUNT(*) AS total FROM knowledge_document');
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
 export async function getKnowledgeDocument(documentId) {

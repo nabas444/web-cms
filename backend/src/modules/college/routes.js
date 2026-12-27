@@ -114,7 +114,7 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession, env = n
   router.get('/dashboard', ...monitorGuard, wrap((req) => getCollegeDashboard(req.auth, req.query)));
   router.get('/requests', ...monitorGuard, wrap((req) => listCollegeRequests(req.auth, req.query)));
   router.get('/requests/:requestId', ...monitorGuard, wrap((req) => getCollegeRequest(req.auth, Number(req.params.requestId))));
-  router.get('/overdue', ...monitorGuard, wrap((req) => listOverdueTasks(req.auth)));
+  router.get('/overdue', ...monitorGuard, wrap((req) => listOverdueTasks(req.auth, req.query)));
   router.post(
     '/tasks/:taskId/remind',
     ...remindGuard,
@@ -127,7 +127,7 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession, env = n
     validateBody(reassignTaskSchema),
     wrap((req) => reassignCollegeTask(req.auth, Number(req.params.taskId), req.body))
   );
-  router.get('/tasks/unassigned', ...reassignGuard, wrap((req) => listUnassignedTasks(req.auth)));
+  router.get('/tasks/unassigned', ...reassignGuard, wrap((req) => listUnassignedTasks(req.auth, req.query)));
   router.post(
     '/tasks/:taskId/assign',
     ...reassignGuard,
@@ -175,7 +175,7 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession, env = n
     wrap((req) => getCollegeAcademicDetail(req.auth, req.params.entityType, Number(req.params.entityId)))
   );
 
-  router.get('/offices', ...officesGuard, wrap((req) => listCollegeOffices(req.auth)));
+  router.get('/offices', ...officesGuard, wrap((req) => listCollegeOffices(req.auth, req.query)));
   router.post(
     '/offices',
     ...officesGuard,
@@ -216,7 +216,7 @@ export function buildCollegeRouter({ sessionMiddleware = requireSession, env = n
   });
   router.get('/people/:userId', ...monitorGuard, wrap((req) => getCollegePersonDetail(req.auth, Number(req.params.userId))));
 
-  router.get('/staff', ...officesGuard, wrap((req) => listCollegeStaff(req.auth)));
+  router.get('/staff', ...officesGuard, wrap((req) => listCollegeStaff(req.auth, req.query)));
   router.get('/staff/eligible-officers', ...officesGuard, wrap((req) => listEligibleCollegeOfficers(req.auth)));
   router.post(
     '/staff/assignments',

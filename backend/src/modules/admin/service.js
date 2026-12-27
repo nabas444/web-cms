@@ -11,7 +11,11 @@ import {
 } from '../college/service.js';
 import { assertNoStudentStaffConflict } from '../../services/sessionService.js';
 import { formatFormNoLabel } from '../forms/service.js';
-import { parsePagination, paginatedResult } from '../../utils/pagination.js';
+import {
+  isExplicitPagination,
+  parsePagination,
+  paginatedResult,
+} from '../../utils/pagination.js';
 import { relativeDate, toMysqlDatetime } from '../../utils/dates.js';
 import {
   buildAddisBuckets,
@@ -623,6 +627,12 @@ export async function listColleges(query = {}) {
     params.push(query.status);
   }
 
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 20 : 100,
+    maxPageSize: 100,
+  });
+
   const [rows] = await getPool().query(
     `SELECT c.college_id, c.code, c.name_en, c.campus, c.unit_type, c.verification_status, c.source_url, c.status,
             (SELECT COUNT(*) FROM academic_unit au
@@ -639,11 +649,12 @@ export async function listColleges(query = {}) {
               LIMIT 1) AS admin_name
        FROM college c
       WHERE ${where.join(' AND ')}
-      ORDER BY FIELD(c.unit_type, 'COLLEGE', 'SCHOOL', 'INSTITUTE'), c.code`,
-    params
+      ORDER BY FIELD(c.unit_type, 'COLLEGE', 'SCHOOL', 'INSTITUTE'), c.code
+      LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset]
   );
 
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     collegeId: Number(r.college_id),
     code: r.code,
     name: r.name_en,
@@ -657,6 +668,15 @@ export async function listColleges(query = {}) {
     status: r.status,
     collegeAdminName: r.admin_name ?? null,
   }));
+
+  if (explicit) {
+    const [[countRow]] = await getPool().query(
+      `SELECT COUNT(*) AS total FROM college c WHERE ${where.join(' AND ')}`,
+      params
+    );
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
 export async function createCollege(auth, { code, name, campus, unitType = 'COLLEGE' }) {

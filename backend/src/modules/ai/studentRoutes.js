@@ -31,7 +31,7 @@ export function buildAiStudentRouter({ sessionMiddleware = requireSession, env =
 
   router.get('/conversations', ...studentOnly, async (req, res, next) => {
     try {
-      res.status(200).json(await listChatConversations(req.auth.userId));
+      res.status(200).json(await listChatConversations(req.auth.userId, req.query));
     } catch (err) {
       next(err);
     }
@@ -55,7 +55,7 @@ export function buildAiStudentRouter({ sessionMiddleware = requireSession, env =
     try {
       res
         .status(200)
-        .json(await listChatMessages(req.auth.userId, Number(req.params.conversationId)));
+        .json(await listChatMessages(req.auth.userId, Number(req.params.conversationId), req.query));
     } catch (err) {
       next(err);
     }

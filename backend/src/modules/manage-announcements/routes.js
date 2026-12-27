@@ -8,6 +8,11 @@ import { validateBody } from '../../middleware/validate.js';
 import { writeAudit } from '../../services/auditService.js';
 import { toMysqlDatetime } from '../../utils/dates.js';
 import { Errors } from '../../utils/errors.js';
+import {
+  isExplicitPagination,
+  paginatedResult,
+  parsePagination,
+} from '../../utils/pagination.js';
 import { createAnnouncementSchema, updateAnnouncementSchema } from './schemas.js';
 
 function resolveScope(auth) {
@@ -65,6 +70,12 @@ export function buildManageAnnouncementsRouter({
         params.push(collegeId);
       }
 
+      const explicit = isExplicitPagination(req.query);
+      const { page, pageSize, offset } = parsePagination(req.query, {
+        defaultPageSize: explicit ? 20 : 100,
+        maxPageSize: 100,
+      });
+
       const [rows] = await getDb().query(
         `SELECT a.announcement_id, a.scope, a.college_id, a.category, a.audience_students,
                 a.audience_staff, a.status, a.publish_at, a.edited_at, a.is_pinned, a.created_at,
@@ -80,30 +91,41 @@ export function buildManageAnnouncementsRouter({
               GROUP BY announcement_id
            ) rc ON rc.announcement_id = a.announcement_id
           WHERE ${where.join(' AND ')}
-          ORDER BY a.is_pinned DESC, a.created_at DESC`,
-        params
+          ORDER BY a.is_pinned DESC, a.created_at DESC
+          LIMIT ? OFFSET ?`,
+        [...params, pageSize, offset]
       );
 
-      res.status(200).json(
-        rows.map((r) => ({
-          announcementId: Number(r.announcement_id),
-          scope: r.scope,
-          collegeId: r.college_id ? Number(r.college_id) : null,
-          category: r.category,
-          audienceStudents: Boolean(r.audience_students),
-          audienceStaff: Boolean(r.audience_staff),
-          status: r.status,
-          isPinned: Boolean(r.is_pinned),
-          title: r.title,
-          body: r.body,
-          publishedAt: r.publish_at ? new Date(r.publish_at).toISOString() : null,
-          editedAt: r.edited_at ? new Date(r.edited_at).toISOString() : null,
-          isEdited: Boolean(r.edited_at),
-          readCount: Number(r.read_count ?? 0),
-          publisherName: r.publisher_name ?? null,
-          createdAt: new Date(r.created_at).toISOString(),
-        }))
-      );
+      const items = rows.map((r) => ({
+        announcementId: Number(r.announcement_id),
+        scope: r.scope,
+        collegeId: r.college_id ? Number(r.college_id) : null,
+        category: r.category,
+        audienceStudents: Boolean(r.audience_students),
+        audienceStaff: Boolean(r.audience_staff),
+        status: r.status,
+        isPinned: Boolean(r.is_pinned),
+        title: r.title,
+        body: r.body,
+        publishedAt: r.publish_at ? new Date(r.publish_at).toISOString() : null,
+        editedAt: r.edited_at ? new Date(r.edited_at).toISOString() : null,
+        isEdited: Boolean(r.edited_at),
+        readCount: Number(r.read_count ?? 0),
+        publisherName: r.publisher_name ?? null,
+        createdAt: new Date(r.created_at).toISOString(),
+      }));
+
+      if (explicit) {
+        const [[countRow]] = await getDb().query(
+          `SELECT COUNT(*) AS total FROM announcement a WHERE ${where.join(' AND ')}`,
+          params
+        );
+        const total = Number(countRow?.total ?? items.length);
+        res.setHeader('X-Total-Count', String(total));
+        return res.status(200).json(paginatedResult({ page, pageSize, total, items }));
+      }
+
+      return res.status(200).json(items);
     } catch (err) {
       next(err);
     }
