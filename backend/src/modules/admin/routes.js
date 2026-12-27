@@ -99,6 +99,7 @@ import {
 import {
   getAdminDashboard,
   getAdminClearanceSummary,
+  getAdminWaitingQueues,
   listColleges,
   createCollege,
   getCollegeDetail,
@@ -218,6 +219,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   };
 
   router.get('/dashboard', ...aggregatesGuard, wrap((req) => getAdminDashboard(req.query)));
+  router.get('/dashboard/waiting-queues', ...aggregatesGuard, wrap((req) => getAdminWaitingQueues(req.query)));
   router.get('/clearance-summary', ...aggregatesGuard, wrap((req) => getAdminClearanceSummary(req.query)));
   router.get('/storage/summary', ...settingsGuard, wrap(() => getStorageSummaryAndOrphans()));
   router.post(

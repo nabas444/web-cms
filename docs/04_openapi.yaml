@@ -2348,6 +2348,19 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminDashboard' }
+  /admin/dashboard/waiting-queues:
+    get:
+      tags: [Admin]
+      summary: Aggregate-only current pending task queues grouped by office type with college breakdown
+      operationId: getAdminWaitingQueues
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: campus, in: query, schema: { type: string } }
+        - { name: collegeId, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Current pending queues grouped by office type (no student PII) }
+        '403': { description: Forbidden for non-System-Admin roles }
+        '422': { description: Invalid collegeId filter }
   /admin/clearance-summary:
     get:
       tags: [Admin]
