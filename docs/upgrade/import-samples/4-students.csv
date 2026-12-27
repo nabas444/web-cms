@@ -1,0 +1,4 @@
+student_number,full_name,university_email,college_code,department_name,program_name,level,modality,sponsorship_status,academic_status,year_class,semester
+SYN/0001/16,Synthetic Student Alpha,synthetic.alpha@aau.edu.et,SYNCOL,Synthetic Department of Data Science,BSc in Synthetic Data Science,UNDERGRADUATE,REGULAR,GOVERNMENT_SPONSORED,ACTIVE,3,1
+SYN/0002/16,Synthetic Student Beta,synthetic.beta@aau.edu.et,SYNCOL,Synthetic Department of Data Science,MSc in Synthetic Data Science,GRADUATE,EVENING,SELF_SPONSORED,ACTIVE,1,2
+SYN/0003/16,Synthetic Student Gamma,synthetic.gamma@aau.edu.et,SYNENG,Synthetic Department of Civil Engineering,BSc in Synthetic Civil Engineering,UNDERGRADUATE,REGULAR,GOVERNMENT_SPONSORED,ACTIVE,4,1

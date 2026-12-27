@@ -67,9 +67,9 @@
 | **N7** | Design-system `Dialog.jsx` accessibility | **CONFIRMED** | `70e3396` | `frontend/src/design-system/components/Dialog.jsx` | `frontend/tests/unit/n7DialogUniqueId.test.jsx` (1 test) | **PASS** (1/1: uses React `useId()` so stacked dialogs never collide on duplicate `id="aau-dialog-title"`) | None. |
 | **N8** | Rate-limit mock safety & DB test stability | **CONFIRMED** | `91a7e04` | `backend/src/middleware/rateLimit.js`, `backend/tests/unit/welcomeEmail.test.js`, `backend/vitest.config.js` | Verified via `phase02.test.js`, `welcomeEmail.test.js`, `fix11AuthorityProposals.db.test.js`, `permissionPhase4Platform.db.test.js`, and full 74-file suite | **PASS** (74/74 files, 276/276 tests, 0 unhandled rejections) | None. |
 | **N9** | Local demo seed avatar upload (`seed/people.js`) | **CONFIRMED** | `075511a` | `backend/src/seed/people.js` | `backend/tests/integration/u1PaymentUpload.db.test.js` (test 2 of 2: demo Lost-ID student avatar attached without failing `saveUploadedFile`) | **PASS** (2/2 in `u1PaymentUpload.db.test.js`; silent `catch` replaced with `logger.warn`; no accounts added) | Local/test seed only (`seed/run.js` refuses to run in production). |
-| **N10** | Strict program matching in `userImportService.validateMappedUserRows` | **CONFIRMED** | *(bulk import commit)* | `backend/src/modules/admin/userImportService.js` | `backend/tests/integration/bulkImportE2E.db.test.js` (blank program, unknown program, wrong level/modality all rejected; exact match accepted) | **PASS** (4/4 in `bulkImportE2E.db.test.js`) | None. |
-| **N11** | DB referential validation, XLSX support, & idempotent program re-import in `importService` | **CONFIRMED** | *(bulk import commit)* | `backend/src/services/importService.js`, `backend/src/modules/admin/routes.js` | `backend/tests/integration/bulkImportE2E.db.test.js` (colleges, departments, programs, students via CSV & XLSX: unknown FKs reported in validation, program re-import upserts cleanly without failing batch) | **PASS** (4/4 in `bulkImportE2E.db.test.js`) | None. |
-| **N12** | Honest `UPDATE` mode for role/office/college changes in `userImportService` | **CONFIRMED** | *(bulk import commit)* | `backend/src/modules/admin/userImportService.js` | `backend/tests/integration/bulkImportE2E.db.test.js` (safe student college/program sync applied; officer office/college change & role changes rejected and reported in `notApplied`/`errors`, never silently counted as `updated`) | **PASS** (4/4 in `bulkImportE2E.db.test.js`) | Role/office reassignments remain intentionally handled via User Detail / Office Management to preserve session revocation and open-task stranding guards. |
+| **N10** | Strict program matching in `userImportService.validateMappedUserRows` | **CONFIRMED** | `0122627` | `backend/src/modules/admin/userImportService.js` | `backend/tests/integration/bulkImportE2E.db.test.js` (blank program, unknown program, wrong level/modality all rejected; exact match accepted) | **PASS** (4/4 in `bulkImportE2E.db.test.js`) | None. |
+| **N11** | DB referential validation, XLSX support, & idempotent program re-import in `importService` | **CONFIRMED** | `0122627` | `backend/src/services/importService.js`, `backend/src/modules/admin/routes.js` | `backend/tests/integration/bulkImportE2E.db.test.js` (colleges, departments, programs, students via CSV & XLSX: unknown FKs reported in validation, program re-import upserts cleanly without failing batch) | **PASS** (4/4 in `bulkImportE2E.db.test.js`) | None. |
+| **N12** | Honest `UPDATE` mode for role/office/college changes in `userImportService` | **CONFIRMED** | `0122627` | `backend/src/modules/admin/userImportService.js` | `backend/tests/integration/bulkImportE2E.db.test.js` (safe student college/program sync applied; officer office/college change & role changes rejected and reported in `notApplied`/`errors`, never silently counted as `updated`) | **PASS** (4/4 in `bulkImportE2E.db.test.js`) | Role/office reassignments remain intentionally handled via User Detail / Office Management to preserve session revocation and open-task stranding guards. |
 
 ### Other Skimmed-Area Audit Observations (Clean / Informational)
 - **Design-system tokens & XSS check:** Zero hard-coded hex colors found in `frontend/src/design-system/components/`, `frontend/src/features/system-admin/`, or `frontend/src/features/college-admin/`. Zero `dangerouslySetInnerHTML` or `eval()` calls in `frontend/src/`.
@@ -164,3 +164,26 @@ Executed `npm audit` across the workspace (no packages were modified or upgraded
 - [ ] **Session Revocation (`U15`, `N6`):** Sign in on two devices, revoke one session from Security -> Active Sessions, and verify the revoked device immediately gets `401 SESSION_REVOKED` on its next request.
 - [ ] **CSV Export Safety (`U7`):** Export Users or Audit Log CSV and open in Excel/Sheets to confirm clean rendering with no formula execution.
 - [ ] **Backup & Restore Rehearsal (`U24`):** Schedule `npm run db:backup` on a team workstation (with `BACKUP_PASSPHRASE`) and rehearse `npm run db:restore` into local Docker MySQL monthly.
+
+---
+
+## 8. Bulk Import Hardening, Sample CSVs, & Office Import Design Notes
+
+### Import Order (Synthetic Sample CSVs in `docs/upgrade/import-samples/`)
+1. **Colleges** (`POST /api/v1/admin/imports`, `dataset=COLLEGES`): `docs/upgrade/import-samples/1-colleges.csv`
+2. **Departments** (`POST /api/v1/admin/imports`, `dataset=DEPARTMENTS`): `docs/upgrade/import-samples/2-departments.csv`
+3. **Programs** (`POST /api/v1/admin/imports`, `dataset=PROGRAMS`): `docs/upgrade/import-samples/3-programs.csv`
+4. **Offices** (created manually in Office Management until office import is built — required before importing officers)
+5. **Students** (`POST /api/v1/admin/imports`, `dataset=STUDENTS` OR `POST /api/v1/admin/users/import/validate`): `docs/upgrade/import-samples/4-students.csv`
+6. **Officers** (`POST /api/v1/admin/users/import/validate` + `/commit`): `docs/upgrade/import-samples/5-officers.csv`
+
+*(All endpoints above accept both `.csv` and `.xlsx`; commit step is `POST .../commit`.)*
+
+### What Office Import Would Need (Not Built Yet)
+- **Dataset & Schema:** Add `OFFICES` to `import_batch.dataset` enum (additive migration + schema sync) and accept columns: `college_code`, `office_type_code`, `department_name` (required when `office_type.is_department_scoped = 1`, blank otherwise), `title_en`, `scope_type` (`COLLEGE` or `CROSS_COLLEGE`), `effective_from`, `is_locked_by_admin`.
+- **Referential & Business Validation:**
+  - Verify `office_type_code` exists in `office_type` (never auto-create office types).
+  - Verify `college_code` exists for `COLLEGE` scope (and is blank for `CROSS_COLLEGE` scope).
+  - Verify `department_name` exists in that college when `is_department_scoped = 1`, and reject non-empty `department_name` on non-department-scoped office types.
+  - Enforce `assertUniqueOfficeTitle` (no duplicate active title within the same college/office type/department) and intra-file deduplication.
+- **Idempotency & Safety:** On re-import, match on `(college_id, office_type_id, department_id, title_en)` to update metadata (`effective_from`, `status = 'ACTIVE'`) without creating duplicate offices; never deactivate an office with open `PENDING`/`WAITING` tasks (`OFFICE_HAS_OPEN_TASKS`); never allow a College Admin to run bulk imports (System Admin only); write an `OFFICE_IMPORT_COMMITTED` audit entry.
