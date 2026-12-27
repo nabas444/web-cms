@@ -271,4 +271,35 @@ describe('Collapsible side navigation groups', () => {
       window.matchMedia = original;
     }
   });
+
+  it('stretches full-height border/background with a sticky inner viewport in both expanded and collapsed modes', () => {
+    const { rerender } = renderSidebar({ user: SYS_ADMIN, initialPath: '/admin', collapsed: false });
+    const nav = screen.getByLabelText('Primary navigation');
+    expect(nav.className).toContain('self-stretch');
+    expect(nav.className).toContain('border-r');
+    expect(nav.className).toContain('bg-surface');
+
+    const stickyBox = within(nav).getByTestId('sidebar-sticky-viewport');
+    expect(stickyBox.className).toContain('sticky');
+    expect(stickyBox.className).toContain('top-[var(--header-height-desktop)]');
+    expect(stickyBox.className).toContain('max-h-full');
+    expect(within(stickyBox).getByRole('link', { name: /Help/i })).toBeTruthy();
+    expect(within(stickyBox).getByRole('button', { name: /Sign out/i })).toBeTruthy();
+    expect(within(stickyBox).getByRole('button', { name: /Collapse/i })).toBeTruthy();
+
+    // Collapsed mode must keep the exact same full-height outer aside and sticky inner viewport
+    rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/admin']}>
+          <Sidebar collapsed onToggleCollapse={vi.fn()} drawerOpen={false} onCloseDrawer={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const collapsedNav = screen.getByLabelText('Primary navigation');
+    expect(collapsedNav.className).toContain('self-stretch');
+    expect(collapsedNav.className).toContain('w-[68px]');
+    const collapsedSticky = within(collapsedNav).getByTestId('sidebar-sticky-viewport');
+    expect(collapsedSticky.className).toContain('sticky');
+    expect(within(collapsedSticky).getByRole('button', { name: /Expand/i })).toBeTruthy();
+  });
 });
