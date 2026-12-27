@@ -3,6 +3,7 @@ import { getPool } from '../../db/pool.js';
 import { getEnv } from '../../config/env.js';
 import { withTransaction } from '../../db/tx.js';
 import { writeAudit } from '../../services/auditService.js';
+import { revokeAllUserSessions } from '../../services/userSessionService.js';
 import { configService } from '../../services/configService.js';
 import { isConfiguredGeminiKey, isConfiguredStoreName } from '../../services/geminiService.js';
 import {
@@ -982,9 +983,15 @@ export async function deactivateUser(auth, userId) {
   const { assertNotSelfTarget, assertNotLastActiveSystemAdmin } = await import('./usersService.js');
   return withTransaction(async (conn) => {
     assertNotSelfTarget(auth.userId, userId, 'deactivate');
+    const [[existing]] = await conn.query(
+      'SELECT user_id, status FROM user_account WHERE user_id = ? LIMIT 1 FOR UPDATE',
+      [userId]
+    );
+    if (!existing) throw Errors.notFound();
     await assertNotLastActiveSystemAdmin(conn, [userId]);
     await conn.query("UPDATE user_account SET status = 'INACTIVE', deactivated_at = CURRENT_TIMESTAMP(3) WHERE user_id = ?", [userId]);
     await conn.query("UPDATE role_assignment SET status = 'INACTIVE' WHERE user_id = ?", [userId]);
+    await revokeAllUserSessions(userId, 'Account deactivated by System Administrator', { db: conn });
     await writeAudit(
       {
         actorId: auth.userId,
