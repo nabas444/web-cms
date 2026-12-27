@@ -7,6 +7,7 @@ import {
   cookieOptions,
   getInactivityMinutes,
   validateResolvedRoleIntegrity,
+  resolveActingAssignment,
 } from '../services/sessionService.js';
 import { getEffectivePermissionsForRole } from '../services/permissionService.js';
 import { recordSessionExpiredAudit } from '../services/auditService.js';
@@ -93,9 +94,16 @@ export function createSessionMiddleware({
         throw roleErr;
       }
 
+      const requestedAssignmentHeader = req.get('x-acting-assignment');
+      const isAuthMeBootstrap =
+        req.method === 'GET' && /^\/api\/v1\/auth\/me(?:\?|$)/.test(req.originalUrl || '');
+      const acting = resolveActingAssignment(record.assignments, requestedAssignmentHeader, {
+        allowFallback: isAuthMeBootstrap,
+      }) || primary;
+
       const inactivityMinutes = await getInactivityMinutes();
       const { token, maxAgeMs, expiresAt } = signSessionToken(
-        { userId: record.user.user_id, roleCode: primary.role_code },
+        { userId: record.user.user_id, roleCode: acting.role_code },
         { env, inactivityMinutes }
       );
 
@@ -124,11 +132,11 @@ export function createSessionMiddleware({
 
       let effectivePermissions = [];
       try {
-        effectivePermissions = await resolvePermissions(primary.role_code);
+        effectivePermissions = await resolvePermissions(acting.role_code);
       } catch (permErr) {
         if (env.NODE_ENV !== 'test') {
           logger.warn('Failed to load effective permissions for session', {
-            roleCode: primary.role_code,
+            roleCode: acting.role_code,
             message: permErr?.message || 'Unknown error',
           });
         }
@@ -140,9 +148,10 @@ export function createSessionMiddleware({
         sessionId,
         user: record.user,
         assignments: record.assignments,
-        primaryAssignment: primary,
-        primaryRoleCode: primary.role_code,
-        actingRoleCode: primary.role_code,
+        primaryAssignment: acting,
+        primaryRoleCode: acting.role_code,
+        actingRoleCode: acting.role_code,
+        actingAssignmentId: acting.assignment_id ? Number(acting.assignment_id) : null,
         roleCodes: [...new Set(record.assignments.map((a) => a.role_code))],
         effectivePermissions,
         student: record.student,
