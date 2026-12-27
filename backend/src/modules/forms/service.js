@@ -66,6 +66,7 @@ export async function listFormsForStudent(studentId) {
     const route = resolveWorkflowRoute({
       stages,
       formTypeId: ft.form_type_id,
+      formTypeCode: ft.type_code,
       student,
       offices,
       crossCollegeScopes,
@@ -109,6 +110,7 @@ export async function getFormDefinitionForStudent(studentId, typeCode) {
   const route = resolveWorkflowRoute({
     stages,
     formTypeId: ft.form_type_id,
+    formTypeCode: ft.type_code,
     student,
     offices,
     crossCollegeScopes,

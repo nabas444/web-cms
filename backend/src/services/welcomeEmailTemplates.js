@@ -110,6 +110,24 @@ export const ROLE_WELCOME_PROFILES = Object.freeze({
       'Once approved, each request automatically progresses to the remaining offices in the student workflow.',
   },
 
+  [ROLE_CODE.DEAN_OF_STUDENTS_OFFICER]: {
+    badge: 'Dean of Students Office',
+    subject: 'Welcome to the AAU Clearance System — Dean of Students Officer Access',
+    headline: 'Your Dean of Students Queue Is Ready',
+    intro:
+      'Your account is now active as a Dean of Students Officer in the Addis Ababa University Clearance Management System.',
+    sectionTitle: 'Your clearance workflow responsibilities',
+    highlights: [
+      'Review incoming Lost Student ID and student affairs clearance requests in your office queue.',
+      'Verify student standing and Dean of Students obligations before approving each task.',
+      'Approve cleared requests or return submissions with clear instructions for the student.',
+      'Track your decisions and active workload from your Officer Dashboard.',
+    ],
+    ctaLabel: 'Open Officer Dashboard',
+    footerNote:
+      'Students are notified automatically whenever you approve or return their clearance task.',
+  },
+
   [ROLE_CODE.STUDENT_SERVICES_OFFICER]: {
     badge: 'Student Services Office',
     subject: 'Welcome to the AAU Clearance System — Student Services Officer Access',

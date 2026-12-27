@@ -202,6 +202,28 @@ export async function submit({ requestId, studentId }) {
       await assertAndMarkPolicePaymentSubmitted(conn, requestId);
     }
 
+    // Drafts always submit against the latest ACTIVE workflow version so workflow updates
+    // apply to newly submitted drafts while already-submitted requests keep their original route.
+    const [[activeWorkflow]] = await conn.query(
+      `SELECT workflow_id
+         FROM workflow_definition
+        WHERE form_type_id = ? AND status = 'ACTIVE'
+        ORDER BY version_no DESC
+        LIMIT 1`,
+      [reqRow.form_type_id]
+    );
+    if (!activeWorkflow) {
+      throw Errors.conflict(ERROR_CODES.WORKFLOW_INVALID, 'No active workflow found.');
+    }
+    const effectiveWorkflowId = Number(activeWorkflow.workflow_id);
+    if (effectiveWorkflowId !== Number(reqRow.workflow_id)) {
+      await conn.query(
+        'UPDATE clearance_request SET workflow_id = ? WHERE request_id = ?',
+        [effectiveWorkflowId, requestId]
+      );
+      reqRow.workflow_id = effectiveWorkflowId;
+    }
+
     const student = await getStudent(studentId, { db: conn });
     const [stages] = await conn.query(
       `SELECT ws.*, ot.type_code AS office_type_code, ot.default_title_en AS default_office_title,
@@ -211,7 +233,7 @@ export async function submit({ requestId, studentId }) {
          JOIN role r ON r.role_id = ws.responsible_role_id
         WHERE ws.workflow_id = ?
         ORDER BY ws.sequence_no`,
-      [reqRow.workflow_id]
+      [effectiveWorkflowId]
     );
     const [offices] = await conn.query("SELECT * FROM office WHERE status = 'ACTIVE'");
     const [ccs] = await conn.query("SELECT * FROM cross_college_scope WHERE status = 'ACTIVE'");
@@ -219,6 +241,7 @@ export async function submit({ requestId, studentId }) {
     const resolvedRoute = resolveWorkflowRoute({
       stages,
       formTypeId: reqRow.form_type_id,
+      formTypeCode: reqRow.type_code,
       student,
       offices,
       crossCollegeScopes: ccs,
@@ -231,6 +254,30 @@ export async function submit({ requestId, studentId }) {
         ERROR_CODES.WORKFLOW_INVALID,
         `Cannot submit yet — the following clearing office(s) are not configured for your college: ${names}. Ask your College or System Administrator to create or activate them in Offices.`
       );
+    }
+
+    const applyingOfficeIds = [
+      ...new Set(resolvedRoute.filter((step) => step.applies && step.officeId).map((s) => s.officeId)),
+    ];
+    if (applyingOfficeIds.length > 0) {
+      const [staffedRows] = await conn.query(
+        `SELECT DISTINCT office_id
+           FROM v_active_role_assignment
+          WHERE office_id IN (?)
+            AND is_approving = 1`,
+        [applyingOfficeIds]
+      );
+      const staffedSet = new Set(staffedRows.map((r) => Number(r.office_id)));
+      const unstaffed = resolvedRoute.filter(
+        (step) => step.applies && step.officeId && !staffedSet.has(Number(step.officeId))
+      );
+      if (unstaffed.length > 0) {
+        const names = unstaffed.map((s) => s.officeTitle || s.officeTypeCode).join(', ');
+        throw Errors.conflict(
+          ERROR_CODES.WORKFLOW_INVALID,
+          `Cannot submit yet — the following clearing office(s) have no active officer assigned: ${names}. Ask your College or System Administrator to assign an active officer.`
+        );
+      }
     }
 
     const referenceNo = await nextRequestReference(conn, {

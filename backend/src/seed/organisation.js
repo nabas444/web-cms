@@ -73,6 +73,7 @@ export async function seedOrganisation(conn, dates) {
     CNCS: [
       'FACULTY_ADVISOR',
       'ASSOCIATE_DEAN',
+      'DEAN_OF_STUDENTS',
       'STUDENT_SERVICES',
       'LIBRARY',
       'FINANCIAL_SERVICES',
@@ -83,7 +84,7 @@ export async function seedOrganisation(conn, dates) {
       'CAMPUS_POLICE',
       'REGISTRAR',
     ],
-    CSS: ['STUDENT_SERVICES', 'FINANCIAL_SERVICES', 'CAMPUS_POLICE', 'REGISTRAR'],
+    CSS: ['DEAN_OF_STUDENTS', 'STUDENT_SERVICES', 'FINANCIAL_SERVICES', 'CAMPUS_POLICE', 'REGISTRAR'],
     LAW: ['STUDENT_SERVICES', 'REGISTRAR'],
   };
 

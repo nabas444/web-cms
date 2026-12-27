@@ -145,8 +145,14 @@ export async function ensureCoreFormWorkflowCatalog(db) {
       { seq: 8, ot: 'REGISTRAR', role: 'ROLE_REGISTRAR_OFFICER', cond: 'ALWAYS', lockedLast: 1 },
     ],
     LOST_ID: [
-      { seq: 1, ot: 'STUDENT_SERVICES', role: 'ROLE_STUDENT_SERVICES_OFFICER', cond: 'ALWAYS' },
-      { seq: 2, ot: 'LIBRARY', role: 'ROLE_LIBRARY_OFFICER', cond: 'ALWAYS' },
+      { seq: 1, ot: 'DEAN_OF_STUDENTS', role: 'ROLE_DEAN_OF_STUDENTS_OFFICER', cond: 'ALWAYS' },
+      {
+        seq: 2,
+        ot: 'LIBRARY',
+        role: 'ROLE_LIBRARY_OFFICER',
+        cond: 'ALWAYS',
+        titleEn: 'Library Chief of Circulation',
+      },
       {
         seq: 3,
         ot: 'STUDENT_BUSINESS_AFFAIRS',
@@ -188,8 +194,8 @@ export async function ensureCoreFormWorkflowCatalog(db) {
         await db.query(
           `INSERT IGNORE INTO workflow_stage
              (workflow_id, sequence_no, office_type_id, responsible_role_id, condition_type,
-              condition_field, condition_value, is_mandatory, is_locked_last)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+              condition_field, condition_value, is_mandatory, is_locked_last, title_en)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
           [
             workflowId,
             s.seq,
@@ -199,6 +205,7 @@ export async function ensureCoreFormWorkflowCatalog(db) {
             s.field ?? null,
             s.val ?? null,
             s.lockedLast ?? 0,
+            s.titleEn ?? null,
           ]
         );
       }

@@ -79,4 +79,49 @@ describe('routeResolver — university-wide fallback and missing office detectio
     });
     expect(resolved.office).toBeNull();
   });
+
+  it('always routes LOST_ID LIBRARY to the cross-college Library and never falls back to a college-only Library', () => {
+    const collegeOnlyLibrary = [
+      {
+        office_id: 12,
+        college_id: 1,
+        office_type_id: 4,
+        department_id: null,
+        scope_type: 'COLLEGE',
+        status: 'ACTIVE',
+        title_en: 'CNCS College Library',
+      },
+    ];
+    const noCross = resolveStageOffice({
+      stage,
+      formTypeId: 4,
+      formTypeCode: 'LOST_ID',
+      student,
+      offices: collegeOnlyLibrary,
+      crossCollegeScopes: [],
+    });
+    expect(noCross.office).toBeNull();
+
+    const withCross = resolveStageOffice({
+      stage,
+      formTypeId: 4,
+      formTypeCode: 'LOST_ID',
+      student,
+      offices: [
+        ...collegeOnlyLibrary,
+        {
+          office_id: 99,
+          college_id: null,
+          office_type_id: 4,
+          department_id: null,
+          scope_type: 'CROSS_COLLEGE',
+          status: 'ACTIVE',
+          title_en: 'Library Chief of Circulation (Kennedy Library)',
+        },
+      ],
+      crossCollegeScopes: [],
+    });
+    expect(withCross.office?.office_id).toBe(99);
+    expect(withCross.isCrossCollege).toBe(true);
+  });
 });

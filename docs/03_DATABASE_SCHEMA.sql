@@ -1153,6 +1153,7 @@ INSERT INTO role (role_code, default_title, is_approving, is_pilot) VALUES
  ('ROLE_FACULTY_ADVISOR',                  'Faculty Advisor', 1, 1),
  ('ROLE_ASSOCIATE_DEAN',                   'Faculty Associate Dean (Graduate Studies and Research)', 1, 1),
  ('ROLE_LIBRARY_OFFICER',                  'Library Officer', 1, 1),
+ ('ROLE_DEAN_OF_STUDENTS_OFFICER',         'Dean of Students Officer', 1, 1),
  ('ROLE_STUDENT_SERVICES_OFFICER',         'Student Services Officer', 1, 1),
  ('ROLE_STUDENT_BUSINESS_AFFAIRS_OFFICER', 'Student Business Affairs Officer', 1, 1),
  ('ROLE_FINANCE_OFFICER',                  'Finance Officer', 1, 1),
@@ -1172,6 +1173,7 @@ SELECT t.code, t.title, r.role_id, t.dept
     SELECT 'FACULTY_ADVISOR', 'Faculty Advisor', 'ROLE_FACULTY_ADVISOR', 0 UNION ALL
     SELECT 'ASSOCIATE_DEAN', 'Faculty Associate Dean (Graduate Studies and Research)', 'ROLE_ASSOCIATE_DEAN', 0 UNION ALL
     SELECT 'LIBRARY', 'Library Office', 'ROLE_LIBRARY_OFFICER', 0 UNION ALL
+    SELECT 'DEAN_OF_STUDENTS', 'Dean of Students Office', 'ROLE_DEAN_OF_STUDENTS_OFFICER', 0 UNION ALL
     SELECT 'STUDENT_SERVICES', 'Student Services', 'ROLE_STUDENT_SERVICES_OFFICER', 0 UNION ALL
     SELECT 'STUDENT_BUSINESS_AFFAIRS', 'Student Business Affairs', 'ROLE_STUDENT_BUSINESS_AFFAIRS_OFFICER', 0 UNION ALL
     SELECT 'FINANCIAL_SERVICES', 'Financial Services', 'ROLE_FINANCE_OFFICER', 0 UNION ALL

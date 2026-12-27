@@ -7,7 +7,14 @@ import { toRouteDotState } from './displayState.js';
  * 1. Check active `cross_college_scope` matching (formTypeId, officeTypeId, ALL_COLLEGES or student college campus).
  * 2. Otherwise match active office in student's own college (and student's department if department-scoped).
  */
-export function resolveStageOffice({ stage, formTypeId, student, offices, crossCollegeScopes }) {
+export function resolveStageOffice({
+  stage,
+  formTypeId,
+  formTypeCode = null,
+  student,
+  offices,
+  crossCollegeScopes,
+}) {
   const campus = student.college?.campus || '';
 
   const ccsMatch = crossCollegeScopes.find(
@@ -29,6 +36,21 @@ export function resolveStageOffice({ stage, formTypeId, student, offices, crossC
         isCrossCollege: ccsMatch.applies_to === 'ALL_COLLEGES',
       };
     }
+  }
+
+  // Lost ID Library stage always routes to the cross-college / university-wide Library
+  // (e.g., Kennedy Library / Library Chief of Circulation), never to a college-only library.
+  if (formTypeCode === 'LOST_ID' && stage.office_type_code === 'LIBRARY') {
+    const crossLibrary = offices.find(
+      (o) =>
+        o.status === 'ACTIVE' &&
+        o.scope_type === 'CROSS_COLLEGE' &&
+        Number(o.office_type_id) === Number(stage.office_type_id)
+    );
+    if (crossLibrary) {
+      return { office: crossLibrary, isCrossCollege: true };
+    }
+    return { office: null, isCrossCollege: false };
   }
 
   const collegeId = Number(student.college?.collegeId ?? student.collegeId);
@@ -72,13 +94,20 @@ export function resolveStageOffice({ stage, formTypeId, student, offices, crossC
   return { office: null, isCrossCollege: false };
 }
 
-export function resolveWorkflowRoute({ stages, formTypeId, student, offices, crossCollegeScopes }) {
+export function resolveWorkflowRoute({
+  stages,
+  formTypeId,
+  formTypeCode = null,
+  student,
+  offices,
+  crossCollegeScopes,
+}) {
   const ordered = [...stages].sort((a, b) => Number(a.sequence_no) - Number(b.sequence_no));
 
   return ordered.map((stage) => {
     const { applies, conditionLabel, skipReason } = evaluateStageCondition(stage, student);
     const { office, isCrossCollege } = applies
-      ? resolveStageOffice({ stage, formTypeId, student, offices, crossCollegeScopes })
+      ? resolveStageOffice({ stage, formTypeId, formTypeCode, student, offices, crossCollegeScopes })
       : { office: null, isCrossCollege: false };
 
     const initialTaskStatus = applies ? TASK_STATUS.WAITING : TASK_STATUS.SKIPPED;

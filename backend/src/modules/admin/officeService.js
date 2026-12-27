@@ -325,6 +325,45 @@ export async function createAdminOffice(
     );
     const officeId = Number(ins.insertId);
 
+    // When a System Admin creates a university-wide (CROSS_COLLEGE) Library office
+    // (e.g., Kennedy Library / Library Chief of Circulation), automatically ensure its
+    // cross-college routing rules exist for Lost ID, Graduate, and 6 Kilo UG/Evening
+    // if no active cross-college Library rule already covers them.
+    if (resolvedScope === 'CROSS_COLLEGE' && ot.type_code === 'LIBRARY') {
+      const defaultLibraryScopes = [
+        ['LOST_ID', 'ALL_COLLEGES', null],
+        ['GRADUATE', 'ALL_COLLEGES', null],
+        ['UNDERGRADUATE', 'CAMPUS', '6 Kilo'],
+        ['EVENING', 'CAMPUS', '6 Kilo'],
+      ];
+      const [formRows] = await conn.query(
+        "SELECT form_type_id, type_code FROM form_type WHERE type_code IN ('LOST_ID','GRADUATE','UNDERGRADUATE','EVENING')"
+      );
+      const formIdByCode = new Map(formRows.map((f) => [f.type_code, Number(f.form_type_id)]));
+      for (const [fCode, appliesTo, campus] of defaultLibraryScopes) {
+        const ftId = formIdByCode.get(fCode);
+        if (!ftId) continue;
+        const [[existingRule]] = await conn.query(
+          `SELECT scope_id
+             FROM cross_college_scope
+            WHERE form_type_id = ?
+              AND office_type_id = ?
+              AND applies_to = ?
+              AND COALESCE(campus, '') = COALESCE(?, '')
+              AND status = 'ACTIVE'
+            LIMIT 1`,
+          [ftId, officeTypeId, appliesTo, campus]
+        );
+        if (!existingRule) {
+          await conn.query(
+            `INSERT INTO cross_college_scope (office_id, form_type_id, office_type_id, applies_to, campus, status)
+             VALUES (?, ?, ?, ?, ?, 'ACTIVE')`,
+            [officeId, ftId, officeTypeId, appliesTo, campus]
+          );
+        }
+      }
+    }
+
     await writeAudit(
       {
         actorId: auth.userId,
