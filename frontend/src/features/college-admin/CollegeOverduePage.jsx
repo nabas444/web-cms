@@ -15,6 +15,7 @@ import { formatDateTime } from '../shared/formatters.js';
 export function CollegeOverduePage() {
   const [remindingId, setRemindingId] = useState(null);
   const [message, setMessage] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['college-overdue'],
@@ -24,10 +25,13 @@ export function CollegeOverduePage() {
   async function handleQuickRemind(taskId) {
     setRemindingId(taskId);
     setMessage(null);
+    setActionError(null);
     try {
       await remindOffice(taskId, 'Overdue task reminder from College Administrator.');
       setMessage('Reminder sent and logged.');
       await refetch();
+    } catch (err) {
+      setActionError(err?.message || 'Could not send reminder. Please try again.');
     } finally {
       setRemindingId(null);
     }
@@ -114,6 +118,7 @@ export function CollegeOverduePage() {
       />
 
       {message && <InfoBanner tone="success">{message}</InfoBanner>}
+      {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
 
       <Card title="Overdue clearance stages" subtitle="Send direct reminders or open the request to reassign.">
         <DataTable

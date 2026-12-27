@@ -14,6 +14,7 @@ export function DecisionRecordedPage() {
   const state = location.state || {};
   const [loadingNext, setLoadingNext] = useState(false);
   const [emptyMessage, setEmptyMessage] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   const isCompleted = Boolean(state.completed);
   const isReturned = state.decision === 'RETURNED';
@@ -21,6 +22,7 @@ export function DecisionRecordedPage() {
   async function handleNextTask() {
     setLoadingNext(true);
     setEmptyMessage(null);
+    setActionError(null);
     try {
       const next = await getNextTask();
       if (next?.taskId) {
@@ -28,6 +30,8 @@ export function DecisionRecordedPage() {
       } else {
         setEmptyMessage('No more pending tasks in your queue right now.');
       }
+    } catch (err) {
+      setActionError(err?.message || 'Could not load the next task. Please try again.');
     } finally {
       setLoadingNext(false);
     }
@@ -67,6 +71,7 @@ export function DecisionRecordedPage() {
       </InfoBanner>
 
       {emptyMessage && <InfoBanner tone="info">{emptyMessage}</InfoBanner>}
+      {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
 
       <Card title="Next steps">
         <div className="flex flex-wrap gap-3">

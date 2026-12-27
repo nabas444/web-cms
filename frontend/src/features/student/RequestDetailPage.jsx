@@ -36,6 +36,7 @@ export function RequestDetailPage() {
   const [tab, setTab] = useState('progress');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
 
   const { data: req, isLoading, error, refetch } = useQuery({
     queryKey: ['my-request', requestId],
@@ -61,10 +62,13 @@ export function RequestDetailPage() {
 
   async function handleCancel() {
     setCancelling(true);
+    setCancelError(null);
     try {
       await cancelRequest(requestId, 'Cancelled by student');
       setCancelOpen(false);
       await refetch();
+    } catch (err) {
+      setCancelError(err?.message || 'Could not cancel this request. Please try again.');
     } finally {
       setCancelling(false);
     }
@@ -290,10 +294,19 @@ export function RequestDetailPage() {
       <Dialog
         open={cancelOpen}
         title="Cancel this request?"
-        onClose={() => setCancelOpen(false)}
+        onClose={() => {
+          setCancelOpen(false);
+          setCancelError(null);
+        }}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setCancelOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCancelOpen(false);
+                setCancelError(null);
+              }}
+            >
               Keep request
             </Button>
             <Button variant="danger" loading={cancelling} onClick={handleCancel}>
@@ -302,9 +315,12 @@ export function RequestDetailPage() {
           </>
         }
       >
-        <p className="text-sm text-ink-muted">
-          Cancelling is allowed only before any office has recorded a decision.
-        </p>
+        <div className="space-y-3">
+          {cancelError && <InfoBanner tone="danger">{cancelError}</InfoBanner>}
+          <p className="text-sm text-ink-muted">
+            Cancelling is allowed only before any office has recorded a decision.
+          </p>
+        </div>
       </Dialog>
     </div>
   );
