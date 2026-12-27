@@ -7,7 +7,7 @@ import {
 import { Errors, ERROR_CODES } from '../utils/errors.js';
 
 export function getPermissionsEnforcementMode(env = getEnv()) {
-  return env?.PERMISSIONS_ENFORCEMENT === 'database' ? 'database' : 'legacy';
+  return env?.PERMISSIONS_ENFORCEMENT === 'legacy' ? 'legacy' : 'database';
 }
 
 function normalizeLegacyRoles(legacyRoles) {

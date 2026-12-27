@@ -624,7 +624,7 @@ export async function getRolePermissionMatrixEnriched({ db = getPool(), env = nu
 
   const activeEnv = env || getEnv();
   return {
-    enforcementMode: activeEnv.PERMISSIONS_ENFORCEMENT === 'database' ? 'database' : 'legacy',
+    enforcementMode: activeEnv.PERMISSIONS_ENFORCEMENT === 'legacy' ? 'legacy' : 'database',
     families,
     categories,
     permissions: permissionsCatalog,

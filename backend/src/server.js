@@ -40,6 +40,11 @@ export async function startServer({
         permissionsEnforcement: env.PERMISSIONS_ENFORCEMENT,
         schedulerEnabled: env.schedulerEnabled,
       });
+      if (env.PERMISSIONS_ENFORCEMENT === 'legacy') {
+        logger.warn(
+          'PERMISSIONS_ENFORCEMENT is explicitly set to "legacy". Database-driven role permissions are bypassed.'
+        );
+      }
 
       const shutdown = (signal) => {
         logger.info('Shutting down gracefully', { signal });

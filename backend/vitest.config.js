@@ -5,6 +5,7 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     fileParallelism: false,
+    setupFiles: ['./tests/helpers/permissionTestHelper.js'],
     include: ['tests/**/*.test.js'],
   },
 });
