@@ -1,25 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  listCrossCollegeScopes,
-  listDisplayTitles,
-  listGlobalAudit,
-  listWorkflows,
-  setDisplayTitle,
-} from '../../api/endpoints/admin.js';
+import { listDisplayTitles, setDisplayTitle } from '../../api/endpoints/admin.js';
 import {
   Button,
   Card,
   DataTable,
   Field,
   InfoBanner,
-  KpiCard,
-  KpiCardSkeleton,
+  InfoIcon,
   PageHeader,
-  Pagination,
-  StatusBadge,
 } from '../../design-system/components/index.js';
-import { formatDateTime } from '../shared/formatters.js';
 
 export { AdminUsersPage } from './AdminUsersPage.jsx';
 export { AdminRolesPage } from './AdminRolesPage.jsx';
@@ -103,11 +93,20 @@ export function AdminTitlesPage() {
       <PageHeader
         title="Display Titles"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Display Titles' }]}
-        subtitle="Update display labels without altering role permissions or historical audit records."
       />
       {savedMsg && <InfoBanner tone="success">{savedMsg}</InfoBanner>}
       {saveError && <InfoBanner tone="danger">{saveError}</InfoBanner>}
-      <Card title="Configurable office & role titles">
+      <Card
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            Role &amp; office titles
+            <InfoIcon
+              label="About display titles"
+              text="Changing a title updates its label without affecting permissions or past records."
+            />
+          </span>
+        }
+      >
         <DataTable
           columns={columns}
           rows={data || []}
@@ -122,269 +121,6 @@ export function AdminTitlesPage() {
           sortable
           defaultSortKey="roleCode"
         />
-      </Card>
-    </div>
-  );
-}
-
-export function AdminWorkflowsPage() {
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-workflows'],
-    queryFn: listWorkflows,
-  });
-
-  const columns = [
-    {
-      key: 'typeCode',
-      label: 'Type code',
-      render: (r) => <span className="font-mono text-xs font-semibold text-brand-text">{r.typeCode}</span>,
-    },
-    {
-      key: 'name',
-      label: 'Clearance form',
-      render: (r) => <span className="font-semibold text-ink">{r.name}</span>,
-    },
-    {
-      key: 'formNoLabel',
-      label: 'Official form no.',
-      render: (r) => <span className="text-ink-muted">{r.formNoLabel}</span>,
-    },
-    {
-      key: 'activeVersionNo',
-      label: 'Active version',
-      render: (r) => <StatusBadge tone="info" label={`v${r.activeVersionNo || 1}`} />,
-    },
-    {
-      key: 'stageCount',
-      label: 'Stages',
-      render: (r) => (
-        <span className="font-semibold text-ink tabular-nums">{r.stageCount} sequential</span>
-      ),
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Form Workflows"
-        breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Form Workflows' }]}
-        subtitle="Versioned sequential workflows for AAU pilot clearance forms."
-      />
-      <InfoBanner
-        tone="info"
-        title="Sequential routing policy"
-        details="Every active workflow runs sequentially and ends with the Registrar Office locked as the final approving stage."
-      >
-        Sequential routing with Registrar Office locked last.
-      </InfoBanner>
-      <Card title="Active clearance form definitions">
-        <DataTable
-          columns={columns}
-          rows={data || []}
-          rowKey={(r) => r.formTypeId}
-          loading={isLoading}
-          error={error?.message}
-          onRetry={refetch}
-          sortable
-          defaultSortKey="typeCode"
-          exportFilename="aau-form-workflows.csv"
-        />
-      </Card>
-    </div>
-  );
-}
-
-export function AdminCrossCollegePage() {
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-cross-college'],
-    queryFn: listCrossCollegeScopes,
-  });
-
-  const columns = [
-    {
-      key: 'officeTitle',
-      label: 'Cross-college office',
-      render: (r) => <span className="font-semibold text-ink">{r.officeTitle}</span>,
-    },
-    { key: 'formName', label: 'Form' },
-    {
-      key: 'appliesTo',
-      label: 'Rule scope',
-      render: (r) => <StatusBadge tone="info" label={r.appliesTo} />,
-    },
-    {
-      key: 'campus',
-      label: 'Campus',
-      render: (r) => <span className="text-ink-muted">{r.campus || 'All campuses'}</span>,
-    },
-    {
-      key: 'status',
-      label: 'Status',
-      render: (r) => (
-        <StatusBadge tone={r.status === 'ACTIVE' ? 'success' : 'neutral'} label={r.status} />
-      ),
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Cross-College Offices"
-        breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Cross-College Offices' }]}
-        subtitle="Kennedy Library local (6 Kilo) and university-wide (Graduate & Lost ID) routing rules."
-      />
-      <Card title="Cross-college routing scopes">
-        <DataTable
-          columns={columns}
-          rows={data || []}
-          rowKey={(r) => r.scopeId}
-          loading={isLoading}
-          error={error?.message}
-          onRetry={refetch}
-          searchable
-          searchPlaceholder="Search office, form, or campus…"
-          searchAriaLabel="Search cross-college offices"
-          searchKeys={['officeTitle', 'formName', 'appliesTo', 'campus']}
-          statusFilterKey="status"
-          statusOptions={[
-            { value: 'ACTIVE', label: 'Active' },
-            { value: 'INACTIVE', label: 'Inactive' },
-          ]}
-          sortable
-          defaultSortKey="officeTitle"
-          exportFilename="aau-cross-college-offices.csv"
-        />
-      </Card>
-    </div>
-  );
-}
-
-export function AdminAuditPage() {
-  const [page, setPage] = useState(1);
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-audit', page],
-    queryFn: () => listGlobalAudit({ page, pageSize: 25 }),
-  });
-
-  const items = useMemo(() => data?.items || [], [data]);
-  const distinctActors = useMemo(
-    () => new Set(items.map((r) => r.actorName).filter(Boolean)).size,
-    [items]
-  );
-
-  const columns = [
-    {
-      key: 'occurredAt',
-      label: 'Timestamp',
-      render: (r) => (
-        <span className="whitespace-nowrap text-xs text-ink-muted tabular-nums">
-          {formatDateTime(r.occurredAt)}
-        </span>
-      ),
-    },
-    {
-      key: 'auditRef',
-      label: 'Ref',
-      render: (r) => <span className="font-mono text-xs font-semibold text-brand-text">{r.auditRef}</span>,
-    },
-    {
-      key: 'collegeCode',
-      label: 'Scope',
-      render: (r) => <StatusBadge tone="neutral" label={r.collegeCode || 'PLATFORM'} />,
-    },
-    {
-      key: 'actorName',
-      label: 'Actor',
-      render: (r) => <span className="font-medium text-ink">{r.actorName}</span>,
-    },
-    {
-      key: 'action',
-      label: 'Action',
-      render: (r) => <StatusBadge tone="info" label={r.action} />,
-    },
-    {
-      key: 'entityType',
-      label: 'Entity',
-      render: (r) => <span className="text-xs text-ink-muted">{r.entityType}</span>,
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Global Audit Log"
-        breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Audit Log' }]}
-        subtitle="Append-only university-wide administrative and clearance audit log."
-        statusPills={<StatusBadge tone="info" label="Immutable ledger" />}
-      />
-
-      <section aria-label="Audit summary" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {isLoading ? (
-          <>
-            <KpiCardSkeleton />
-            <KpiCardSkeleton />
-            <KpiCardSkeleton />
-          </>
-        ) : (
-          <>
-            <KpiCard
-              label="Total Audit Events"
-              value={data?.total ?? items.length}
-              hint="Append-only records"
-              accent="cobalt"
-              icon="BookOpen"
-            />
-            <KpiCard
-              label="Events on Current Page"
-              value={items.length}
-              hint={`Page ${data?.page ?? 1}`}
-              accent="sky"
-              icon="ListChecks"
-            />
-            <KpiCard
-              label="Active Actors (Page)"
-              value={distinctActors}
-              hint="Distinct staff/system actors"
-              accent="indigo"
-              icon="Shield"
-            />
-          </>
-        )}
-      </section>
-
-      <Card title="Audit trail entries" subtitle="Search within loaded entries or export as CSV.">
-        <DataTable
-          columns={columns}
-          rows={items}
-          rowKey={(r) => r.auditId}
-          loading={isLoading}
-          error={error?.message}
-          onRetry={refetch}
-          searchable
-          searchPlaceholder="Search ref, actor, action, or entity…"
-          searchAriaLabel="Search audit log"
-          searchKeys={['auditRef', 'collegeCode', 'actorName', 'action', 'entityType']}
-          sortable
-          defaultSortKey="occurredAt"
-          defaultSortDir="desc"
-          exportFilename={`aau-global-audit-page-${page}.csv`}
-          exportColumns={[
-            { key: 'occurredAt', label: 'Timestamp' },
-            { key: 'auditRef', label: 'Ref' },
-            { key: 'collegeCode', label: 'Scope' },
-            { key: 'actorName', label: 'Actor' },
-            { key: 'action', label: 'Action' },
-            { key: 'entityType', label: 'Entity' },
-          ]}
-        />
-        {data && (
-          <Pagination
-            page={data.page}
-            pageSize={data.pageSize}
-            total={data.total}
-            onPageChange={setPage}
-          />
-        )}
       </Card>
     </div>
   );

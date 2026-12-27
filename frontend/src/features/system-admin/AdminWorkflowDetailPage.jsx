@@ -14,6 +14,7 @@ import {
   Checkbox,
   ErrorState,
   InfoBanner,
+  InfoIcon,
   KpiCard,
   KpiCardSkeleton,
   PageHeader,
@@ -224,11 +225,7 @@ export function AdminWorkflowDetailPage() {
           { label: 'Form Workflows', to: '/admin/workflows' },
           { label: data?.name || typeCode },
         ]}
-        subtitle={
-          data
-            ? `${data.typeCode} · ${data.formNoLabel}${data.purpose ? ` — ${data.purpose}` : ''}`
-            : 'Loading workflow definition…'
-        }
+        subtitle={data ? `${data.typeCode} · ${data.formNoLabel}` : undefined}
         statusPills={
           activeVersion ? (
             <StatusBadge tone="success" label={`Active v${activeVersion.versionNo}`} />
@@ -336,8 +333,7 @@ export function AdminWorkflowDetailPage() {
       {/* TAB 1: Ordered Step Diagram & Per-Step Metrics */}
       {activeTab === 'steps' && (
         <Card
-          title="Ordered sequential step diagram"
-          subtitle="Tasks progress strictly from step 1 to the locked Registrar final step."
+          title="Approval steps"
           actions={
             versions.length > 0 ? (
               <div className="min-w-[200px]">
@@ -451,12 +447,19 @@ export function AdminWorkflowDetailPage() {
       {/* TAB 2: College Readiness for Every Step */}
       {activeTab === 'readiness' && (
         <Card
-          title="College readiness by workflow step"
-          subtitle="Every active college needs an active office and at least one active officer for each mandatory step."
+          title={
+            <span className="inline-flex items-center gap-1.5">
+              College readiness
+              <InfoIcon
+                label="About college readiness"
+                text="Each active college needs an active office and at least one active officer for every required step."
+              />
+            </span>
+          }
           actions={
             <Link to="/admin/offices">
               <Button size="sm" variant="secondary">
-                Manage offices & officers
+                Manage offices
               </Button>
             </Link>
           }
@@ -528,13 +531,17 @@ export function AdminWorkflowDetailPage() {
       {/* TAB 3: Interactive Read-Only Route Preview */}
       {activeTab === 'preview' && (
         <div className="space-y-4">
-          <InfoBanner tone="info" title="Read-only route simulation">
-            Choose a college, optional department and program, and student flags to see the exact
-            offices that will handle a submission. This preview never creates any request, draft, or
-            database record.
-          </InfoBanner>
-
-          <Card title="Simulate student context">
+          <Card
+            title={
+              <span className="inline-flex items-center gap-1.5">
+                Route preview
+                <InfoIcon
+                  label="About route preview"
+                  text="Preview the offices that handle a submission without creating any request or record."
+                />
+              </span>
+            }
+          >
             <form onSubmit={handleRunPreview} className="space-y-4">
               {previewError && <InfoBanner tone="danger">{previewError}</InfoBanner>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -768,14 +775,10 @@ export function AdminWorkflowDetailPage() {
             </ul>
           </Card>
 
-          <Card
-            title="Compare two versions"
-            subtitle="Inspect added, removed, reordered, or modified steps side by side."
-          >
+          <Card title="Compare versions">
             {versions.length < 2 ? (
               <p className="text-sm text-ink-muted">
-                Only one version exists for this form so far. Comparison will activate once a second
-                version is created.
+                A second version is needed to compare changes.
               </p>
             ) : (
               <div className="space-y-4">

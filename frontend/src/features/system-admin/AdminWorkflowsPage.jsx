@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   DataTable,
-  InfoBanner,
   PageHeader,
   StatusBadge,
 } from '../../design-system/components/index.js';
@@ -68,7 +67,7 @@ export function AdminWorkflowsPage() {
       render: (r) => (
         <Link to={`/admin/workflows/${r.typeCode}`}>
           <Button size="sm" variant="secondary">
-            Inspect workflow
+            Open
           </Button>
         </Link>
       ),
@@ -80,14 +79,8 @@ export function AdminWorkflowsPage() {
       <PageHeader
         title="Form Workflows"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Form Workflows' }]}
-        subtitle="Inspect sequential approval steps, college readiness, version history, and live route previews for each clearance form."
       />
-      <InfoBanner tone="info" title="Sequential routing policy">
-        Every active workflow runs strictly in sequence and ends with the Registrar Office locked as
-        the final approving step. Select any form below to view its step diagram, readiness,
-        metrics, version history, and route preview.
-      </InfoBanner>
-      <Card title="Clearance form workflows">
+      <Card title="Clearance forms">
         <DataTable
           columns={columns}
           rows={data || []}

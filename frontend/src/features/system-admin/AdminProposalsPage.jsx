@@ -196,7 +196,6 @@ export function AdminProposalsPage() {
       <PageHeader
         title="Proposals & Reports"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Proposals & Reports' }]}
-        subtitle="Review deactivation proposals and student reports submitted by College Administrators."
       />
 
       {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}
@@ -290,7 +289,7 @@ export function AdminProposalsPage() {
                 rowKey={(r) => r.proposalId}
                 loading={isLoading}
                 emptyTitle="No proposals or reports"
-                emptyDescription="Items submitted by College Administrators will appear here."
+                emptyDescription="Nothing pending review."
               />
               {total > pageSize && (
                 <Pagination

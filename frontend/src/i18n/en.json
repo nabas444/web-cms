@@ -3,7 +3,7 @@
     "university": "Addis Ababa University",
     "office": "Office of the Registrar",
     "system": "Clearance Management System",
-    "version": "Pilot v0.1"
+    "version": "v1.0"
   },
   "shell": {
     "skipToMain": "Skip to main content",
@@ -19,9 +19,7 @@
     "language": "Language",
     "notificationSettings": "Notification settings",
     "helpAndGuide": "Help & guide",
-    "signOut": "Sign out",
-    "postPilotLanguageNote": "Amharic and Afaan Oromoo are planned for post-pilot.",
-    "supervisorBoundary": "Monitoring only. You cannot approve or return an office task (BR-007, FR-017)."
+    "signOut": "Sign out"
   },
   "footer": {
     "copyright": "© 2026 Addis Ababa University · Office of the Registrar",
@@ -99,6 +97,6 @@
     "accessibilityTitle": "Accessibility Statement",
     "accessibilityBody": "The AAU Clearance Management System is designed to meet WCAG 2.2 Level AA: at least 4.5:1 text contrast, full keyboard navigation, visible focus indicators, screen-reader labels, text-based status pills (never colour alone), and responsive layouts from 360 px.",
     "privacyTitle": "Privacy & Data Minimisation",
-    "privacyBody": "Each office sees only the minimum student information required for its clearance check. Audit records and Campus Police views of student photos or receipts are logged in an append-only log. Pilot deployments use synthetic data only."
+    "privacyBody": "Each office sees only the minimum student information required for its clearance check. Audit records and Campus Police views of student photos or receipts are logged permanently."
   }
 }

@@ -137,7 +137,6 @@ export function CollegeDashboardPage() {
       <PageHeader
         title={college ? `${college.name} (${college.code})` : 'College Console'}
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'College Console' }]}
-        subtitle="College-scoped monitoring, escalation, and record filing."
         statusPills={
           college ? <StatusBadge tone="info" label={`${college.campus} Campus`} /> : null
         }
@@ -234,7 +233,6 @@ export function CollegeDashboardPage() {
           <BarChartCard
             title="Clearance Progress by Office"
             titleNote="(Approval %)"
-            subtitle="Completion share across active offices in your college"
             data={officeProgressChart}
             xKey="shortName"
             yKey="completionRate"
@@ -256,11 +254,10 @@ export function CollegeDashboardPage() {
         <div className="lg:col-span-5">
           <LineChartCard
             title="College Requests Over Time"
-            subtitle="Submitted and completed requests in your college"
             badgeText={
               counts?.overdueTasks > 0
-                ? `${counts.overdueTasks} overdue task(s) need follow-up`
-                : 'All college offices within SLA'
+                ? `${counts.overdueTasks} overdue`
+                : 'All on track'
             }
             data={requestTrend}
             xKey="label"
@@ -290,8 +287,7 @@ export function CollegeDashboardPage() {
       >
         <div className="xl:col-span-8">
           <Card
-            title="College Supervision & Filing Queue"
-            subtitle="Monitor office bottlenecks and file completed Registrar records."
+            title="Office Queues & Filing"
             action={
               <Link
                 to={activeTab === 'offices' ? '/college/offices' : '/college/records'}

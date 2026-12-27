@@ -8,7 +8,7 @@ import {
   Card,
   DataTable,
   FilterBar,
-  InfoBanner,
+  InfoIcon,
   PageHeader,
   Pagination,
   StatusBadge,
@@ -149,18 +149,17 @@ export function CollegeRequestsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="College Requests"
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            College Requests
+            <InfoIcon
+              label="About college request monitoring"
+              text="You can view progress, send reminders, or reassign stalled tasks in your college."
+            />
+          </span>
+        }
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'College Requests' }]}
-        subtitle="Submitted clearance requests within your college."
       />
-
-      <InfoBanner
-        tone="info"
-        title="College monitoring view"
-        details="You can inspect progress, send reminders, or reassign stalled tasks within your college, but never approve or return requests."
-      >
-        Inspect progress, remind, or reassign — no approve or return.
-      </InfoBanner>
 
       <FilterBar
         ariaLabel="Filter college requests"
@@ -204,7 +203,7 @@ export function CollegeRequestsPage() {
         }}
       />
 
-      <Card title="Submitted requests" subtitle="Filter by workflow state or open a request to send reminders.">
+      <Card title="Submitted requests">
         <div className="space-y-4">
           <Tabs
             ariaLabel="Request status tabs"

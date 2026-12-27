@@ -17,6 +17,7 @@ import {
   Dialog,
   Field,
   InfoBanner,
+  InfoIcon,
   PageHeader,
   Select,
   StatusBadge,
@@ -318,20 +319,22 @@ export function CollegeStaffPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Staff & Assignments"
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            Staff &amp; Assignments
+            <InfoIcon
+              label="About officer accounts"
+              text="Officer accounts are created by the System Administrator and assigned to offices here."
+            />
+          </span>
+        }
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'Staff & Assignments' }]}
-        subtitle="Assign existing college officers to active offices or remove assignments."
         actions={
           <Button variant="primary" onClick={openAssignDialog}>
-            Assign existing officer
+            Assign officer
           </Button>
         }
       />
-
-      <InfoBanner tone="info">
-        Officer accounts are created by the System Administrator. You can assign existing officers of
-        your college to offices here.
-      </InfoBanner>
 
       {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}
       {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}

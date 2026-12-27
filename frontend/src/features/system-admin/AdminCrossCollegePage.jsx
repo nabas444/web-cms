@@ -15,6 +15,7 @@ import {
   DataTable,
   Dialog,
   InfoBanner,
+  InfoIcon,
   KpiCard,
   KpiCardSkeleton,
   PageHeader,
@@ -338,14 +339,13 @@ export function AdminCrossCollegePage() {
       <PageHeader
         title="Cross-College Offices"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Cross-College Offices' }]}
-        subtitle="Manage cross-college routing rules and inspect which office handles every workflow step per college."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={handleOpenKennedyPreview}>
-              Set up standard Kennedy rules
+              Standard Kennedy rules
             </Button>
             <Button variant="primary" onClick={openCreateDialog}>
-              Add routing rule
+              Add rule
             </Button>
           </div>
         }
@@ -353,12 +353,6 @@ export function AdminCrossCollegePage() {
 
       {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}
       {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
-
-      <InfoBanner tone="info" title="Deterministic routing — new submissions only">
-        Campus-specific rules take priority over all-college rules. Activating, editing, or
-        deactivating a rule affects only new submissions; requests already in review keep their
-        existing route.
-      </InfoBanner>
 
       <section className="grid gap-4 sm:grid-cols-3">
         {isLoading ? (
@@ -416,8 +410,15 @@ export function AdminCrossCollegePage() {
 
       {activeTab === 'rules' ? (
         <Card
-          title="Cross-college routing rules"
-          subtitle="Rules are never hard-deleted — deactivate a rule to preserve history."
+          title={
+            <span className="inline-flex items-center gap-1.5">
+              Routing rules
+              <InfoIcon
+                label="About routing rule priority"
+                text="Campus rules take priority over all-college rules, and changes affect new submissions only."
+              />
+            </span>
+          }
         >
           <DataTable
             columns={columns}
@@ -427,7 +428,7 @@ export function AdminCrossCollegePage() {
             error={error?.message}
             onRetry={refetch}
             searchable
-            searchPlaceholder="Search office, office type, form, or campus…"
+            searchPlaceholder="Search office, type, form, or campus…"
             searchAriaLabel="Search cross-college routing rules"
             searchKeys={['officeTitle', 'officeTypeTitle', 'formName', 'typeCode', 'campus']}
             statusFilterKey="status"
@@ -438,14 +439,13 @@ export function AdminCrossCollegePage() {
             sortable
             defaultSortKey="formName"
             exportFilename="aau-cross-college-rules.csv"
-            emptyTitle="No cross-college routing rules"
-            emptyDescription="Add a routing rule or run the standard Kennedy Library setup."
+            emptyTitle="No routing rules yet"
+            emptyDescription="Add a rule or apply the standard Kennedy setup."
           />
         </Card>
       ) : (
         <Card
-          title="Effective routing coverage grid"
-          subtitle="Resolved live using the exact same route resolver as student submissions."
+          title="Coverage grid"
           actions={
             <div className="min-w-[220px]">
               <Select
@@ -541,6 +541,11 @@ export function AdminCrossCollegePage() {
       >
         <form onSubmit={handleSaveRule} className="space-y-3">
           {formError && <InfoBanner tone="danger">{formError}</InfoBanner>}
+          {editingRule && (
+            <p className="text-xs text-ink-muted">
+              Changes apply to new submissions only; submitted requests keep their existing route.
+            </p>
+          )}
           <Select
             id="ccs-office-type"
             label="Office type"

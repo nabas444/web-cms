@@ -67,7 +67,6 @@ export function AnnouncementsPage() {
       <PageHeader
         title="Announcements"
         breadcrumbs={[{ label: 'Announcements' }]}
-        subtitle="University and college clearance deadlines and notices."
         statusPills={
           unreadCount > 0 ? <StatusBadge tone="info" label={`${unreadCount} unread`} /> : null
         }

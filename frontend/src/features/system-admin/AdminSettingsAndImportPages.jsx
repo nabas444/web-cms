@@ -136,16 +136,12 @@ export function AdminSettingsPage() {
       <PageHeader
         title="Platform Settings"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Platform Settings' }]}
-        subtitle="Academic calendar, reminder/overdue SLA thresholds, Lost ID defaults, and AI limits."
       />
       {msg && <InfoBanner tone="success">{msg}</InfoBanner>}
       {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
 
       <form onSubmit={handleSave} className="space-y-6">
-        <Card
-          title="Academic calendar & Lost ID defaults"
-          subtitle="Applies to new clearance requests and Lost Student ID payment guidance."
-        >
+        <Card title="Academic calendar & Lost ID defaults">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               id="set-year"
@@ -187,10 +183,7 @@ export function AdminSettingsPage() {
           </div>
         </Card>
 
-        <Card
-          title="Reminders, overdue escalation & email retries"
-          subtitle="Controls automated officer reminders and email retry backoff."
-        >
+        <Card title="Reminders, overdue timing & email retries">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field
               id="set-rem"
@@ -222,8 +215,8 @@ export function AdminSettingsPage() {
         </Card>
 
         <Card
-          title="AI Clearance Assistant limits & retention"
-          subtitle="Informational assistant guardrails — student records are never sent to Gemini."
+          title="AI Clearance Assistant"
+          subtitle="Student records are never shared with the AI assistant."
         >
           <div className="space-y-4">
             <Checkbox
@@ -263,8 +256,7 @@ export function AdminSettingsPage() {
         </Card>
 
         <Card
-          title="File storage & usage"
-          subtitle="Tracks active stored files and orphaned bucket objects."
+          title="File storage"
           action={
             storageQ.data?.bucketChecked && storageQ.data?.orphanCount > 0 ? (
               <Button
@@ -278,19 +270,19 @@ export function AdminSettingsPage() {
                   try {
                     const out = await cleanupOrphanedStorage();
                     setMsg(
-                      `Cleaned ${out.deletedCount} orphaned object(s)${
+                      `Cleaned ${out.deletedCount} unused file(s)${
                         out.skippedRecentCount ? ` (${out.skippedRecentCount} recent skipped)` : ''
                       }.`
                     );
                     await storageQ.refetch();
                   } catch (e) {
-                    setErrMsg(e.message || 'Could not clean up orphaned objects.');
+                    setErrMsg(e.message || 'Could not remove unused files.');
                   } finally {
                     setCleaningOrphans(false);
                   }
                 }}
               >
-                Clean up orphans ({storageQ.data.orphanCount})
+                Clean up unused files ({storageQ.data.orphanCount})
               </Button>
             ) : null
           }
@@ -319,7 +311,7 @@ export function AdminSettingsPage() {
                 </span>
                 {storageQ.data.bucketChecked && (
                   <span className="text-xs text-ink-muted tabular-nums">
-                    · {storageQ.data.orphanCount} orphan(s)
+                    · {storageQ.data.orphanCount} unused
                   </span>
                 )}
               </div>
@@ -442,13 +434,12 @@ export function AdminImportPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Data Import (CSV)"
+        title="Data Import"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Data Import' }]}
-        subtitle="Import colleges, departments, programs, or students."
         actions={
           <Link to="/admin/users/import">
             <Button variant="primary" size="sm">
-              Import users (CSV / XLSX)
+              Import users
             </Button>
           </Link>
         }
@@ -489,7 +480,7 @@ export function AdminImportPage() {
         )}
       </section>
 
-      <Card title="Upload & validate CSV" subtitle="Step 1: Validate rows. Step 2: Commit valid records.">
+      <Card title="Upload CSV">
         <form onSubmit={handleValidate} className="grid gap-4 sm:grid-cols-3">
           <Select
             id="imp-dataset"
@@ -569,7 +560,7 @@ export function AdminImportPage() {
           pageSize={10}
           exportFilename="aau-import-batches.csv"
           emptyTitle="No import batches yet"
-          emptyDescription="Upload a CSV above to validate and import university datasets."
+          emptyDescription="Upload a CSV above to begin."
         />
       </Card>
     </div>

@@ -824,7 +824,6 @@ export function AdminRolesPage() {
       <PageHeader
         title="Roles & Permissions"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Roles & Permissions' }]}
-        subtitle="Manage what each university role is allowed to do across the clearance system."
         actions={
           <Link
             to="/admin/titles"

@@ -60,7 +60,6 @@ export function RequestsListPage() {
           { label: 'Home', to: '/student' },
           { label: 'Status Tracking' },
         ]}
-        subtitle="Track active requests, drafts, and completed records."
         actions={
           <Link
             to="/student/request"

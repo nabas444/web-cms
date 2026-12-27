@@ -469,16 +469,15 @@ export function AdminOfficesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Offices Management"
+        title="Offices"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Offices' }]}
-        subtitle="Create, edit, lock, and deactivate clearing offices across all colleges and assign existing officers."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/admin/users"
               className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
             >
-              Create officer accounts
+              Manage officers
             </Link>
             <Button variant="primary" onClick={openCreateDialog}>
               Add office
@@ -533,8 +532,7 @@ export function AdminOfficesPage() {
       </section>
 
       <Card
-        title="All clearing offices"
-        subtitle="Filter live database offices by college, office type, or department, edit settings, or manage officers."
+        title="Clearing offices"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-[180px]">
@@ -613,7 +611,7 @@ export function AdminOfficesPage() {
           pageSize={10}
           exportFilename="aau-offices.csv"
           emptyTitle="No offices found"
-          emptyDescription="Create an office or adjust your college filter."
+          emptyDescription="Add an office or adjust your filters."
         />
       </Card>
 

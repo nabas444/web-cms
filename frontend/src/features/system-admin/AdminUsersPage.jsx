@@ -608,7 +608,6 @@ export function AdminUsersPage() {
       <PageHeader
         title="User management"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'User management' }]}
-        subtitle="Register accounts, manage roles and status, and run bulk imports."
         actions={
           <>
             <Link
@@ -668,7 +667,6 @@ export function AdminUsersPage() {
         <div className="lg:col-span-4">
           <DonutCard
             title="Role Distribution"
-            subtitle="Accounts by role group"
             centerValue={String(summary?.total ?? 0)}
             centerLabel="Users"
             valueUnit=""

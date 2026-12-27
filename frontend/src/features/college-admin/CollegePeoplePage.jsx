@@ -16,6 +16,7 @@ import {
   ErrorState,
   FilterBar,
   InfoBanner,
+  InfoIcon,
   KpiCard,
   KpiCardSkeleton,
   PageHeader,
@@ -619,9 +620,16 @@ export function CollegePeoplePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="College people"
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            College people
+            <InfoIcon
+              label="About college people"
+              text="Read-only roster for your college; account changes are managed by System Administration."
+            />
+          </span>
+        }
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'College people' }]}
-        subtitle="Students, approving officers, and departments within your college."
         statusPills={
           college ? (
             <>
@@ -636,18 +644,10 @@ export function CollegePeoplePage() {
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
           >
             <Icons.Users aria-hidden="true" className="h-3.5 w-3.5" />
-            Manage office assignments
+            Manage assignments
           </Link>
         }
       />
-
-      <InfoBanner
-        tone="info"
-        title="Read-only college roster"
-        details="College Administrators supervise only their own college. Account creation, role changes, and suspension are managed by System Administration; office assignments remain under Staff & Assignments."
-      >
-        Scoped strictly to {college?.name || 'your college'} — select a student or officer to view details.
-      </InfoBanner>
 
       {/* 4 KPI cards + Students by Department Bar Chart */}
       <section aria-label="College people overview" className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -695,8 +695,6 @@ export function CollegePeoplePage() {
         <div className="lg:col-span-5">
           <BarChartCard
             title="Students by Department"
-            titleNote="(count)"
-            subtitle="Distribution across active departments"
             data={chartData}
             xKey="shortName"
             yKey="students"
@@ -713,10 +711,7 @@ export function CollegePeoplePage() {
       </section>
 
       {/* Tabs: Students / Officers & staff / Departments */}
-      <Card
-        title="College directory"
-        subtitle="Click any student or officer row to inspect their read-only summary."
-      >
+      <Card title="College directory">
         <div className="space-y-4">
           <Tabs
             ariaLabel="College people sections"

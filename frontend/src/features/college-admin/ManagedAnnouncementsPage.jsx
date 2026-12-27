@@ -322,10 +322,9 @@ export function ManagedAnnouncementsPage({ scopeTitle = 'College Announcements' 
       <PageHeader
         title={scopeTitle}
         breadcrumbs={[{ label: 'Home', to: homePath }, { label: scopeTitle }]}
-        subtitle="Publish and schedule in-portal clearance notices and deadlines."
         actions={
           <Button variant="primary" onClick={openCompose}>
-            Compose announcement
+            New announcement
           </Button>
         }
       />
@@ -333,10 +332,7 @@ export function ManagedAnnouncementsPage({ scopeTitle = 'College Announcements' 
       {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}
       {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
 
-      <Card
-        title="Managed notices"
-        subtitle="Filter by status, track read acknowledgements, or edit notices."
-      >
+      <Card title="Notices">
         <DataTable
           columns={columns}
           rows={data || []}

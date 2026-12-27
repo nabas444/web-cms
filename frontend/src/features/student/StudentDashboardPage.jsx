@@ -78,7 +78,6 @@ export function StudentDashboardPage() {
       <PageHeader
         title={firstName ? `Welcome, ${firstName}` : 'My Clearance'}
         breadcrumbs={[{ label: 'Home', to: '/student' }, { label: 'My Clearance' }]}
-        subtitle="Your clearance progress, next step, and deadlines at a glance."
         actions={
           <>
             <Link
@@ -331,12 +330,9 @@ export function StudentDashboardPage() {
       {/* BOTTOM SECTION: Icon Cards to Start a Clearance Request */}
       <section aria-label="Start a clearance request">
         <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-ink">Start a clearance request</h2>
-            <p className="text-xs text-ink-muted">Pick your clearance type to begin or continue.</p>
-          </div>
+          <h2 className="text-sm font-bold text-ink">Start a clearance request</h2>
           <Link to="/student/request" className="text-xs font-semibold text-brand-text hover:underline">
-            Compare all forms
+            All forms
           </Link>
         </div>
 

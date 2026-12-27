@@ -95,7 +95,6 @@ export function NotificationsPage() {
       <PageHeader
         title="Notifications"
         breadcrumbs={[{ label: 'Notifications' }]}
-        subtitle="Alerts for your clearance requests and office decisions."
         statusPills={
           unreadCount > 0 ? (
             <StatusBadge

@@ -392,8 +392,6 @@ export function CollegeAcademicStructurePage() {
         <div className="lg:col-span-8">
           <BarChartCard
             title="Students by department"
-            titleNote="(active students)"
-            subtitle="Top departments in your college by enrolled student accounts."
             data={barData}
             xKey="shortName"
             yKey="students"
@@ -409,7 +407,6 @@ export function CollegeAcademicStructurePage() {
         <div className="lg:col-span-4">
           <DonutCard
             title="Students by modality"
-            subtitle="Active accounts in your college"
             centerValue={String(kpis?.studentsTotal ?? 0)}
             centerLabel="Students"
             valueUnit=""
@@ -438,9 +435,6 @@ export function CollegeAcademicStructurePage() {
             ) : (
               <div className="py-1.5">
                 <h2 className="text-sm font-bold text-ink">College hierarchy tree</h2>
-                <p className="text-xs text-ink-muted">
-                  Departments and programs in your college. Click any node for details.
-                </p>
               </div>
             )}
           </div>
@@ -607,12 +601,7 @@ export function CollegeAcademicStructurePage() {
         {/* Modalities Tab (read-only, college-scoped counts) */}
         {viewMode === 'table' && activeTab === 'modalities' && (
           <div className="mt-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <InfoBanner tone="info">
-                  Controlled study modalities mapped to clearance forms. Counts reflect your college only.
-                </InfoBanner>
-              </div>
+            <div className="flex flex-wrap items-center justify-end gap-3">
               <Button variant="secondary" size="sm" onClick={() => triggerExport('modalities')}>
                 <Icons.Download aria-hidden="true" className="h-3.5 w-3.5" />
                 Export CSV

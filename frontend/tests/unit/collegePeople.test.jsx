@@ -117,7 +117,7 @@ describe('College Admin — College People (Part B, BR-007 read-only)', () => {
     expect(screen.getByRole('tab', { name: /Students/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Officers & staff/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Departments/i })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Manage office assignments/i }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /Manage assignments/i }).getAttribute('href')).toBe(
       '/college/staff'
     );
 

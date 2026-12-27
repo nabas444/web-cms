@@ -203,7 +203,6 @@ describe('System Admin Academic Structure Page (Part 1)', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Modalities/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Controlled university reference data/i)).toBeTruthy();
       expect(screen.getByText('Undergraduate Clearance')).toBeTruthy();
       expect(screen.getByText('Evening Clearance')).toBeTruthy();
     });

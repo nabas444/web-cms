@@ -259,18 +259,12 @@ export function WorkflowDraftEditor({
 
   return (
     <div className="space-y-4">
-      <InfoBanner tone="warning" title={`Editing Draft v${draftVersion.versionNo}`}>
-        Changes saved here stay in draft until you publish. Drag steps or use the Up/Down buttons to
-        reorder. The Registrar Office remains locked as the final step. Already-submitted requests
-        will keep their previous workflow version.
-      </InfoBanner>
-
       {editorFeedback && <InfoBanner tone="success">{editorFeedback}</InfoBanner>}
       {editorError && <InfoBanner tone="danger">{editorError}</InfoBanner>}
 
       <Card
         title={`Draft v${draftVersion.versionNo} steps (${steps.length})`}
-        subtitle={dirty ? 'Unsaved changes' : 'All changes saved to draft'}
+        subtitle={dirty ? 'Unsaved changes' : 'Saved'}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="ghost" disabled={saving} onClick={handleDiscard}>
@@ -398,7 +392,7 @@ export function WorkflowDraftEditor({
         </ol>
       </Card>
 
-      <Card title="Add workflow step" subtitle="Only supported office types and their permitted approving roles can be added.">
+      <Card title="Add workflow step">
         <form onSubmit={handleAddStep} className="grid gap-3 sm:grid-cols-3">
           <Select
             id="editor-add-office-type"
@@ -477,6 +471,10 @@ export function WorkflowDraftEditor({
                 </InfoBanner>
               )}
 
+              <p className="text-xs text-ink-muted">
+                Publishing activates v{draftVersion.versionNo} for new submissions. Already
+                submitted requests keep their existing route.
+              </p>
               <div className="flex flex-wrap gap-2">
                 <StatusBadge
                   tone="success"

@@ -74,7 +74,7 @@ const ROLE_NOTIFICATION_EVENTS = {
       key: 'overdue_warning',
       icon: 'AlertTriangle',
       title: 'Overdue warning',
-      description: 'Reminders for tasks past your office SLA.',
+      description: 'Reminders for tasks past the target turnaround.',
     },
   ],
   COLLEGE_ADMIN: [
@@ -360,7 +360,6 @@ export function ProfilePage() {
           { label: 'Home', to: user?.homePath || '/' },
           { label: 'Profile' },
         ]}
-        subtitle="Manage your contact info, session security, and alerts."
       />
 
       {/* Full-width Hero Card with Subtle Token Gradient + Real Session Tiles */}
@@ -475,10 +474,7 @@ export function ProfilePage() {
           <div className="space-y-6 lg:col-span-9">
             {activeTab === 'general' && (
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                <Card
-                  title="Personal details"
-                  subtitle="Contact number is editable; directory fields are locked."
-                >
+                <Card title="Personal details">
                   <div className="space-y-4">
                     <div className="rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5">
                       <div className="flex items-center justify-between gap-2">
@@ -531,7 +527,6 @@ export function ProfilePage() {
 
                 <Card
                   title="Identity"
-                  subtitle="Read-only record from the AAU directory."
                   action={
                     roleGroup === 'SYSTEM_ADMIN' ? (
                       <Link
@@ -577,7 +572,6 @@ export function ProfilePage() {
                 {/* ONE compact Sign-in & security card (Google OAuth managed) */}
                 <Card
                   title="Sign-in & security"
-                  subtitle="Password and 2-Step Verification are managed by AAU Google."
                   action={<StatusBadge tone="info" label="AAU Google Account" />}
                 >
                   <div className="space-y-4">
@@ -626,7 +620,7 @@ export function ProfilePage() {
                       <InfoBanner
                         tone="info"
                         title="Activity logging active"
-                        details="All clearance decisions, administrative actions, and sensitive record views (such as student photos or police receipts) are recorded in an append-only university audit log."
+                        details="All clearance decisions, administrative actions, and sensitive record views (such as student photos or police receipts) are recorded in a permanent university audit log."
                         actions={
                           <Link
                             to={auditRoute}
@@ -650,7 +644,6 @@ export function ProfilePage() {
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                   <Card
                     title="Delivery channels"
-                    subtitle="Turn channels on or off across all clearance alerts."
                     action={
                       <button
                         type="button"
@@ -685,10 +678,7 @@ export function ProfilePage() {
                     </div>
                   </Card>
 
-                  <Card
-                    title="Daily digest"
-                    subtitle="Optional daily email summary at your chosen time."
-                  >
+                  <Card title="Daily digest">
                     <div className="space-y-3">
                       <Select
                         id="digest-mode-select"
@@ -715,10 +705,7 @@ export function ProfilePage() {
                 </div>
 
                 {/* Real-events matrix (In-app & Email columns only, zero disabled rows) */}
-                <Card
-                  title="Alerts for your role"
-                  subtitle="Events delivered via your enabled In-app and Email channels."
-                >
+                <Card title="Alerts for your role">
                   {/* Desktop matrix */}
                   <div className="hidden sm:block">
                     <div className="grid grid-cols-12 items-center border-b border-border pb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-subtle">

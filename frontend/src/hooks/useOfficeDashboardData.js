@@ -169,7 +169,7 @@ export function useOfficeDashboardData(apiParams = {}) {
         id: 'overdue',
         label: profile.overdueLabel,
         value: counts.overdue ?? 0,
-        hint: counts.overdue > 0 ? 'Current tasks past SLA' : 'All current tasks within SLA',
+        hint: counts.overdue > 0 ? 'Past target turnaround' : 'All current tasks on time',
         accent: counts.overdue > 0 ? 'danger' : 'amber',
         icon: 'AlertTriangle',
       },

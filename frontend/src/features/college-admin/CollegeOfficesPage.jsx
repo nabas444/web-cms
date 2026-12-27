@@ -311,10 +311,9 @@ export function CollegeOfficesPage() {
       <PageHeader
         title="College Offices"
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'College Offices' }]}
-        subtitle="Create, edit, and deactivate clearing offices owned by your college."
         actions={
           <Button variant="primary" onClick={openCreateDialog}>
-            Add college office
+            Add office
           </Button>
         }
       />
@@ -356,7 +355,7 @@ export function CollegeOfficesPage() {
         )}
       </section>
 
-      <Card title="College offices directory">
+      <Card title="College offices">
         <DataTable
           columns={columns}
           rows={rows}

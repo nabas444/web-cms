@@ -154,7 +154,7 @@ describe('Workflow Studio Phase 1: AdminCrossCollegePage', () => {
     expect(screen.getByText('CNCS')).toBeInTheDocument();
 
     // Open Standard Kennedy Rules preview modal
-    fireEvent.click(screen.getByRole('button', { name: /Set up standard Kennedy rules/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Standard Kennedy rules/i }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText(/Colleges whose routing will change \(1\)/i)).toBeInTheDocument();
     expect(within(dialog).getByText(/CSS Library/)).toBeInTheDocument();

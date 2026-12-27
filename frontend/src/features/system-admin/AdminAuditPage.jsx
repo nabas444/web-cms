@@ -14,7 +14,7 @@ import {
   Drawer,
   ErrorState,
   FilterBar,
-  InfoBanner,
+  InfoIcon,
   KpiCard,
   KpiCardSkeleton,
   LineChartCard,
@@ -167,7 +167,7 @@ export function AdminAuditPage() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setToast({ tone: 'info', message: 'Audit export started and recorded in the ledger.' });
+    setToast({ tone: 'info', message: 'Audit export started and recorded.' });
   }
 
   const columns = [
@@ -233,15 +233,17 @@ export function AdminAuditPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Global audit log"
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            Global audit log
+            <InfoIcon
+              label="About audit records"
+              text="Audit records are permanent and cannot be edited or deleted."
+            />
+          </span>
+        }
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Audit log' }]}
-        subtitle="University-wide sign-ins, administrative changes, and clearance events."
-        statusPills={<StatusBadge tone="info" label="Permanent append-only ledger" />}
       />
-
-      <InfoBanner tone="info">
-        Permanent append-only ledger — audit records cannot be edited or deleted.
-      </InfoBanner>
 
       {overviewQuery.error && (
         <ErrorState message={overviewQuery.error.message} onRetry={overviewQuery.refetch} />
@@ -288,7 +290,7 @@ export function AdminAuditPage() {
       {/* Row 2: Sign-ins Over Time Chart */}
       <LineChartCard
         title="Sign-ins over time"
-        subtitle="Daily successful and failed sign-in attempts (last 14 days)."
+        subtitle="Last 14 days"
         data={series}
         xKey="label"
         yKey="signIns"
@@ -299,7 +301,7 @@ export function AdminAuditPage() {
         secondaryMetrics={[{ key: 'failedSignIns', label: 'Failed attempts' }]}
         isLoading={overviewQuery.isLoading}
         emptyTitle="No sign-in events yet"
-        emptyDescription="Authentication activity will chart here automatically."
+        emptyDescription="Events appear here once users sign in."
       />
 
       {/* Row 3: Tabs + Server-Side FilterBar + Audit Table */}
@@ -393,7 +395,7 @@ export function AdminAuditPage() {
             mobileMode="scroll"
             onRowClick={(r) => setSelectedAuditId(r.auditId)}
             emptyTitle="No matching audit events"
-            emptyDescription="Adjust filters or date range to inspect ledger entries."
+            emptyDescription="Try adjusting the filters."
           />
 
           {pagination && pagination.totalPages > 1 && (

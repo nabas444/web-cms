@@ -19,6 +19,7 @@ export { FileUpload } from './FileUpload.jsx';
 export { FilterBar } from './FilterBar.jsx';
 export { ActiveFilterChips, FilterChips } from './FilterChips.jsx';
 export { FormStepper } from './FormStepper.jsx';
+export { InfoIcon } from './InfoIcon.jsx';
 export { KpiCard, KpiCardSkeleton } from './KpiCard.jsx';
 export { KpiTile } from './KpiTile.jsx';
 export { LineChartCard } from './LineChartCard.jsx';
