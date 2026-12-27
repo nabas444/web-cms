@@ -1,9 +1,11 @@
 import { parse } from 'csv-parse/sync';
 import {
   MODALITY,
+  ROLE_CODE,
   SPONSORSHIP_STATUS,
   STUDY_LEVEL,
 } from '../config/constants.js';
+import { assertNoStudentStaffConflict } from './sessionService.js';
 import { withTransaction } from '../db/tx.js';
 import { writeAudit } from './auditService.js';
 import { relativeDate, toMysqlDatetime } from '../utils/dates.js';
@@ -273,6 +275,18 @@ export async function commitImportBatch(batchId, { actorId, actorRoleCode }) {
           'SELECT user_id FROM user_account WHERE university_email = ? LIMIT 1',
           [r.email]
         );
+        const [existingRoles] = await conn.query(
+          `SELECT r.role_code
+             FROM role_assignment ra
+             JOIN role r ON r.role_id = ra.role_id
+            WHERE ra.user_id = ? AND ra.status = 'ACTIVE'`,
+          [uRow.user_id]
+        );
+        assertNoStudentStaffConflict(
+          existingRoles.map((row) => row.role_code),
+          ROLE_CODE.STUDENT
+        );
+
         await conn.query(
           `INSERT INTO student_profile
              (user_id, student_number, college_id, program_id, department_id, modality, level,

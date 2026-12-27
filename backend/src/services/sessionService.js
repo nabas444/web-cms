@@ -8,6 +8,34 @@ import { addMinutes, toIsoDate } from '../utils/dates.js';
 const RECOGNIZED_ROLES = new Set(Object.values(ROLE_CODE));
 
 /**
+ * Shared write-time guard mirroring `validateResolvedRoleIntegrity` at sign-in:
+ * Prevents creating a Student + Staff hybrid account that would permanently lock the user out.
+ */
+export function assertNoStudentStaffConflict(
+  existingRoleCodes = [],
+  newRoleCode,
+  { hasStudentProfile = false } = {}
+) {
+  const existing = new Set(existingRoleCodes);
+  if (newRoleCode !== ROLE_CODE.STUDENT) {
+    if (existing.has(ROLE_CODE.STUDENT) || hasStudentProfile) {
+      throw Errors.conflict(
+        ERROR_CODES.ROLE_CONFLICT,
+        'An existing Student account cannot also be assigned a staff or administrator role. Use User Management to change the account role instead.'
+      );
+    }
+  } else {
+    const hasStaff = [...existing].some((code) => code !== ROLE_CODE.STUDENT);
+    if (hasStaff) {
+      throw Errors.conflict(
+        ERROR_CODES.ROLE_CONFLICT,
+        'An existing staff or administrator account cannot also be assigned the Student role.'
+      );
+    }
+  }
+}
+
+/**
  * Validates that an authenticated user's resolved role assignments are
  * recognised, mutually consistent (a student cannot also hold a staff role),
  * and backed by the required data for that role.

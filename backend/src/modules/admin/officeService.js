@@ -11,6 +11,7 @@ import {
 import { relativeDate } from '../../utils/dates.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 import { assertNoAdminRegistrarConflict } from '../college/service.js';
+import { assertNoStudentStaffConflict } from '../../services/sessionService.js';
 
 export async function listAdminOffices(query = {}) {
   const db = getPool();
@@ -1006,21 +1007,47 @@ export async function moveAdminOfficerAssignment(
       if (!repUser || repUser.status !== 'ACTIVE') {
         throw Errors.validation('Replacement officer must be an active user account.');
       }
-      const [insRep] = await conn.query(
-        `INSERT INTO role_assignment
-           (user_id, role_id, scope_type, college_id, office_id, valid_from, valid_until, status, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, 'ACTIVE', ?)`,
-        [
-          repId,
-          source.role_id,
-          source.scope_type,
-          source.college_id ? Number(source.college_id) : null,
-          source.office_id,
-          relativeDate(0),
-          auth.userId,
-        ]
+      const [[repStudent]] = await conn.query(
+        'SELECT user_id FROM student_profile WHERE user_id = ? LIMIT 1',
+        [repId]
       );
-      replacementAssignmentId = Number(insRep.insertId);
+      const [repAssignments] = await conn.query(
+        `SELECT ra.college_id, ra.office_id, ra.status, r.role_code
+           FROM role_assignment ra
+           JOIN role r ON r.role_id = ra.role_id
+          WHERE ra.user_id = ?`,
+        [repId]
+      );
+      const repActiveRoles = repAssignments
+        .filter((a) => a.status === 'ACTIVE')
+        .map((a) => a.role_code);
+      assertNoStudentStaffConflict(repActiveRoles, source.role_code, {
+        hasStudentProfile: Boolean(repStudent),
+      });
+      if (repActiveRoles.includes(ROLE_CODE.SYSTEM_ADMIN)) {
+        throw Errors.validation('System Admin accounts cannot be assigned as office officers.');
+      }
+      assertNoAdminRegistrarConflict(repActiveRoles, source.role_code);
+      const alreadyInSourceOffice = repAssignments.some(
+        (a) => a.status === 'ACTIVE' && Number(a.office_id) === Number(source.office_id)
+      );
+      if (!alreadyInSourceOffice) {
+        const [insRep] = await conn.query(
+          `INSERT INTO role_assignment
+             (user_id, role_id, scope_type, college_id, office_id, valid_from, valid_until, status, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, NULL, 'ACTIVE', ?)`,
+          [
+            repId,
+            source.role_id,
+            source.scope_type,
+            source.college_id ? Number(source.college_id) : null,
+            source.office_id,
+            relativeDate(0),
+            auth.userId,
+          ]
+        );
+        replacementAssignmentId = Number(insRep.insertId);
+      }
     }
 
     const releasedTasks = await releaseOfficerOpenTasksToPool(conn, {
