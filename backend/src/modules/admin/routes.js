@@ -182,18 +182,23 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
     '/storage/cleanup-orphans',
     ...settingsGuard,
     wrap(async (req) => {
-      const result = await cleanupOrphanedBucketObjects();
-      await safeWriteAudit({
-        actorId: req.auth.userId,
-        actorRoleCode: req.auth.primaryRoleCode,
-        action: 'STORAGE_ORPHANS_CLEANED',
-        entityType: 'SYSTEM_CONFIG',
-        entityId: null,
-        detail: {
-          deletedCount: result.deletedCount,
-          skippedRecentCount: result.skippedRecentCount,
-        },
-      });
+      const dryRun =
+        req.body?.dryRun === true ||
+        String(req.query?.dryRun || '').toLowerCase() === 'true';
+      const result = await cleanupOrphanedBucketObjects({ dryRun });
+      if (!dryRun) {
+        await safeWriteAudit({
+          actorId: req.auth.userId,
+          actorRoleCode: req.auth.primaryRoleCode,
+          action: 'STORAGE_ORPHANS_CLEANED',
+          entityType: 'SYSTEM_CONFIG',
+          entityId: null,
+          detail: {
+            deletedCount: result.deletedCount,
+            skippedRecentCount: result.skippedRecentCount,
+          },
+        });
+      }
       return result;
     })
   );

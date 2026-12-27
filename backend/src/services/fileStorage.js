@@ -397,15 +397,30 @@ export async function getStorageSummaryAndOrphans({
   let orphans = [];
   let bucketChecked = false;
   if (env.STORAGE_DRIVER === 's3') {
+    // Collect EVERY live object key from all file-referencing tables so live files can NEVER be deleted.
     const [activeFileRows] = await db.query(
-      "SELECT stored_path FROM uploaded_file WHERE deleted_at IS NULL AND storage_driver = 's3'"
+      'SELECT stored_path FROM uploaded_file WHERE deleted_at IS NULL AND stored_path IS NOT NULL'
+    );
+    const [photoRefRows] = await db.query(
+      `SELECT uf.stored_path
+         FROM user_account u
+         JOIN uploaded_file uf ON uf.file_id = u.photo_file_id
+        WHERE uf.stored_path IS NOT NULL`
+    );
+    const [knowledgeRefRows] = await db.query(
+      `SELECT uf.stored_path
+         FROM knowledge_document_version kdv
+         JOIN uploaded_file uf ON uf.file_id = kdv.original_file_id
+        WHERE uf.stored_path IS NOT NULL`
     );
     const [pdfRows] = await db.query(
-      'SELECT pdf_storage_path FROM completion_record WHERE pdf_storage_path IS NOT NULL'
+      'SELECT pdf_path FROM completion_document WHERE pdf_path IS NOT NULL'
     );
     const referenced = new Set([
       ...activeFileRows.map((r) => r.stored_path),
-      ...pdfRows.map((r) => r.pdf_storage_path),
+      ...photoRefRows.map((r) => r.stored_path),
+      ...knowledgeRefRows.map((r) => r.stored_path),
+      ...pdfRows.map((r) => r.pdf_path),
     ]);
 
     const client = s3Client || getS3Client(env);
@@ -452,7 +467,8 @@ export async function getStorageSummaryAndOrphans({
 
 /**
  * Safely deletes confirmed orphaned S3 objects older than minAgeMs (default 1 hour).
- * Never deletes any object referenced by uploaded_file or completion_record.
+ * Never deletes any object referenced by uploaded_file, user_account.photo_file_id,
+ * knowledge_document_version.original_file_id, or completion_document.pdf_path.
  */
 export async function cleanupOrphanedBucketObjects({
   db = getPool(),
@@ -460,19 +476,32 @@ export async function cleanupOrphanedBucketObjects({
   s3Client = null,
   minAgeMs = 3600_000,
   nowMs = Date.now(),
+  dryRun = false,
 } = {}) {
   if (env.STORAGE_DRIVER !== 's3') {
-    return { deletedCount: 0, skippedRecentCount: 0, deletedKeys: [] };
+    return {
+      dryRun: Boolean(dryRun),
+      deletedCount: 0,
+      wouldDeleteCount: 0,
+      skippedRecentCount: 0,
+      deletedKeys: [],
+      candidateKeys: [],
+    };
   }
   const summary = await getStorageSummaryAndOrphans({ db, env, s3Client });
   const client = s3Client || getS3Client(env);
   const deletedKeys = [];
+  const candidateKeys = [];
   let skippedRecentCount = 0;
 
   for (const orphan of summary.orphans) {
     const modifiedMs = orphan.lastModified ? new Date(orphan.lastModified).getTime() : 0;
     if (modifiedMs > 0 && nowMs - modifiedMs < minAgeMs) {
       skippedRecentCount += 1;
+      continue;
+    }
+    candidateKeys.push(orphan.key);
+    if (dryRun) {
       continue;
     }
     await client.send(
@@ -485,8 +514,11 @@ export async function cleanupOrphanedBucketObjects({
   }
 
   return {
+    dryRun: Boolean(dryRun),
     deletedCount: deletedKeys.length,
+    wouldDeleteCount: candidateKeys.length,
     skippedRecentCount,
     deletedKeys,
+    candidateKeys,
   };
 }
