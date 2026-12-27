@@ -336,3 +336,20 @@ export const moveAdminOfficeOfficerSchema = z.object({
   replacementUserId: z.number().int().positive().optional().nullable(),
   reason: z.string().trim().max(255).optional().nullable(),
 });
+
+export const crossCollegeRuleSchema = z.object({
+  officeId: z.number().int().positive(),
+  officeTypeId: z.number().int().positive(),
+  formTypeId: z.number().int().positive(),
+  appliesTo: z.enum(['ALL_COLLEGES', 'CAMPUS']),
+  campus: z.string().trim().max(60).optional().nullable(),
+});
+
+export const crossCollegeRuleStatusSchema = z.object({
+  status: z.enum(['ACTIVE', 'INACTIVE']),
+});
+
+export const setupKennedyRulesSchema = z.object({
+  dryRun: z.boolean().optional().default(true),
+  officeId: z.number().int().positive().optional().nullable(),
+});

@@ -51,8 +51,8 @@ import { AdminUserImportPage } from './features/system-admin/AdminUserImportPage
 import { AdminUserDetailPage } from './features/system-admin/AdminUserDetailPage.jsx';
 import { AdminAuditPage } from './features/system-admin/AdminAuditPage.jsx';
 import { AdminProposalsPage } from './features/system-admin/AdminProposalsPage.jsx';
+import { AdminCrossCollegePage } from './features/system-admin/AdminCrossCollegePage.jsx';
 import {
-  AdminCrossCollegePage,
   AdminRolesPage,
   AdminTitlesPage,
   AdminWorkflowsPage,

@@ -181,6 +181,32 @@ export function listCrossCollegeScopes() {
   return apiRequest('/admin/cross-college-scopes');
 }
 
+export function getCrossCollegeCoverage() {
+  return apiRequest('/admin/cross-college-scopes/coverage');
+}
+
+export function createCrossCollegeRule(payload) {
+  return apiRequest('/admin/cross-college-scopes', { method: 'POST', body: payload });
+}
+
+export function updateCrossCollegeRule(scopeId, payload) {
+  return apiRequest(`/admin/cross-college-scopes/${scopeId}`, { method: 'PATCH', body: payload });
+}
+
+export function setCrossCollegeRuleStatus(scopeId, status) {
+  return apiRequest(`/admin/cross-college-scopes/${scopeId}/status`, {
+    method: 'PATCH',
+    body: { status },
+  });
+}
+
+export function setupStandardKennedyRules(payload) {
+  return apiRequest('/admin/cross-college-scopes/kennedy-standard', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
 export function listAdminOffices(params = {}) {
   return apiRequest(`/admin/offices${toQuery(params)}`);
 }

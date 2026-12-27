@@ -48,6 +48,9 @@ import {
   assignAdminOfficeOfficerSchema,
   removeAdminOfficeOfficerSchema,
   moveAdminOfficeOfficerSchema,
+  crossCollegeRuleSchema,
+  crossCollegeRuleStatusSchema,
+  setupKennedyRulesSchema,
 } from './schemas.js';
 import { decideAdminProposalSchema } from '../proposals/schemas.js';
 import {
@@ -104,7 +107,6 @@ import {
   listWorkflows,
   getWorkflowDetail,
   checkWorkflowDraft,
-  listCrossCollegeScopes,
   getPlatformSettings,
   updatePlatformSettings,
   listImports,
@@ -134,6 +136,14 @@ import {
   resendEmailLog,
 } from './usersService.js';
 import {
+  listCrossCollegeScopesEnriched,
+  createCrossCollegeRule,
+  updateCrossCollegeRule,
+  setCrossCollegeRuleStatus,
+  getCrossCollegeCoverageGrid,
+  setupStandardKennedyRules,
+} from './crossCollegeService.js';
+import {
   MAX_IMPORT_FILE_BYTES,
   assertValidImportUpload,
   inspectUserImportFile,
@@ -157,6 +167,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
     'officeId',
     'assignmentId',
     'proposalId',
+    'scopeId',
     'auditId',
   ]);
   const sysLegacy = [ROLE_CODE.SYSTEM_ADMIN];
@@ -504,7 +515,41 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
     wrap((req) => checkWorkflowDraft(Number(req.params.workflowId)))
   );
 
-  router.get('/cross-college-scopes', ...workflowsGuard, wrap(() => listCrossCollegeScopes()));
+  router.get('/cross-college-scopes', ...workflowsGuard, wrap(() => listCrossCollegeScopesEnriched()));
+  router.get(
+    '/cross-college-scopes/coverage',
+    ...workflowsGuard,
+    wrap(() => getCrossCollegeCoverageGrid())
+  );
+  router.post(
+    '/cross-college-scopes',
+    ...workflowsGuard,
+    validateBody(crossCollegeRuleSchema),
+    wrap(async (req) => ({
+      __status: 201,
+      __data: await createCrossCollegeRule(req.auth, req.body),
+    }))
+  );
+  router.patch(
+    '/cross-college-scopes/:scopeId',
+    ...workflowsGuard,
+    validateBody(crossCollegeRuleSchema),
+    wrap((req) => updateCrossCollegeRule(req.auth, Number(req.params.scopeId), req.body))
+  );
+  router.patch(
+    '/cross-college-scopes/:scopeId/status',
+    ...workflowsGuard,
+    validateBody(crossCollegeRuleStatusSchema),
+    wrap((req) =>
+      setCrossCollegeRuleStatus(req.auth, Number(req.params.scopeId), req.body)
+    )
+  );
+  router.post(
+    '/cross-college-scopes/kennedy-standard',
+    ...workflowsGuard,
+    validateBody(setupKennedyRulesSchema),
+    wrap((req) => setupStandardKennedyRules(req.auth, req.body))
+  );
 
   // ---- Office Management & Officer Assignment (System Admin — all colleges) ----
   router.get('/offices', ...collegesGuard, wrap((req) => listAdminOffices(req.query)));
