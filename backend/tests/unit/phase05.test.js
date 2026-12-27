@@ -28,7 +28,11 @@ describe('Phase 05: file upload validation, nextStep, DC-31 selective unlock, an
 
     expect(() =>
       validateUploadedFile(
-        { mimetype: 'application/pdf', size: 1024 * 500 },
+        {
+          mimetype: 'application/pdf',
+          size: 1024 * 500,
+          buffer: Buffer.from('%PDF-1.4\n%valid-pdf-header\n'),
+        },
         { allowedMime, maxMb: 5 }
       )
     ).not.toThrow();

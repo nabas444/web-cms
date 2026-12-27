@@ -1,9 +1,13 @@
 import multer from 'multer';
 import { configService } from '../services/configService.js';
 import { AppError, ERROR_CODES } from '../utils/errors.js';
+import { detectMimeFromBuffer, reencodeSafeImage } from '../utils/fileMagic.js';
+
+const RASTER_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /**
- * Validates file size and MIME type against platform settings (`upload.max_mb`, `upload.allowed_mime`).
+ * Validates file size and real magic-byte file content against platform settings
+ * (`upload.max_mb`, `upload.allowed_mime`). Never trusts the client-supplied MIME header alone.
  * Returns 413 FILE_TOO_LARGE or 415 UNSUPPORTED_FILE_TYPE per 04_openapi.yaml (BR-025, FR-099).
  */
 export function validateUploadedFile(file, { allowedMime, maxMb }) {
@@ -27,6 +31,17 @@ export function validateUploadedFile(file, { allowedMime, maxMb }) {
       `Unsupported file type. Allowed types: ${allowedMime.join(', ')}.`
     );
   }
+  const detectedMime = detectMimeFromBuffer(file.buffer, file.mimetype);
+  if (!detectedMime || !allowedMime.includes(detectedMime)) {
+    throw new AppError(
+      415,
+      ERROR_CODES.UNSUPPORTED_FILE_TYPE,
+      `Unsupported file type: file content does not match an allowed format (${allowedMime.join(', ')}).`
+    );
+  }
+  // Always persist the server-verified MIME type, never the untrusted client header
+  file.mimetype = detectedMime;
+  return detectedMime;
 }
 
 export function createUploadMiddleware({
@@ -58,7 +73,7 @@ export function createUploadMiddleware({
       },
     }).single(fieldName);
 
-    return memoryUpload(req, res, (multerErr) => {
+    return memoryUpload(req, res, async (multerErr) => {
       if (multerErr) {
         if (multerErr.code === 'LIMIT_FILE_SIZE') {
           return next(
@@ -72,12 +87,17 @@ export function createUploadMiddleware({
         return next(new AppError(422, ERROR_CODES.VALIDATION_FAILED, multerErr.message));
       }
       try {
-        validateUploadedFile(req.file, {
+        const detectedMime = validateUploadedFile(req.file, {
           allowedMime: Array.isArray(allowedMime)
             ? allowedMime
             : ['image/jpeg', 'image/png', 'application/pdf'],
           maxMb: effectiveMaxMb,
         });
+        if (RASTER_IMAGE_MIMES.has(detectedMime) && Buffer.isBuffer(req.file?.buffer)) {
+          const cleanBytes = await reencodeSafeImage(req.file.buffer, detectedMime);
+          req.file.buffer = cleanBytes;
+          req.file.size = cleanBytes.length;
+        }
         return next();
       } catch (err) {
         return next(err);

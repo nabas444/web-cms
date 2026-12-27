@@ -13,6 +13,7 @@ import {
   getStudentPhotoForTask as getStudentPhotoSvc,
   listMyAccessLog as listAccessLogSvc,
 } from './service.js';
+import { sanitizeDownloadFilename } from '../../utils/fileMagic.js';
 
 export async function getOfficeDashboard(req, res, next) {
   try {
@@ -112,8 +113,11 @@ export async function getStudentPhotoForTask(req, res, next) {
       req.auth,
       Number(req.params.taskId)
     );
+    const safeName = sanitizeDownloadFilename(originalName, 'student-photo');
     res.setHeader('Content-Type', mimeType);
-    res.setHeader('Content-Disposition', `inline; filename="${originalName}"`);
+    res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.status(200).send(bytes);
   } catch (err) {
     next(err);

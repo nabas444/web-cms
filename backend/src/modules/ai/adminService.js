@@ -12,6 +12,7 @@ import { writeAudit } from '../../services/auditService.js';
 import { indexKnowledgeVersion } from '../../jobs/aiIndexingJob.js';
 import { toMysqlDatetime } from '../../utils/dates.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
+import { detectMimeFromBuffer } from '../../utils/fileMagic.js';
 
 const KNOWLEDGE_ALLOWED_MIME = new Set([
   'application/pdf',
@@ -33,6 +34,17 @@ export function validateKnowledgeFile(file, maxMb = 20) {
       }
     );
   }
+  const detectedMime = detectMimeFromBuffer(file.buffer, file.mimetype);
+  if (!detectedMime || !KNOWLEDGE_ALLOWED_MIME.has(detectedMime)) {
+    throw Object.assign(
+      Errors.validation('Unsupported knowledge document content. File bytes do not match PDF, DOCX, TXT, or Markdown.'),
+      {
+        status: 415,
+        code: ERROR_CODES.UNSUPPORTED_FILE_TYPE,
+      }
+    );
+  }
+  file.mimetype = detectedMime;
   if (file.size > maxMb * 1024 * 1024) {
     throw Object.assign(Errors.validation(`Knowledge file exceeds ${maxMb} MB.`), {
       status: 413,
