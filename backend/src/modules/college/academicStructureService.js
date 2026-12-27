@@ -1,5 +1,6 @@
 import { getPool } from '../../db/pool.js';
 import { writeAudit } from '../../services/auditService.js';
+import { buildCsv } from '../../utils/csv.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 import {
   getAcademicEntityDetail,
@@ -14,17 +15,6 @@ function requireCollegeId(auth) {
     throw Errors.forbidden(ERROR_CODES.FORBIDDEN, 'No college assignment found for this account.');
   }
   return collegeId;
-}
-
-function csvCell(val) {
-  const s = val === null || val === undefined ? '' : String(val);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-function buildCsv(headers, rows) {
-  const head = headers.map(csvCell).join(',');
-  const body = rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
-  return `\uFEFF${head}\r\n${body}`;
 }
 
 /**

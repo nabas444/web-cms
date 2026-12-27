@@ -5,14 +5,9 @@ import { getPool } from '../../src/db/pool.js';
 import { buildNotificationsRouter } from '../../src/modules/notifications/routes.js';
 import { errorHandler } from '../../src/middleware/errorHandler.js';
 import { ROLE_CODE } from '../../src/config/constants.js';
+import { ensureSeededTestDatabase, isDatabaseAvailable } from '../helpers/dbTestHelper.js';
 
-let dbReady = false;
-try {
-  await getPool().query('SELECT 1');
-  dbReady = true;
-} catch {
-  dbReady = false;
-}
+const dbReady = await isDatabaseAvailable();
 
 describe.skipIf(!dbReady)('Notification bell batch mark-read API (DB)', () => {
   const pool = getPool();
@@ -41,6 +36,7 @@ describe.skipIf(!dbReady)('Notification bell batch mark-read API (DB)', () => {
   }
 
   beforeAll(async () => {
+    await ensureSeededTestDatabase();
     const [users] = await pool.query(
       "SELECT user_id FROM user_account WHERE status = 'ACTIVE' ORDER BY user_id ASC LIMIT 2"
     );

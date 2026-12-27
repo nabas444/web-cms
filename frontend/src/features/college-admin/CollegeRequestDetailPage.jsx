@@ -34,6 +34,7 @@ export function CollegeRequestDetailPage() {
   const [officerId, setOfficerId] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   const { data: req, isLoading, error, refetch } = useQuery({
     queryKey: ['college-request', requestId],
@@ -63,12 +64,15 @@ export function CollegeRequestDetailPage() {
 
   async function handleRemind() {
     setSaving(true);
+    setActionError(null);
     try {
       await remindOffice(remindTask.taskId, note.trim() || null);
       setRemindTask(null);
       setNote('');
       setFeedback('Reminder sent and logged in escalation history.');
       await refetch();
+    } catch (err) {
+      setActionError(err?.message || 'Could not send reminder. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -77,6 +81,7 @@ export function CollegeRequestDetailPage() {
   async function handleReassign() {
     if (!officerId) return;
     setSaving(true);
+    setActionError(null);
     try {
       await reassignTask(reassignTarget.taskId, {
         officerUserId: Number(officerId),
@@ -87,6 +92,8 @@ export function CollegeRequestDetailPage() {
       setNote('');
       setFeedback('Task reassigned and logged.');
       await refetch();
+    } catch (err) {
+      setActionError(err?.message || 'Could not reassign task. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -124,6 +131,9 @@ export function CollegeRequestDetailPage() {
       </InfoBanner>
 
       {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}
+      {actionError && !remindTask && !reassignTarget && (
+        <InfoBanner tone="danger">{actionError}</InfoBanner>
+      )}
 
       <Card
         title="Workflow stages & supervisor actions"
@@ -189,10 +199,19 @@ export function CollegeRequestDetailPage() {
       <Dialog
         open={Boolean(remindTask)}
         title={`Send reminder to ${remindTask?.officeTitle || ''}`}
-        onClose={() => setRemindTask(null)}
+        onClose={() => {
+          setRemindTask(null);
+          setActionError(null);
+        }}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setRemindTask(null)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setRemindTask(null);
+                setActionError(null);
+              }}
+            >
               Cancel
             </Button>
             <Button variant="primary" loading={saving} onClick={handleRemind}>
@@ -201,23 +220,35 @@ export function CollegeRequestDetailPage() {
           </>
         }
       >
-        <Textarea
-          id="remind-note"
-          label="Optional note to office"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Add context about student deadline or urgency…"
-          rows={3}
-        />
+        <div className="space-y-3">
+          {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
+          <Textarea
+            id="remind-note"
+            label="Optional note to office"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Add context about student deadline or urgency…"
+            rows={3}
+          />
+        </div>
       </Dialog>
 
       <Dialog
         open={Boolean(reassignTarget)}
         title={`Reassign task — ${reassignTarget?.officeTitle || ''}`}
-        onClose={() => setReassignTarget(null)}
+        onClose={() => {
+          setReassignTarget(null);
+          setActionError(null);
+        }}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setReassignTarget(null)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setReassignTarget(null);
+                setActionError(null);
+              }}
+            >
               Cancel
             </Button>
             <Button variant="primary" loading={saving} disabled={!officerId} onClick={handleReassign}>
@@ -227,6 +258,7 @@ export function CollegeRequestDetailPage() {
         }
       >
         <div className="space-y-3">
+          {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
           <Select
             id="reassign-officer"
             label="Active officer in this office"

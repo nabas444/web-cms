@@ -1,18 +1,29 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { setSessionExpiredHandler } from '../api/client.js';
+import { QueryClientContext } from '@tanstack/react-query';
+import { setActingAssignmentId, setSessionExpiredHandler } from '../api/client.js';
 import { getMe, logout as apiLogout } from '../api/endpoints/auth.js';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const queryClient = useContext(QueryClientContext);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState(null);
 
+  const syncActingSelection = useCallback((me) => {
+    if (me && Array.isArray(me.assignments) && me.assignments.length > 1 && me.actingAssignmentId) {
+      setActingAssignmentId(me.actingAssignmentId);
+    } else {
+      setActingAssignmentId(null);
+    }
+  }, []);
+
   const refreshSession = useCallback(async () => {
     try {
       const me = await getMe();
+      syncActingSelection(me);
       setUser(me);
       setSessionExpired(false);
       setSessionExpiredMessage(null);
@@ -23,10 +34,11 @@ export function AuthProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncActingSelection]);
 
   useEffect(() => {
     setSessionExpiredHandler((info) => {
+      setActingAssignmentId(null);
       setUser(null);
       setSessionExpired(true);
       setSessionExpiredMessage(info?.message || null);
@@ -35,11 +47,27 @@ export function AuthProvider({ children }) {
     return () => setSessionExpiredHandler(null);
   }, [refreshSession]);
 
-  const signInSuccess = useCallback((sessionUser) => {
-    setUser(sessionUser);
-    setSessionExpired(false);
-    setLoading(false);
-  }, []);
+  const signInSuccess = useCallback(
+    (sessionUser) => {
+      syncActingSelection(sessionUser);
+      setUser(sessionUser);
+      setSessionExpired(false);
+      setLoading(false);
+    },
+    [syncActingSelection]
+  );
+
+  const switchAssignment = useCallback(
+    async (assignmentId) => {
+      setActingAssignmentId(assignmentId);
+      const me = await refreshSession();
+      if (queryClient) {
+        await queryClient.invalidateQueries();
+      }
+      return me;
+    },
+    [queryClient, refreshSession]
+  );
 
   const signOut = useCallback(async () => {
     try {
@@ -47,6 +75,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear client state even if cookie was already expired
     }
+    setActingAssignmentId(null);
     setUser(null);
     setSessionExpired(false);
   }, []);
@@ -62,6 +91,7 @@ export function AuthProvider({ children }) {
     },
     refreshSession,
     signInSuccess,
+    switchAssignment,
     signOut,
   };
 

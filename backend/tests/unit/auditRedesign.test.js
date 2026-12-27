@@ -138,7 +138,7 @@ describe('Part 2: Audit Log Redesign — Privacy, Scoping, Auth Recording, Role 
 
   it('collapses repeated failed sign-ins from the same source and stores domain only (never full email) for non-users', async () => {
     mockDb.query
-      .mockResolvedValueOnce([[{ last_seq: 10 }]])
+      .mockResolvedValueOnce([{ insertId: 11 }])
       .mockResolvedValueOnce([{ insertId: 1 }]);
 
     const first = await recordFailedSignInAudit(
@@ -207,6 +207,7 @@ describe('Part 2: Audit Log Redesign — Privacy, Scoping, Auth Recording, Role 
         markSignIn: async () => ({ isFirstSignIn: false, welcomeClaimed: false }),
         getInactivityMinutes: async () => 60,
         resolveRoleTitles: async () => new Map(),
+        createUserSession: async () => ({ sessionId: 1 }),
         safeWriteAudit: async () => null, // simulated non-blocking failure
       },
     });
@@ -234,7 +235,7 @@ describe('Part 2: Audit Log Redesign — Privacy, Scoping, Auth Recording, Role 
 
     // 1st overview load -> writes GLOBAL_AUDIT_VIEWED (2 queries) + agg (1) + series (1)
     mockDb.query
-      .mockResolvedValueOnce([[{ last_seq: 1 }]])
+      .mockResolvedValueOnce([{ insertId: 2 }])
       .mockResolvedValueOnce([{ insertId: 2 }])
       .mockResolvedValueOnce([[{ sign_ins_today: 4, failed_sign_ins_today: 1, active_users_today: 3, changes_today: 5, total_events: 100 }]])
       .mockResolvedValueOnce([[]]);
@@ -254,7 +255,7 @@ describe('Part 2: Audit Log Redesign — Privacy, Scoping, Auth Recording, Role 
     // Export -> ALWAYS writes GLOBAL_AUDIT_EXPORTED
     mockDb.query
       .mockResolvedValueOnce([[]]) // export SELECT
-      .mockResolvedValueOnce([[{ last_seq: 2 }]]) // audit_ref seq
+      .mockResolvedValueOnce([{ insertId: 3 }]) // audit_counter seq
       .mockResolvedValueOnce([{ insertId: 3 }]); // INSERT GLOBAL_AUDIT_EXPORTED
     const expRes = await request(app).get('/api/v1/admin/audit/export?tab=global');
     expect(expRes.status).toBe(200);

@@ -203,9 +203,6 @@ export async function inspectUserImportFile({ fileName, buffer }) {
   };
 }
 
-// Ephemeral cache of dry-run validated user import batches keyed by batchId
-const pendingUserImportBatches = new Map();
-
 /**
  * Pure validation engine for user import rows against reference lookups & existing accounts.
  * Never writes to user_account; testable without MySQL.
@@ -223,12 +220,14 @@ export function validateMappedUserRows({
   const collegesByCode = new Map(
     (lookups.colleges || []).map((c) => [String(c.code).toUpperCase(), c])
   );
-  const programsByCollege = new Map();
+  const programsByExactKey = new Map();
+  const programsByCollegeAndName = new Map();
   for (const p of lookups.programs || []) {
-    const key = `${p.collegeId}:${String(p.name).toLowerCase()}`;
-    programsByCollege.set(key, p);
-    const keyWithMod = `${p.collegeId}:${String(p.name).toLowerCase()}:${p.level}:${p.modality}`;
-    programsByCollege.set(keyWithMod, p);
+    const nameKey = `${p.collegeId}:${String(p.name).trim().toLowerCase()}`;
+    if (!programsByCollegeAndName.has(nameKey)) programsByCollegeAndName.set(nameKey, []);
+    programsByCollegeAndName.get(nameKey).push(p);
+    const exactKey = `${nameKey}:${String(p.level || '').toUpperCase()}:${String(p.modality || '').toUpperCase()}`;
+    programsByExactKey.set(exactKey, p);
   }
   const officesByLookup = new Map();
   const officeMatchesByTitle = new Map();
@@ -331,21 +330,23 @@ export function validateMappedUserRows({
       if (!VALID_SPONSORSHIPS.has(sponsorshipStatus)) errors.push('Invalid sponsorship_status.');
       if (!VALID_ACADEMIC.has(academicStatus)) errors.push('Invalid academic_status.');
 
-      if (resolvedCollege) {
-        const lookupKeyFull = `${resolvedCollege.collegeId}:${program.toLowerCase()}:${level}:${modality}`;
-        const lookupKeyShort = `${resolvedCollege.collegeId}:${program.toLowerCase()}`;
-        resolvedProgram =
-          programsByCollege.get(lookupKeyFull) ||
-          programsByCollege.get(lookupKeyShort) ||
-          (lookups.programs || []).find(
-            (p) =>
-              p.collegeId === resolvedCollege.collegeId &&
-              p.level === level &&
-              p.modality === modality
-          ) ||
-          null;
+      if (!program) {
+        errors.push('Program name is required for students.');
+      } else if (resolvedCollege) {
+        const nameKey = `${resolvedCollege.collegeId}:${program.toLowerCase()}`;
+        const exactKey = `${nameKey}:${level}:${modality}`;
+        resolvedProgram = programsByExactKey.get(exactKey) || null;
         if (!resolvedProgram) {
-          errors.push(`No active program matching "${program || level}" in ${collegeCode}.`);
+          const sameNameOtherOffering = programsByCollegeAndName.get(nameKey) || [];
+          if (sameNameOtherOffering.length > 0) {
+            errors.push(
+              `Program "${program}" in ${collegeCode} does not match level ${level} and modality ${modality}.`
+            );
+          } else {
+            errors.push(
+              `Unknown active program "${program}" (${level}, ${modality}) in ${collegeCode}.`
+            );
+          }
         }
       }
     }
@@ -413,7 +414,31 @@ export function validateMappedUserRows({
         errors.push('Last active System Admin cannot be suspended, deactivated, or demoted.');
       }
       if (errors.length === 0) {
-        warnings.push('Account already exists — will be skipped or updated based on selected mode.');
+        if (existing.roleGroup && existing.roleGroup !== roleGroup) {
+          warnings.push(
+            `Account already exists with role ${existing.roleGroup} — role change to ${roleGroup} will not be applied in UPDATE mode.`
+          );
+        } else if (
+          roleGroup === 'OFFICER' &&
+          resolvedOffice &&
+          existing.officeId &&
+          Number(existing.officeId) !== Number(resolvedOffice.officeId)
+        ) {
+          warnings.push(
+            'Account already exists at a different office — office change will not be applied in UPDATE mode.'
+          );
+        } else if (
+          roleGroup === 'COLLEGE_ADMIN' &&
+          resolvedCollege &&
+          existing.collegeId &&
+          Number(existing.collegeId) !== Number(resolvedCollege.collegeId)
+        ) {
+          warnings.push(
+            'Account already exists in a different college — college change will not be applied in UPDATE mode.'
+          );
+        } else {
+          warnings.push('Account already exists — will be skipped or updated based on selected mode.');
+        }
       }
     }
 
@@ -502,7 +527,17 @@ export async function validateUserImportBatch({
                FROM role_assignment ra JOIN role r ON r.role_id = ra.role_id
               WHERE ra.user_id = u.user_id AND ra.status = 'ACTIVE'
               ORDER BY FIELD(r.role_code, 'ROLE_SYSTEM_ADMIN', 'ROLE_COLLEGE_ADMIN', 'ROLE_STUDENT') DESC
-              LIMIT 1) AS role_code
+              LIMIT 1) AS role_code,
+            (SELECT ra.college_id
+               FROM role_assignment ra JOIN role r ON r.role_id = ra.role_id
+              WHERE ra.user_id = u.user_id AND ra.status = 'ACTIVE'
+              ORDER BY FIELD(r.role_code, 'ROLE_SYSTEM_ADMIN', 'ROLE_COLLEGE_ADMIN', 'ROLE_STUDENT') DESC
+              LIMIT 1) AS college_id,
+            (SELECT ra.office_id
+               FROM role_assignment ra JOIN role r ON r.role_id = ra.role_id
+              WHERE ra.user_id = u.user_id AND ra.status = 'ACTIVE'
+              ORDER BY FIELD(r.role_code, 'ROLE_SYSTEM_ADMIN', 'ROLE_COLLEGE_ADMIN', 'ROLE_STUDENT') DESC
+              LIMIT 1) AS office_id
        FROM user_account u`
   );
   const existingByEmail = new Map();
@@ -515,11 +550,15 @@ export async function validateUserImportBatch({
           ? 'COLLEGE_ADMIN'
           : u.role_code === ROLE_CODE.STUDENT
             ? 'STUDENT'
-            : 'OFFICER';
+            : u.role_code
+              ? 'OFFICER'
+              : null;
     existingByEmail.set(String(u.university_email).toLowerCase(), {
       userId: Number(u.user_id),
       status: u.status,
       roleGroup: grp,
+      collegeId: u.college_id ? Number(u.college_id) : null,
+      officeId: u.office_id ? Number(u.office_id) : null,
     });
     if (u.status === 'ACTIVE' && u.role_code === ROLE_CODE.SYSTEM_ADMIN) {
       activeSystemAdminIds.add(Number(u.user_id));
@@ -545,15 +584,22 @@ export async function validateUserImportBatch({
     activeSystemAdminIds,
   });
 
+  const stagedPayload = JSON.stringify({
+    fileName,
+    rows: validation.rows,
+    requiresSystemAdminConfirm: Boolean(validation.requiresSystemAdminConfirm),
+  });
+
   const batchId = await withTransaction(async (conn) => {
     const [ins] = await conn.query(
-      `INSERT INTO import_batch (dataset, file_name, status, total_rows, valid_rows, error_rows, imported_by)
-       VALUES ('USERS', ?, 'VALIDATED', ?, ?, ?, ?)`,
+      `INSERT INTO import_batch (dataset, file_name, status, total_rows, valid_rows, error_rows, staged_payload, imported_by)
+       VALUES ('USERS', ?, 'VALIDATED', ?, ?, ?, ?, ?)`,
       [
         fileName,
         validation.summary.totalRows,
         validation.summary.validCount,
         validation.summary.errorCount,
+        stagedPayload,
         actorId,
       ]
     );
@@ -569,12 +615,6 @@ export async function validateUserImportBatch({
     return id;
   });
 
-  pendingUserImportBatches.set(batchId, {
-    fileName,
-    rows: validation.rows,
-    requiresSystemAdminConfirm: validation.requiresSystemAdminConfirm,
-  });
-
   return {
     batchId,
     fileName,
@@ -588,8 +628,33 @@ export async function commitUserImportBatch(
   { onExisting = 'SKIP', confirmSystemAdminChanges = false },
   auth
 ) {
-  const cached = pendingUserImportBatches.get(batchId);
-  if (!cached) {
+  const db = getPool();
+  const [[batchRow]] = await db.query(
+    `SELECT batch_id, status, file_name, staged_payload
+       FROM import_batch
+      WHERE batch_id = ? AND dataset = 'USERS'
+      LIMIT 1`,
+    [batchId]
+  );
+  if (!batchRow || batchRow.status !== 'VALIDATED' || !batchRow.staged_payload) {
+    throw Errors.conflict(
+      ERROR_CODES.IMPORT_NOT_VALID,
+      'Import batch expired or already committed. Please validate the file again.'
+    );
+  }
+  let cached;
+  try {
+    cached =
+      typeof batchRow.staged_payload === 'string'
+        ? JSON.parse(batchRow.staged_payload)
+        : batchRow.staged_payload;
+  } catch {
+    throw Errors.conflict(
+      ERROR_CODES.IMPORT_NOT_VALID,
+      'Import batch payload could not be read. Please validate the file again.'
+    );
+  }
+  if (!cached || !Array.isArray(cached.rows)) {
     throw Errors.conflict(
       ERROR_CODES.IMPORT_NOT_VALID,
       'Import batch expired or already committed. Please validate the file again.'
@@ -603,7 +668,6 @@ export async function commitUserImportBatch(
   }
 
   const mode = String(onExisting || 'SKIP').toUpperCase() === 'UPDATE' ? 'UPDATE' : 'SKIP';
-  const db = getPool();
   const [roles] = await db.query('SELECT role_id, role_code FROM role');
   const roleIdByCode = new Map(roles.map((r) => [r.role_code, Number(r.role_id)]));
 
@@ -612,6 +676,7 @@ export async function commitUserImportBatch(
   let skipped = 0;
   let failed = 0;
   const rowErrors = [];
+  const notApplied = [];
 
   for (const row of cached.rows) {
     if (row.state === 'ERROR') {
@@ -645,18 +710,79 @@ export async function commitUserImportBatch(
             assertNotSelfTarget(auth.userId, uid, 'suspend or deactivate');
             await assertNotLastActiveSystemAdmin(conn, [uid]);
           }
-          const [curRoles] = await conn.query(
-            `SELECT r.role_code FROM role_assignment ra
+          const [curAssignments] = await conn.query(
+            `SELECT ra.assignment_id, ra.college_id, ra.office_id, ra.scope_type, r.role_code
+               FROM role_assignment ra
                JOIN role r ON r.role_id = ra.role_id
               WHERE ra.user_id = ? AND ra.status = 'ACTIVE'`,
             [uid]
           );
+          const curRoleCodes = curAssignments.map((r) => r.role_code);
+          const currentRoleGroup = curRoleCodes.includes(ROLE_CODE.SYSTEM_ADMIN)
+            ? 'SYSTEM_ADMIN'
+            : curRoleCodes.includes(ROLE_CODE.COLLEGE_ADMIN)
+              ? 'COLLEGE_ADMIN'
+              : curRoleCodes.includes(ROLE_CODE.STUDENT)
+                ? 'STUDENT'
+                : curRoleCodes.length > 0
+                  ? 'OFFICER'
+                  : null;
+
           if (
-            curRoles.some((r) => r.role_code === ROLE_CODE.SYSTEM_ADMIN) &&
+            curRoleCodes.includes(ROLE_CODE.SYSTEM_ADMIN) &&
             n.roleGroup !== 'SYSTEM_ADMIN'
           ) {
             assertNotSelfTarget(auth.userId, uid, 'demote');
             await assertNotLastActiveSystemAdmin(conn, [uid]);
+          }
+
+          if (currentRoleGroup && currentRoleGroup !== n.roleGroup) {
+            const err = new Error(
+              `Role change from ${currentRoleGroup} to ${n.roleGroup} was not applied by bulk import. Use Change Role on the user detail page.`
+            );
+            err.notApplied = true;
+            throw err;
+          }
+
+          if (n.roleGroup === 'OFFICER') {
+            const activeOfficeIds = curAssignments
+              .map((a) => (a.office_id ? Number(a.office_id) : null))
+              .filter(Boolean);
+            const activeCollegeIds = curAssignments
+              .map((a) => (a.college_id ? Number(a.college_id) : null))
+              .filter(Boolean);
+            const officeChanged =
+              n.officeId &&
+              activeOfficeIds.length > 0 &&
+              !activeOfficeIds.includes(Number(n.officeId));
+            const targetOfficerCollegeId =
+              n.officeScopeType === 'CROSS_COLLEGE' ? null : n.officeCollegeId ?? n.collegeId;
+            const collegeChanged =
+              targetOfficerCollegeId !== null &&
+              activeCollegeIds.length > 0 &&
+              !activeCollegeIds.includes(Number(targetOfficerCollegeId));
+            if (officeChanged || collegeChanged) {
+              const err = new Error(
+                'Office or college change for an existing officer was not applied by bulk import. Reassign the officer in Office Management.'
+              );
+              err.notApplied = true;
+              throw err;
+            }
+          } else if (n.roleGroup === 'COLLEGE_ADMIN') {
+            const activeCaCollegeId = curAssignments.find(
+              (a) => a.role_code === ROLE_CODE.COLLEGE_ADMIN
+            )?.college_id;
+            if (
+              n.collegeId &&
+              activeCaCollegeId &&
+              Number(activeCaCollegeId) !== Number(n.collegeId)
+            ) {
+              const err = new Error(
+                'College change for an existing College Administrator was not applied by bulk import. Update via College Management.'
+              );
+              err.notApplied = true;
+              throw err;
+            }
           }
 
           await conn.query(
@@ -696,6 +822,16 @@ export async function commitUserImportBatch(
                 batchId,
               ]
             );
+            // Keep ROLE_STUDENT assignment college_id in sync with student_profile.college_id
+            const studentRoleId = roleIdByCode.get(ROLE_CODE.STUDENT);
+            if (studentRoleId) {
+              await conn.query(
+                `UPDATE role_assignment
+                    SET college_id = ?
+                  WHERE user_id = ? AND role_id = ? AND status = 'ACTIVE'`,
+                [n.collegeId, uid, studentRoleId]
+              );
+            }
           }
           updated += 1;
           return;
@@ -779,20 +915,30 @@ export async function commitUserImportBatch(
     } catch (err) {
       // Failed rows NEVER block valid rows
       failed += 1;
-      rowErrors.push({
+      const errEntry = {
         rowNo: row.rowNo,
         email: n.email,
         message: err.message || 'Row failed during import.',
-      });
+        ...(err.notApplied ? { notApplied: true } : {}),
+      };
+      rowErrors.push(errEntry);
+      if (err.notApplied) {
+        notApplied.push(errEntry);
+      }
       await db.query(
         'INSERT INTO import_row_error (batch_id, row_no, field_name, message) VALUES (?, ?, ?, ?)',
-        [batchId, row.rowNo, 'commit', String(err.message || 'Commit error').slice(0, 250)]
+        [
+          batchId,
+          row.rowNo,
+          err.notApplied ? 'not_applied' : 'commit',
+          String(err.message || 'Commit error').slice(0, 250),
+        ]
       );
     }
   }
 
   await db.query(
-    "UPDATE import_batch SET status = 'IMPORTED', valid_rows = ?, error_rows = ?, imported_at = ? WHERE batch_id = ?",
+    "UPDATE import_batch SET status = 'IMPORTED', valid_rows = ?, error_rows = ?, staged_payload = NULL, imported_at = ? WHERE batch_id = ?",
     [created + updated, failed, toMysqlDatetime(new Date()), batchId]
   );
 
@@ -812,8 +958,6 @@ export async function commitUserImportBatch(
     },
   });
 
-  pendingUserImportBatches.delete(batchId);
-
   return {
     batchId,
     status: 'IMPORTED',
@@ -821,6 +965,7 @@ export async function commitUserImportBatch(
     updated,
     skipped,
     failed,
+    notApplied,
     errors: rowErrors,
   };
 }

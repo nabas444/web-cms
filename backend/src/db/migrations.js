@@ -198,6 +198,16 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
       column: 'removed_reason',
       ddl: 'ALTER TABLE user_account ADD COLUMN removed_reason VARCHAR(500) NULL AFTER removed_by',
     },
+    {
+      table: 'completion_document',
+      column: 'storage_driver',
+      ddl: "ALTER TABLE completion_document ADD COLUMN storage_driver VARCHAR(16) NOT NULL DEFAULT 'local' AFTER pdf_path",
+    },
+    {
+      table: 'import_batch',
+      column: 'staged_payload',
+      ddl: 'ALTER TABLE import_batch ADD COLUMN staged_payload LONGTEXT NULL AFTER error_rows',
+    },
   ];
   for (const col of additiveCols) {
     const [foundRows] = await db.query(
@@ -344,10 +354,99 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     ) ENGINE=InnoDB
   `);
 
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS audit_counter (
+      ref_year    SMALLINT UNSIGNED NOT NULL,
+      last_serial INT UNSIGNED      NOT NULL DEFAULT 0,
+      PRIMARY KEY (ref_year)
+    ) ENGINE=InnoDB
+  `);
+
+  // Idempotently seed/advance audit_counter from existing audit_log rows (never lowers counter)
+  await db.query(`
+    INSERT INTO audit_counter (ref_year, last_serial)
+    SELECT CAST(SUBSTRING(audit_ref, 5, 4) AS UNSIGNED) AS ref_year,
+           MAX(CAST(SUBSTRING(audit_ref, 10) AS UNSIGNED)) AS last_serial
+      FROM audit_log
+     WHERE audit_ref REGEXP '^AUD-[0-9]{4}-[0-9]+$'
+     GROUP BY CAST(SUBSTRING(audit_ref, 5, 4) AS UNSIGNED)
+    ON DUPLICATE KEY UPDATE last_serial = GREATEST(audit_counter.last_serial, VALUES(last_serial))
+  `);
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS rate_limit_bucket (
+      bucket_key   VARCHAR(180)    NOT NULL,
+      window_start BIGINT UNSIGNED NOT NULL,
+      hit_count    INT UNSIGNED    NOT NULL DEFAULT 1,
+      expires_at   DATETIME(3)     NOT NULL,
+      PRIMARY KEY (bucket_key, window_start),
+      KEY ix_rlb_expires (expires_at)
+    ) ENGINE=InnoDB
+  `);
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS stored_object_blob (
+      object_key VARCHAR(300) NOT NULL,
+      content    LONGBLOB     NOT NULL,
+      created_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      PRIMARY KEY (object_key)
+    ) ENGINE=InnoDB
+  `);
+
   await runPermissionFoundationMigration(db);
   await ensureCoreFormWorkflowCatalog(db);
 
   if (includeReferenceSchema) {
     await runReferenceDataMigrations(db);
+  }
+}
+
+const MIGRATION_LOCK_NAME = 'aau_migrations';
+
+/**
+ * Runs idempotent boot migrations (and one-time verified AAU reference data seeding)
+ * under a MySQL advisory lock so concurrent container starts never race DDL.
+ * Throws on failure or lock timeout so callers can abort server startup.
+ */
+export async function runStartupMigrationsWithLock({
+  db = getPool(),
+  migrateFn = runIdempotentMigrations,
+  seedRefFn = null,
+  lockName = MIGRATION_LOCK_NAME,
+  timeoutSeconds = 60,
+} = {}) {
+  const conn = await db.getConnection();
+  let lockAcquired = false;
+  try {
+    const [[lockRow]] = await conn.query('SELECT GET_LOCK(?, ?) AS acquired', [
+      lockName,
+      Number(timeoutSeconds),
+    ]);
+    lockAcquired = Number(lockRow?.acquired ?? 0) === 1;
+    if (!lockAcquired) {
+      throw new Error(`Failed to acquire MySQL migration advisory lock "${lockName}" within ${timeoutSeconds}s.`);
+    }
+
+    await migrateFn(db);
+
+    if (typeof seedRefFn === 'function') {
+      const [[marker]] = await db.query(
+        "SELECT COUNT(*) AS cnt FROM schema_migration WHERE version = '002'"
+      );
+      if (Number(marker?.cnt ?? 0) === 0) {
+        const res = await seedRefFn(db);
+        return { seededReferenceData: true, counts: res?.counts ?? null };
+      }
+    }
+    return { seededReferenceData: false };
+  } finally {
+    if (lockAcquired) {
+      try {
+        await conn.query('SELECT RELEASE_LOCK(?)', [lockName]);
+      } catch {
+        // Lock releases automatically when connection closes
+      }
+    }
+    conn.release();
   }
 }

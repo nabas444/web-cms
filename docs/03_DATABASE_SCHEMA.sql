@@ -200,10 +200,11 @@ CREATE TABLE import_batch (
   dataset      ENUM('COLLEGES','PROGRAMS','DEPARTMENTS','STUDENTS','USERS') NOT NULL,
   file_name    VARCHAR(200) NOT NULL,
   status       ENUM('VALIDATED','IMPORTED','FAILED') NOT NULL,
-  total_rows   INT NOT NULL DEFAULT 0,
-  valid_rows   INT NOT NULL DEFAULT 0,
-  error_rows   INT NOT NULL DEFAULT 0,
-  imported_by  BIGINT UNSIGNED NOT NULL,
+  total_rows     INT NOT NULL DEFAULT 0,
+  valid_rows     INT NOT NULL DEFAULT 0,
+  error_rows     INT NOT NULL DEFAULT 0,
+  staged_payload LONGTEXT NULL,
+  imported_by    BIGINT UNSIGNED NOT NULL,
   created_at   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   imported_at  DATETIME(3) NULL,
   PRIMARY KEY (batch_id),
@@ -722,6 +723,7 @@ CREATE TABLE completion_document (
   document_id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   request_id       BIGINT UNSIGNED NOT NULL,
   pdf_path         VARCHAR(300) NOT NULL,
+  storage_driver   VARCHAR(16) NOT NULL DEFAULT 'local',
   pdf_hash         CHAR(64) NOT NULL,                  -- SHA-256 (BR-062)
   qr_token         VARCHAR(64) NOT NULL,               -- random, opens the public verify page
   template_version VARCHAR(20) NOT NULL,
@@ -939,6 +941,13 @@ CREATE TABLE audit_log (
   KEY ix_audit_actor (actor_id, occurred_at),
   CONSTRAINT fk_audit_actor FOREIGN KEY (actor_id) REFERENCES user_account (user_id),
   CONSTRAINT fk_audit_college FOREIGN KEY (college_id) REFERENCES college (college_id)
+) ENGINE=InnoDB;
+
+-- Atomic per-year audit_ref sequence counter (prevents MAX+1 collisions under concurrent writes)
+CREATE TABLE audit_counter (
+  ref_year    SMALLINT UNSIGNED NOT NULL,
+  last_serial INT UNSIGNED      NOT NULL DEFAULT 0,
+  PRIMARY KEY (ref_year)
 ) ENGINE=InnoDB;
 
 -- Every view of a student photo, identity data or receipt (FR-113, BR-048). Append-only.
@@ -1553,6 +1562,22 @@ CREATE TABLE IF NOT EXISTS governance_proposal (
   CONSTRAINT fk_gp_target_office FOREIGN KEY (target_office_id) REFERENCES office (office_id),
   CONSTRAINT fk_gp_proposed_by FOREIGN KEY (proposed_by) REFERENCES user_account (user_id),
   CONSTRAINT fk_gp_decided_by FOREIGN KEY (decided_by) REFERENCES user_account (user_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS rate_limit_bucket (
+  bucket_key   VARCHAR(180)    NOT NULL,
+  window_start BIGINT UNSIGNED NOT NULL,
+  hit_count    INT UNSIGNED    NOT NULL DEFAULT 1,
+  expires_at   DATETIME(3)     NOT NULL,
+  PRIMARY KEY (bucket_key, window_start),
+  KEY ix_rlb_expires (expires_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS stored_object_blob (
+  object_key VARCHAR(300) NOT NULL,
+  content    LONGBLOB     NOT NULL,
+  created_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (object_key)
 ) ENGINE=InnoDB;
 
 -- END OF SCHEMA

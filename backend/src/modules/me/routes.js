@@ -25,7 +25,7 @@ import { getMyProfile, updateMyProfile } from './controller.js';
 function createPhotoUploadMiddleware() {
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_PHOTO_UPLOAD_BYTES },
+    limits: { fileSize: MAX_PHOTO_UPLOAD_BYTES, files: 1, fields: 10, fieldSize: 16 * 1024 },
   }).single('file');
 
   return (req, res, next) => {
@@ -50,6 +50,7 @@ export function buildMeRouter({ sessionMiddleware = requireSession } = {}) {
   const photoLimiter = createRateLimiter({
     windowMs: 15 * 60_000,
     max: 10,
+    namespace: 'me-photo',
     keyFn: (req) => (req.auth?.userId ? `photo:${req.auth.userId}` : null),
   });
   const photoUploadMw = createPhotoUploadMiddleware();

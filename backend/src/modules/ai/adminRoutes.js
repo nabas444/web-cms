@@ -4,6 +4,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
+import { registerPositiveIntParams } from '../../middleware/validateParams.js';
 import {
   createKnowledgeDocSchema,
   approveKnowledgeVersionSchema,
@@ -22,13 +23,14 @@ import {
 
 export function buildAiAdminRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
+  registerPositiveIntParams(router, ['documentId', 'versionId']);
   const sysAdmin = [
     sessionMiddleware,
     requirePermission('MANAGE_KNOWLEDGE_BASE', { legacyRoles: [ROLE_CODE.SYSTEM_ADMIN], env }),
   ];
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 20 * 1024 * 1024 },
+    limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 20, fieldSize: 64 * 1024 },
   }).single('file');
 
   router.get('/knowledge-store', ...sysAdmin, async (_req, res, next) => {
@@ -39,9 +41,9 @@ export function buildAiAdminRouter({ sessionMiddleware = requireSession, env = n
     }
   });
 
-  router.get('/knowledge-documents', ...sysAdmin, async (_req, res, next) => {
+  router.get('/knowledge-documents', ...sysAdmin, async (req, res, next) => {
     try {
-      res.status(200).json(await listKnowledgeDocuments());
+      res.status(200).json(await listKnowledgeDocuments(req.query));
     } catch (err) {
       next(err);
     }

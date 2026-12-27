@@ -297,5 +297,6 @@ export async function getCurrentSessionUser(auth) {
     expiresAt: auth.expiresAt,
     roleTitles,
     effectivePermissions,
+    actingAssignment: auth.primaryAssignment || null,
   });
 }

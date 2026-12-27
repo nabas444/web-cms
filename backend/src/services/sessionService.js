@@ -8,6 +8,34 @@ import { addMinutes, toIsoDate } from '../utils/dates.js';
 const RECOGNIZED_ROLES = new Set(Object.values(ROLE_CODE));
 
 /**
+ * Shared write-time guard mirroring `validateResolvedRoleIntegrity` at sign-in:
+ * Prevents creating a Student + Staff hybrid account that would permanently lock the user out.
+ */
+export function assertNoStudentStaffConflict(
+  existingRoleCodes = [],
+  newRoleCode,
+  { hasStudentProfile = false } = {}
+) {
+  const existing = new Set(existingRoleCodes);
+  if (newRoleCode !== ROLE_CODE.STUDENT) {
+    if (existing.has(ROLE_CODE.STUDENT) || hasStudentProfile) {
+      throw Errors.conflict(
+        ERROR_CODES.ROLE_CONFLICT,
+        'An existing Student account cannot also be assigned a staff or administrator role. Use User Management to change the account role instead.'
+      );
+    }
+  } else {
+    const hasStaff = [...existing].some((code) => code !== ROLE_CODE.STUDENT);
+    if (hasStaff) {
+      throw Errors.conflict(
+        ERROR_CODES.ROLE_CONFLICT,
+        'An existing staff or administrator account cannot also be assigned the Student role.'
+      );
+    }
+  }
+}
+
+/**
  * Validates that an authenticated user's resolved role assignments are
  * recognised, mutually consistent (a student cannot also hold a staff role),
  * and backed by the required data for that role.
@@ -99,6 +127,58 @@ export function pickPrimaryAssignment(assignments) {
   return sorted[0];
 }
 
+/**
+ * Resolves the active role/office assignment for a request when the client supplies
+ * an `X-Acting-Assignment` header. Always validates server-side against the user's own
+ * active assignments (never trusts unowned or inactive assignment IDs).
+ */
+export function resolveActingAssignment(
+  assignments = [],
+  requestedAssignmentId = null,
+  { allowFallback = false } = {}
+) {
+  const defaultPrimary = pickPrimaryAssignment(assignments);
+  if (
+    requestedAssignmentId === null ||
+    requestedAssignmentId === undefined ||
+    String(requestedAssignmentId).trim() === ''
+  ) {
+    return defaultPrimary;
+  }
+
+  const parsedId = Number(requestedAssignmentId);
+  if (!Number.isInteger(parsedId) || parsedId <= 0) {
+    if (allowFallback) return defaultPrimary;
+    throw Errors.forbidden(
+      ERROR_CODES.FORBIDDEN,
+      'Invalid active office assignment header.'
+    );
+  }
+
+  const matched = assignments.find((a) => Number(a.assignment_id) === parsedId);
+  if (!matched) {
+    if (allowFallback) return defaultPrimary;
+    throw Errors.forbidden(
+      ERROR_CODES.FORBIDDEN,
+      'The selected office assignment is not active on your account. Please refresh or switch offices.'
+    );
+  }
+
+  if (
+    matched.office_id &&
+    matched.office_status !== undefined &&
+    matched.office_status !== null &&
+    matched.office_status !== 'ACTIVE'
+  ) {
+    throw Errors.forbidden(
+      ERROR_CODES.ROLE_INCOMPLETE,
+      'Your selected clearing office is currently inactive. Contact your administrator.'
+    );
+  }
+
+  return matched;
+}
+
 export function buildHeaderChip(primary, college, resolvedRoleTitle, resolvedOfficeTitle) {
   if (!primary) return '';
   const roleLabel = resolvedRoleTitle || primary.default_title;
@@ -187,8 +267,9 @@ export function buildSessionUser({
   expiresAt,
   roleTitles = new Map(),
   effectivePermissions = [],
+  actingAssignment = null,
 }) {
-  const primary = pickPrimaryAssignment(assignments);
+  const primary = actingAssignment || pickPrimaryAssignment(assignments);
   if (!primary) {
     throw Errors.forbidden(ERROR_CODES.NO_ROLE, 'No role is assigned to this account.');
   }
@@ -219,6 +300,7 @@ export function buildSessionUser({
     photoUrl: user.photo_file_id ? `/api/v1/files/${user.photo_file_id}` : null,
     primaryRoleCode: primary.role_code,
     actingRoleCode: primary.role_code,
+    actingAssignmentId: primary.assignment_id ? Number(primary.assignment_id) : null,
     effectivePermissions: Array.isArray(effectivePermissions) ? [...effectivePermissions] : [],
     homePath: homePathForRole(primary.role_code),
     headerChip: buildHeaderChip(primary, college, primaryRoleTitle, primary.office_title),

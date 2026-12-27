@@ -30,6 +30,7 @@ import {
   findSchoolsByCollege,
 } from '../lookups/repo.js';
 import { parsePagination, paginatedResult } from '../../utils/pagination.js';
+import { csvCell } from '../../utils/csv.js';
 import { relativeDate, toMysqlDatetime } from '../../utils/dates.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 
@@ -164,11 +165,6 @@ export async function sendAccountReactivatedEmail(
     ...delivery,
     subject: payload.subject,
   };
-}
-
-function csvCell(val) {
-  const s = val === null || val === undefined ? '' : String(val);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 const USER_LIST_BASE_FROM = `

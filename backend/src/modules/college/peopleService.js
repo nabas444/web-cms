@@ -2,21 +2,12 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
 import { writeAudit } from '../../services/auditService.js';
 import { parsePagination, paginatedResult } from '../../utils/pagination.js';
+import { csvCell as escapeCsvCell } from '../../utils/csv.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 import { getCallerCollegeId } from './service.js';
 
 function formatStaffCode(userId) {
   return `AAU-STF-${String(userId).padStart(5, '0')}`;
-}
-
-function escapeCsvCell(val) {
-  if (val === null || val === undefined) return '';
-  let s = String(val);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  if (s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
 }
 
 /**

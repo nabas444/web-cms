@@ -11,7 +11,11 @@ import { loadLostIdConfig } from '../../engine/payments.js';
 import { toRouteDotState } from '../../engine/displayState.js';
 import { formatFormNoLabel } from '../forms/service.js';
 import { buildVerifyUrl } from '../../services/qrService.js';
-import { parsePagination, paginatedResult } from '../../utils/pagination.js';
+import {
+  isExplicitPagination,
+  parsePagination,
+  paginatedResult,
+} from '../../utils/pagination.js';
 import { toMysqlDatetime, relativeDate } from '../../utils/dates.js';
 import {
   buildAddisBuckets,
@@ -473,25 +477,33 @@ export async function getCollegeRequest(auth, requestId) {
   };
 }
 
-export async function listOverdueTasks(auth) {
+export async function listOverdueTasks(auth, query = {}) {
   const collegeId = getCallerCollegeId(auth);
-  const [rows] = await getPool().query(
-    `SELECT ct.task_id, ct.request_id, ct.office_id, ct.activated_at, ct.overdue_at,
-            cr.reference_no, ft.name_en AS form_name, u.full_name AS student_name,
-            o.title_en AS office_title, o.scope_type AS office_scope_type,
-            ou.full_name AS assigned_officer_name
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 20 : 100,
+    maxPageSize: 100,
+  });
+  const fromClause = `
        FROM clearance_task ct
        JOIN clearance_request cr ON cr.request_id = ct.request_id
        JOIN form_type ft ON ft.form_type_id = cr.form_type_id
        JOIN user_account u ON u.user_id = cr.student_id
        JOIN office o ON o.office_id = ct.office_id
        LEFT JOIN user_account ou ON ou.user_id = ct.officer_id
-      WHERE cr.college_id = ? AND ct.task_status = 'PENDING' AND ct.overdue_at IS NOT NULL
-      ORDER BY ct.overdue_at ASC`,
-    [collegeId]
+      WHERE cr.college_id = ? AND ct.task_status = 'PENDING' AND ct.overdue_at IS NOT NULL`;
+  const [rows] = await getPool().query(
+    `SELECT ct.task_id, ct.request_id, ct.office_id, ct.activated_at, ct.overdue_at,
+            cr.reference_no, ft.name_en AS form_name, u.full_name AS student_name,
+            o.title_en AS office_title, o.scope_type AS office_scope_type,
+            ou.full_name AS assigned_officer_name
+      ${fromClause}
+      ORDER BY ct.overdue_at ASC
+      LIMIT ? OFFSET ?`,
+    [collegeId, pageSize, offset]
   );
 
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     taskId: Number(r.task_id),
     requestId: Number(r.request_id),
     officeId: Number(r.office_id),
@@ -505,6 +517,12 @@ export async function listOverdueTasks(auth) {
     canRemind: true,
     canReassign: r.office_scope_type !== 'CROSS_COLLEGE', // FR-047: Kennedy remind-only
   }));
+
+  if (explicit) {
+    const [[countRow]] = await getPool().query(`SELECT COUNT(*) AS total ${fromClause}`, [collegeId]);
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
 export async function remindOfficeTask(auth, taskId, { note = null } = {}) {
@@ -636,21 +654,29 @@ export async function reassignCollegeTask(auth, taskId, { officerUserId, note = 
   });
 }
 
-export async function listUnassignedTasks(auth) {
+export async function listUnassignedTasks(auth, query = {}) {
   const collegeId = getCallerCollegeId(auth);
-  const [rows] = await getPool().query(
-    `SELECT ct.task_id, ct.request_id, ct.office_id, ct.activated_at,
-            cr.reference_no, o.title_en AS office_title, u.full_name AS student_name
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 20 : 100,
+    maxPageSize: 100,
+  });
+  const fromClause = `
        FROM clearance_task ct
        JOIN clearance_request cr ON cr.request_id = ct.request_id
        JOIN office o ON o.office_id = ct.office_id
        JOIN user_account u ON u.user_id = cr.student_id
       WHERE cr.college_id = ? AND o.scope_type = 'COLLEGE'
-        AND ct.task_status = 'PENDING' AND ct.officer_id IS NULL
-      ORDER BY ct.activated_at ASC`,
-    [collegeId]
+        AND ct.task_status = 'PENDING' AND ct.officer_id IS NULL`;
+  const [rows] = await getPool().query(
+    `SELECT ct.task_id, ct.request_id, ct.office_id, ct.activated_at,
+            cr.reference_no, o.title_en AS office_title, u.full_name AS student_name
+      ${fromClause}
+      ORDER BY ct.activated_at ASC
+      LIMIT ? OFFSET ?`,
+    [collegeId, pageSize, offset]
   );
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     taskId: Number(r.task_id),
     requestId: Number(r.request_id),
     officeId: Number(r.office_id),
@@ -659,10 +685,20 @@ export async function listUnassignedTasks(auth) {
     studentName: r.student_name,
     activatedAt: r.activated_at ? new Date(r.activated_at).toISOString() : null,
   }));
+  if (explicit) {
+    const [[countRow]] = await getPool().query(`SELECT COUNT(*) AS total ${fromClause}`, [collegeId]);
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
-export async function listCollegeOffices(auth) {
+export async function listCollegeOffices(auth, query = {}) {
   const collegeId = getCallerCollegeId(auth);
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 20 : 100,
+    maxPageSize: 100,
+  });
   const [rows] = await getPool().query(
     `SELECT o.office_id, o.title_en, o.status, o.is_locked_by_admin,
             o.deactivated_reason, o.department_id, o.effective_from,
@@ -674,11 +710,12 @@ export async function listCollegeOffices(auth) {
        JOIN office_type ot ON ot.office_type_id = o.office_type_id
        LEFT JOIN department d ON d.department_id = o.department_id
       WHERE o.college_id = ? AND o.scope_type = 'COLLEGE'
-      ORDER BY o.title_en`,
-    [collegeId]
+      ORDER BY o.title_en
+      LIMIT ? OFFSET ?`,
+    [collegeId, pageSize, offset]
   );
 
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     officeId: Number(r.office_id),
     officeTypeId: Number(r.office_type_id),
     officeTypeCode: r.type_code,
@@ -692,6 +729,15 @@ export async function listCollegeOffices(auth) {
     officerCount: Number(r.officer_count ?? 0),
     openTasks: Number(r.open_tasks ?? 0),
   }));
+
+  if (explicit) {
+    const [[countRow]] = await getPool().query(
+      "SELECT COUNT(*) AS total FROM office o WHERE o.college_id = ? AND o.scope_type = 'COLLEGE'",
+      [collegeId]
+    );
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
 export async function createCollegeOffice(auth, { officeTypeId, departmentId = null, title }) {
@@ -965,8 +1011,13 @@ export async function reactivateCollegeOffice(auth, officeId) {
   });
 }
 
-export async function listCollegeStaff(auth) {
+export async function listCollegeStaff(auth, query = {}) {
   const collegeId = getCallerCollegeId(auth);
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 20 : 100,
+    maxPageSize: 100,
+  });
   const [rows] = await getPool().query(
     `SELECT u.user_id, u.university_email, u.full_name, u.status AS user_status,
             u.photo_file_id,
@@ -980,11 +1031,12 @@ export async function listCollegeStaff(auth) {
        JOIN office o ON o.office_id = ra.office_id
        JOIN office_type ot ON ot.office_type_id = o.office_type_id
       WHERE ra.college_id = ? AND ra.scope_type = 'OFFICE'
-      ORDER BY ra.status = 'ACTIVE' DESC, u.full_name ASC`,
-    [collegeId]
+      ORDER BY ra.status = 'ACTIVE' DESC, u.full_name ASC
+      LIMIT ? OFFSET ?`,
+    [collegeId, pageSize, offset]
   );
 
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     userId: Number(r.user_id),
     assignmentId: Number(r.assignment_id),
     email: r.university_email,
@@ -1001,6 +1053,15 @@ export async function listCollegeStaff(auth) {
     status: r.assignment_status,
     validUntil: r.valid_until ? String(r.valid_until).slice(0, 10) : null,
   }));
+
+  if (explicit) {
+    const [[countRow]] = await getPool().query(
+      "SELECT COUNT(*) AS total FROM role_assignment ra WHERE ra.college_id = ? AND ra.scope_type = 'OFFICE'",
+      [collegeId]
+    );
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
 /**

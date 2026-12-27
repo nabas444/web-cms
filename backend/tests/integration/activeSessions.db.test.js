@@ -165,24 +165,58 @@ describe.skipIf(!dbReady)('Fix 10: Active Sessions & Device Management (live MyS
     }
   });
 
-  it('auto-registers an existing valid pre-deploy JWT that has no user_session row instead of logging it out', async () => {
-    // Mint a valid JWT directly without inserting a user_session row (simulates pre-Fix-10 active login)
+  it('rejects a JWT whose user_session row is missing or deleted with 401 SESSION_REVOKED without recreating it (U15)', async () => {
+    const pool = getPool();
+
+    // Case 1: Unregistered JWT (no user_session row exists) -> 401 SESSION_REVOKED
     const { token } = signSessionToken(
       { userId: robelId, roleCode: 'ROLE_COLLEGE_ADMIN' },
       { env, inactivityMinutes: 30 }
     );
-    const preDeployCookie = `${env.SESSION_COOKIE_NAME}=${token}`;
+    const unregisteredCookie = `${env.SESSION_COOKIE_NAME}=${token}`;
+    const [[beforeCount]] = await pool.query(
+      'SELECT COUNT(*) AS cnt FROM user_session WHERE user_id = ?',
+      [robelId]
+    );
 
-    const res = await request(app)
+    const unregRes = await request(app)
       .get('/api/v1/me/sessions')
-      .set('Cookie', preDeployCookie)
-      .set('User-Agent', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0 Safari/537.36');
+      .set('Cookie', unregisteredCookie);
+    expect(unregRes.status).toBe(401);
+    expect(unregRes.body.error.code).toBe('SESSION_REVOKED');
 
-    expect(res.status).toBe(200);
-    const backfilled = res.body.items.find((s) => s.isCurrent);
-    expect(backfilled).toBeTruthy();
-    expect(backfilled.browser).toBe('Chrome');
-    expect(backfilled.os).toBe('macOS');
+    const [[afterCount]] = await pool.query(
+      'SELECT COUNT(*) AS cnt FROM user_session WHERE user_id = ?',
+      [robelId]
+    );
+    expect(Number(afterCount.cnt)).toBe(Number(beforeCount.cnt));
+
+    // Case 2: Valid logged-in session whose DB row is deleted -> immediately rejected with 401
+    const login = await request(app)
+      .post('/api/v1/auth/dev-login')
+      .set('X-Requested-With', 'aau-clearance')
+      .send({ email: 'robel.ugr-4552-16@aau.edu.et' });
+    expect(login.status).toBe(200);
+    const cookie = login.headers['set-cookie'];
+
+    const listBefore = await request(app).get('/api/v1/me/sessions').set('Cookie', cookie);
+    expect(listBefore.status).toBe(200);
+    const current = listBefore.body.items.find((s) => s.isCurrent);
+    expect(current).toBeTruthy();
+
+    // Delete the session row directly from MySQL
+    await pool.query('DELETE FROM user_session WHERE session_id = ?', [current.sessionId]);
+
+    const afterDelete = await request(app).get('/api/v1/auth/me').set('Cookie', cookie);
+    expect(afterDelete.status).toBe(401);
+    expect(afterDelete.body.error.code).toBe('SESSION_REVOKED');
+
+    // Confirm row was NOT recreated
+    const [recreated] = await pool.query(
+      'SELECT session_id FROM user_session WHERE session_id = ?',
+      [current.sessionId]
+    );
+    expect(recreated).toHaveLength(0);
   });
 
   it('revokes all other sessions cleanly via POST /api/v1/me/sessions/revoke-others', async () => {

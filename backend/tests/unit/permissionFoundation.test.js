@@ -70,10 +70,22 @@ describe('Phase 1a: permission foundation unit tests', () => {
     resetPermissionCacheStats();
   });
 
-  it('defaults PERMISSIONS_ENFORCEMENT to legacy and validates allowed values', () => {
-    const defEnv = loadEnv({ NODE_ENV: 'test', DEV_LOGIN_ENABLED: 'false' });
-    expect(defEnv.PERMISSIONS_ENFORCEMENT).toBe('legacy');
-    expect(getPermissionsEnforcementMode(defEnv)).toBe('legacy');
+  it('defaults PERMISSIONS_ENFORCEMENT to database and validates allowed values', () => {
+    const defEnv = loadEnv({
+      NODE_ENV: 'test',
+      DEV_LOGIN_ENABLED: 'false',
+      PERMISSIONS_ENFORCEMENT: undefined,
+    });
+    expect(defEnv.PERMISSIONS_ENFORCEMENT).toBe('database');
+    expect(getPermissionsEnforcementMode(defEnv)).toBe('database');
+
+    const legacyEnv = loadEnv({
+      NODE_ENV: 'test',
+      DEV_LOGIN_ENABLED: 'false',
+      PERMISSIONS_ENFORCEMENT: 'legacy',
+    });
+    expect(legacyEnv.PERMISSIONS_ENFORCEMENT).toBe('legacy');
+    expect(getPermissionsEnforcementMode(legacyEnv)).toBe('legacy');
 
     const dbEnv = loadEnv({
       NODE_ENV: 'test',

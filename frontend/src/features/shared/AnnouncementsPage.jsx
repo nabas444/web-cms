@@ -8,6 +8,7 @@ import {
   ErrorState,
   InfoBanner,
   PageHeader,
+  Pagination,
   Skeleton,
   StatusBadge,
   Tabs,
@@ -26,15 +27,19 @@ export function AnnouncementsPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState('ALL');
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [page, setPage] = useState(1);
   const [expandedIds, setExpandedIds] = useState({});
   const [readError, setReadError] = useState(null);
+  const pageSize = 20;
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['announcements', tab, unreadOnly],
+    queryKey: ['announcements', tab, unreadOnly, page],
     queryFn: () =>
       listAnnouncements({
         tab: tab === 'ALL' ? undefined : tab,
         unreadOnly: unreadOnly ? 'true' : undefined,
+        page,
+        pageSize,
       }),
   });
 
@@ -53,7 +58,8 @@ export function AnnouncementsPage() {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
-  const items = data || [];
+  const items = Array.isArray(data) ? data : data?.items || [];
+  const total = Array.isArray(data) ? data.length : Number(data?.total ?? items.length);
   const unreadCount = items.filter((a) => !a.isRead).length;
 
   return (
@@ -75,14 +81,20 @@ export function AnnouncementsPage() {
             <Tabs
               items={ANNOUNCEMENT_TABS}
               activeKey={tab}
-              onChange={setTab}
+              onChange={(nextTab) => {
+                setTab(nextTab);
+                setPage(1);
+              }}
               ariaLabel="Announcement scope filter"
             />
             <Toggle
               id="announcements-unread-only"
               label="Unread only"
               checked={unreadOnly}
-              onChange={setUnreadOnly}
+              onChange={(next) => {
+                setUnreadOnly(next);
+                setPage(1);
+              }}
             />
           </div>
 
@@ -204,6 +216,12 @@ export function AnnouncementsPage() {
               })}
             </ul>
           )}
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={(nextPage) => setPage(nextPage)}
+          />
         </div>
       </Card>
     </div>

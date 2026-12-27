@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Icons } from '../icons.js';
 
 const FOCUSABLE_SELECTOR =
@@ -12,6 +12,7 @@ export function Dialog({ open, title, onClose, dismissible = true, footer = null
   const panelRef = useRef(null);
   const onCloseRef = useRef(onClose);
   const dismissibleRef = useRef(dismissible);
+  const titleId = useId();
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -70,7 +71,7 @@ export function Dialog({ open, title, onClose, dismissible = true, footer = null
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="aau-dialog-title"
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget && dismissible && onClose) {
           onClose();
@@ -83,7 +84,7 @@ export function Dialog({ open, title, onClose, dismissible = true, footer = null
         className="my-auto max-h-[calc(100dvh-24px)] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-surface p-4 shadow-tooltip sm:max-h-[90vh] sm:p-5"
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id="aau-dialog-title" className="min-w-0 text-base font-bold tracking-tight text-ink sm:text-lg">
+          <h2 id={titleId} className="min-w-0 text-base font-bold tracking-tight text-ink sm:text-lg">
             {title}
           </h2>
           {dismissible && onClose && (

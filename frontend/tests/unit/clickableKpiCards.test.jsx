@@ -151,11 +151,11 @@ describe('Fix 3: Clickable KpiCard, ActiveFilterChips & Dashboard Card Links', (
       </QueryClientProvider>
     );
 
-    expect(await screen.findByText('Completed Clearances Summary')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Completed Clearances Summary' })).toBeTruthy();
     expect(screen.getByText('Counts only. Individual student records are not shown.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove Period: Last 30 days filter' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove Campus: Arat Kilo filter' })).toBeTruthy();
-    expect(screen.getByText('Dec 2026')).toBeTruthy();
+    expect(await screen.findByText('Dec 2026')).toBeTruthy();
     // Never show spec codes in UI
     expect(container.textContent).not.toMatch(/\b(FR|BR|NFR)-\d+\b|Governance Boundary/i);
   });

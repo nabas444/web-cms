@@ -8,14 +8,9 @@ import {
   assignOfficerToAdminOffice,
 } from '../../src/modules/admin/officeService.js';
 import { ROLE_CODE } from '../../src/config/constants.js';
+import { ensureSeededTestDatabase, isDatabaseAvailable } from '../helpers/dbTestHelper.js';
 
-let dbReady = false;
-try {
-  await getPool().query('SELECT 1');
-  dbReady = true;
-} catch {
-  dbReady = false;
-}
+const dbReady = await isDatabaseAvailable();
 
 describe.skipIf(!dbReady)('Admin Offices — Advanced Edit, Real DB Filters, and Officer Transfer (DB)', () => {
   const pool = getPool();
@@ -31,6 +26,7 @@ describe.skipIf(!dbReady)('Admin Offices — Advanced Edit, Real DB Filters, and
   let testOfficerId;
 
   beforeAll(async () => {
+    await ensureSeededTestDatabase();
     const [[sysUser]] = await pool.query(
       `SELECT u.user_id, u.university_email
          FROM user_account u

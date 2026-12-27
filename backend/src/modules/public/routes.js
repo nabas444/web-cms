@@ -9,24 +9,34 @@ import { verifyStoredPdfHash } from '../../services/pdfService.js';
  */
 export function buildPublicRouter() {
   const router = Router();
-  const verifyLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
+  const verifyLimiter = createRateLimiter({ windowMs: 60_000, max: 30, namespace: 'public-verify' });
 
   router.get('/verify/:qrToken', verifyLimiter, async (req, res, next) => {
     try {
       const [[doc]] = await getPool().query(
-        'SELECT pdf_path, pdf_hash, snapshot FROM completion_document WHERE qr_token = ? LIMIT 1',
+        'SELECT pdf_path, storage_driver, pdf_hash, snapshot FROM completion_document WHERE qr_token = ? LIMIT 1',
         [req.params.qrToken]
       );
       if (!doc) {
         return res.status(404).json({ valid: false });
       }
 
-      const { integrity } = await verifyStoredPdfHash(doc.pdf_path, doc.pdf_hash);
+      const { integrity } = await verifyStoredPdfHash(doc.pdf_path, doc.pdf_hash, {
+        storageDriver: doc.storage_driver || 'local',
+      });
+      const isValid = integrity === 'HASH_OK';
       const snap = typeof doc.snapshot === 'string' ? JSON.parse(doc.snapshot) : doc.snapshot;
 
       return res.status(200).json({
-        valid: true,
+        valid: isValid,
         integrity,
+        status: isValid ? 'VERIFIED' : integrity,
+        ...(!isValid
+          ? {
+              message:
+                'Document integrity verification failed. Contact the AAU Registrar Office before accepting this document.',
+            }
+          : {}),
         referenceNo: snap.referenceNo,
         formName: snap.formName,
         formNoLabel: snap.formNoLabel,

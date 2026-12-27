@@ -34,7 +34,9 @@ export function getUserRoleScope(user) {
   const officeTitle = user.office?.title || '';
   const officeTypeCode = user.office?.officeTypeCode || '';
   const isCrossCollege = user.office?.scopeType === 'CROSS_COLLEGE';
-  const primaryAssignment = user.assignments?.[0];
+  const primaryAssignment =
+    user.assignments?.find((a) => Number(a.assignmentId) === Number(user.actingAssignmentId)) ||
+    user.assignments?.[0];
   const resolvedRoleTitle = primaryAssignment?.roleTitle || '';
 
   if (code === 'ROLE_SYSTEM_ADMIN') {

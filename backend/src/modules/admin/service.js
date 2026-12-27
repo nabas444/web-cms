@@ -3,14 +3,20 @@ import { getPool } from '../../db/pool.js';
 import { getEnv } from '../../config/env.js';
 import { withTransaction } from '../../db/tx.js';
 import { writeAudit } from '../../services/auditService.js';
+import { revokeAllUserSessions } from '../../services/userSessionService.js';
 import { configService } from '../../services/configService.js';
 import { isConfiguredGeminiKey, isConfiguredStoreName } from '../../services/geminiService.js';
 import {
   assertAauStaffEmail,
   assertNoAdminRegistrarConflict,
 } from '../college/service.js';
+import { assertNoStudentStaffConflict } from '../../services/sessionService.js';
 import { formatFormNoLabel } from '../forms/service.js';
-import { parsePagination, paginatedResult } from '../../utils/pagination.js';
+import {
+  isExplicitPagination,
+  parsePagination,
+  paginatedResult,
+} from '../../utils/pagination.js';
 import { relativeDate, toMysqlDatetime } from '../../utils/dates.js';
 import {
   buildAddisBuckets,
@@ -41,13 +47,29 @@ export function validateWorkflowStagesForPublish(stages = []) {
 }
 
 /**
- * Pure validation for reminder/overdue settings: overdueAfterDays must strictly exceed reminderAfterDays.
+ * Pure validation for reminder/overdue settings: overdueAfterDays must strictly exceed reminderAfterDays,
+ * including on partial updates merged with current stored values.
  */
-export function validatePlatformSettingsPayload(body = {}) {
+export function validatePlatformSettingsPayload(body = {}, current = {}) {
+  const effectiveReminder =
+    body.reminderAfterDays !== undefined
+      ? Number(body.reminderAfterDays)
+      : current.reminderAfterDays !== undefined
+        ? Number(current.reminderAfterDays)
+        : undefined;
+  const effectiveOverdue =
+    body.overdueAfterDays !== undefined
+      ? Number(body.overdueAfterDays)
+      : current.overdueAfterDays !== undefined
+        ? Number(current.overdueAfterDays)
+        : undefined;
+
   if (
-    body.reminderAfterDays !== undefined &&
-    body.overdueAfterDays !== undefined &&
-    Number(body.overdueAfterDays) <= Number(body.reminderAfterDays)
+    effectiveReminder !== undefined &&
+    effectiveOverdue !== undefined &&
+    Number.isFinite(effectiveReminder) &&
+    Number.isFinite(effectiveOverdue) &&
+    effectiveOverdue <= effectiveReminder
   ) {
     throw Errors.validation('Overdue threshold must be greater than reminder threshold.', [
       { field: 'overdueAfterDays', message: 'Must exceed reminderAfterDays.' },
@@ -606,6 +628,12 @@ export async function listColleges(query = {}) {
     params.push(query.status);
   }
 
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 20 : 100,
+    maxPageSize: 100,
+  });
+
   const [rows] = await getPool().query(
     `SELECT c.college_id, c.code, c.name_en, c.campus, c.unit_type, c.verification_status, c.source_url, c.status,
             (SELECT COUNT(*) FROM academic_unit au
@@ -622,11 +650,12 @@ export async function listColleges(query = {}) {
               LIMIT 1) AS admin_name
        FROM college c
       WHERE ${where.join(' AND ')}
-      ORDER BY FIELD(c.unit_type, 'COLLEGE', 'SCHOOL', 'INSTITUTE'), c.code`,
-    params
+      ORDER BY FIELD(c.unit_type, 'COLLEGE', 'SCHOOL', 'INSTITUTE'), c.code
+      LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset]
   );
 
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     collegeId: Number(r.college_id),
     code: r.code,
     name: r.name_en,
@@ -640,6 +669,15 @@ export async function listColleges(query = {}) {
     status: r.status,
     collegeAdminName: r.admin_name ?? null,
   }));
+
+  if (explicit) {
+    const [[countRow]] = await getPool().query(
+      `SELECT COUNT(*) AS total FROM college c WHERE ${where.join(' AND ')}`,
+      params
+    );
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
 export async function createCollege(auth, { code, name, campus, unitType = 'COLLEGE' }) {
@@ -752,22 +790,45 @@ export async function createCollegeAdministrator(auth, collegeId, { email, fullN
     );
 
     const [[existingUser]] = await conn.query(
-      'SELECT user_id FROM user_account WHERE university_email = ? LIMIT 1',
+      'SELECT user_id, status FROM user_account WHERE university_email = ? LIMIT 1',
       [normalizedEmail]
     );
     let userId;
     if (existingUser) {
       userId = Number(existingUser.user_id);
+      if (existingUser.status && !['ACTIVE', 'INVITED'].includes(existingUser.status)) {
+        throw Errors.conflict(
+          ERROR_CODES.CONFLICT,
+          'Cannot assign College Administrator to a suspended, deactivated, or removed account.'
+        );
+      }
+      const [[studentProfile]] = await conn.query(
+        'SELECT user_id FROM student_profile WHERE user_id = ? LIMIT 1',
+        [userId]
+      );
       const [roles] = await conn.query(
         `SELECT r.role_code FROM role_assignment ra
            JOIN role r ON r.role_id = ra.role_id
           WHERE ra.user_id = ? AND ra.status = 'ACTIVE'`,
         [userId]
       );
-      assertNoAdminRegistrarConflict(
-        roles.map((r) => r.role_code),
-        ROLE_CODE.COLLEGE_ADMIN
-      );
+      const existingRoleCodes = roles.map((r) => r.role_code);
+      assertNoStudentStaffConflict(existingRoleCodes, ROLE_CODE.COLLEGE_ADMIN, {
+        hasStudentProfile: Boolean(studentProfile),
+      });
+      if (existingRoleCodes.includes(ROLE_CODE.SYSTEM_ADMIN)) {
+        throw Errors.conflict(
+          ERROR_CODES.ROLE_COMBINATION_NOT_ALLOWED,
+          'A System Administrator account cannot also be assigned as a College Administrator.'
+        );
+      }
+      if (existingRoleCodes.includes(ROLE_CODE.COLLEGE_ADMIN)) {
+        throw Errors.conflict(
+          ERROR_CODES.ADMIN_ALREADY_EXISTS,
+          'This account already holds an active College Administrator assignment.'
+        );
+      }
+      assertNoAdminRegistrarConflict(existingRoleCodes, ROLE_CODE.COLLEGE_ADMIN);
     } else {
       const [ins] = await conn.query(
         "INSERT INTO user_account (university_email, full_name, status, language) VALUES (?, ?, 'ACTIVE', 'en')",
@@ -922,9 +983,15 @@ export async function deactivateUser(auth, userId) {
   const { assertNotSelfTarget, assertNotLastActiveSystemAdmin } = await import('./usersService.js');
   return withTransaction(async (conn) => {
     assertNotSelfTarget(auth.userId, userId, 'deactivate');
+    const [[existing]] = await conn.query(
+      'SELECT user_id, status FROM user_account WHERE user_id = ? LIMIT 1 FOR UPDATE',
+      [userId]
+    );
+    if (!existing) throw Errors.notFound();
     await assertNotLastActiveSystemAdmin(conn, [userId]);
     await conn.query("UPDATE user_account SET status = 'INACTIVE', deactivated_at = CURRENT_TIMESTAMP(3) WHERE user_id = ?", [userId]);
     await conn.query("UPDATE role_assignment SET status = 'INACTIVE' WHERE user_id = ?", [userId]);
+    await revokeAllUserSessions(userId, 'Account deactivated by System Administrator', { db: conn });
     await writeAudit(
       {
         actorId: auth.userId,
@@ -1160,8 +1227,23 @@ export async function getPlatformSettings() {
   };
 }
 
-export async function updatePlatformSettings(auth, body) {
-  validatePlatformSettingsPayload(body);
+export async function updatePlatformSettings(
+  auth,
+  body,
+  { db = getPool(), runTx = withTransaction } = {}
+) {
+  let current = {};
+  if (body.reminderAfterDays !== undefined || body.overdueAfterDays !== undefined) {
+    const [curReminder, curOverdue] = await Promise.all([
+      configService.get('reminder.after_days', { db }),
+      configService.get('reminder.overdue_after_days', { db }),
+    ]);
+    current = {
+      reminderAfterDays: Number(curReminder ?? 2),
+      overdueAfterDays: Number(curOverdue ?? 3),
+    };
+  }
+  validatePlatformSettingsPayload(body, current);
 
   const pairs = [
     ['calendar.active_year', body.activeYear],
@@ -1178,7 +1260,7 @@ export async function updatePlatformSettings(auth, body) {
     ['chatbot.retention_days', body.chatbotRetentionDays],
   ];
 
-  await withTransaction(async (conn) => {
+  await runTx(async (conn) => {
     for (const [key, val] of pairs) {
       if (val === undefined) continue;
       await conn.query(

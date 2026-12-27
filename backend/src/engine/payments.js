@@ -280,39 +280,23 @@ export async function submitPaymentEvidence({
         ORDER BY version_no DESC LIMIT 1`,
       [pr.payment_id]
     );
-    if (prevFile) {
-      await conn.query('UPDATE uploaded_file SET is_current = 0 WHERE file_id = ?', [
-        prevFile.file_id,
-      ]);
-    }
-
-    const stored = await saveUploadedFile({
-      buffer: file.buffer,
-      originalName: file.originalname,
-      mimeType: file.mimetype,
-      subDir: `payments/${requestId}`,
-    });
-
-    const nextVersion = Number(prevFile?.version_no ?? 0) + 1;
-    const [fileRes] = await conn.query(
-      `INSERT INTO uploaded_file
-         (purpose, request_id, payment_id, requirement_key, uploaded_by, original_name,
-          stored_path, mime_type, size_bytes, checksum_sha256, version_no, replaces_file_id, is_current)
-       VALUES ('PAYMENT_EVIDENCE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-      [
+    // saveUploadedFile persists the bytes, writes the uploaded_file row, and retires the previous version.
+    // Pass the transaction connection so row locks cannot deadlock against the pool.
+    const stored = await saveUploadedFile(
+      {
+        purpose: 'PAYMENT_EVIDENCE',
         requestId,
-        pr.payment_id,
-        paymentCode,
-        studentId,
-        stored.originalName,
-        stored.storedPath,
-        stored.mimeType,
-        stored.sizeBytes,
-        stored.checksumSha256,
-        nextVersion,
-        prevFile ? prevFile.file_id : null,
-      ]
+        paymentId: pr.payment_id,
+        requirementKey: paymentCode,
+        uploadedBy: studentId,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        buffer: file.buffer,
+        replacesFileId: prevFile ? prevFile.file_id : null,
+      },
+      { db: conn }
     );
+    const nextVersion = stored.versionNo;
 
     const nextPaymentStatus = isDraftPolice
       ? PAYMENT_STATUS.AWAITING_EVIDENCE
@@ -424,7 +408,7 @@ export async function submitPaymentEvidence({
       paymentId: Number(pr.payment_id),
       paymentCode,
       verificationStatus: nextPaymentStatus,
-      fileId: Number(fileRes.insertId),
+      fileId: stored.fileId,
       versionNo: nextVersion,
     };
   });

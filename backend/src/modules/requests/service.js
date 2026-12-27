@@ -73,8 +73,18 @@ export async function getMyRequestDetail(requestId, studentId) {
   const bundle = await findStudentRequestFull(requestId, studentId);
   if (!bundle) throw Errors.notFound();
 
-  const { reqRow, latestVer, fields, tasks, files, history, hasDecisions, completionDocumentId, returnInfo } =
-    bundle;
+  const {
+    reqRow,
+    latestVer,
+    fields,
+    documentRequirements = [],
+    tasks,
+    files,
+    history,
+    hasDecisions,
+    completionDocumentId,
+    returnInfo,
+  } = bundle;
 
   const fieldData =
     typeof latestVer?.field_data === 'string'
@@ -115,6 +125,13 @@ export async function getMyRequestDetail(requestId, studentId) {
       maxLength: f.max_length ? Number(f.max_length) : null,
       showInReview: Boolean(f.show_in_review),
       help: f.help_en ?? null,
+    })),
+    documentRequirements: documentRequirements.map((dr) => ({
+      requirementId: Number(dr.requirement_id),
+      requirementKey: dr.requirement_key,
+      label: dr.label_en,
+      isRequired: Boolean(dr.is_required),
+      sortOrder: Number(dr.sort_order),
     })),
     documents: files.map((f) => ({
       fileId: Number(f.file_id),
@@ -212,6 +229,18 @@ export async function saveStudentDraft(requestId, studentId, incomingFieldData) 
   return getMyRequestDetail(requestId, studentId);
 }
 
+export const MAX_DOCUMENTS_PER_REQUEST = 10;
+
+export function assertDocumentCountWithinLimit(currentFiles = [], { replacingExisting = false, maxFiles = MAX_DOCUMENTS_PER_REQUEST } = {}) {
+  if (replacingExisting) return;
+  const activeCount = currentFiles.filter((f) => f.is_current && !f.deleted_at).length;
+  if (activeCount >= maxFiles) {
+    throw Errors.validation(
+      `Maximum of ${maxFiles} supporting documents per request reached. Remove an existing document before uploading another.`
+    );
+  }
+}
+
 export async function uploadDocumentForRequest(requestId, studentId, { file, requirementKey = null }) {
   const bundle = await findStudentRequestFull(requestId, studentId);
   if (!bundle) throw Errors.notFound();
@@ -225,6 +254,8 @@ export async function uploadDocumentForRequest(requestId, studentId, { file, req
   const existing = requirementKey
     ? bundle.files.find((f) => f.requirement_key === requirementKey && f.is_current)
     : null;
+
+  assertDocumentCountWithinLimit(bundle.files, { replacingExisting: Boolean(existing) });
 
   return saveUploadedFile({
     purpose: 'SUPPORTING_DOCUMENT',

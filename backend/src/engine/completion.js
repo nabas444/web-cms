@@ -1,3 +1,4 @@
+import { getEnv } from '../config/env.js';
 import { configService } from '../services/configService.js';
 import { generateQrToken, buildVerifyUrl } from '../services/qrService.js';
 import { buildCompletionPdfBuffer, persistCompletionPdf } from '../services/pdfService.js';
@@ -54,15 +55,27 @@ export async function generateCompletionRecord(conn, requestId) {
     })),
   };
 
+  const env = getEnv();
+  const storageDriver = env.STORAGE_DRIVER || 'local';
   const { buffer, pdfHash } = await buildCompletionPdfBuffer({ snapshot, verifyUrl });
-  const pdfPath = await persistCompletionPdf({ requestId, buffer });
+  const pdfPath = await persistCompletionPdf({ requestId, buffer }, { env, db: conn });
 
-  await conn.query(
-    `INSERT INTO completion_document (request_id, pdf_path, pdf_hash, qr_token, template_version, snapshot)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE pdf_path = VALUES(pdf_path), pdf_hash = VALUES(pdf_hash)`,
-    [requestId, pdfPath, pdfHash, qrToken, templateVersion, JSON.stringify(snapshot)]
-  );
+  try {
+    await conn.query(
+      `INSERT INTO completion_document (request_id, pdf_path, storage_driver, pdf_hash, qr_token, template_version, snapshot)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE pdf_path = VALUES(pdf_path), storage_driver = VALUES(storage_driver), pdf_hash = VALUES(pdf_hash)`,
+      [requestId, pdfPath, storageDriver, pdfHash, qrToken, templateVersion, JSON.stringify(snapshot)]
+    );
+  } catch (err) {
+    if (err?.code !== 'ER_BAD_FIELD_ERROR') throw err;
+    await conn.query(
+      `INSERT INTO completion_document (request_id, pdf_path, pdf_hash, qr_token, template_version, snapshot)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE pdf_path = VALUES(pdf_path), pdf_hash = VALUES(pdf_hash)`,
+      [requestId, pdfPath, pdfHash, qrToken, templateVersion, JSON.stringify(snapshot)]
+    );
+  }
 
   return { qrToken, verifyUrl, pdfHash, snapshot };
 }

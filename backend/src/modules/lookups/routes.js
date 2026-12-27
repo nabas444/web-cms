@@ -4,6 +4,7 @@ import { getPool } from '../../db/pool.js';
 import { requireSession } from '../../middleware/session.js';
 import { requireRole } from '../../middleware/requireRole.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
+import { registerPositiveIntParams } from '../../middleware/validateParams.js';
 import {
   listOfficeTypes,
   listRoles,
@@ -17,6 +18,7 @@ import {
 
 export function buildLookupsRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
+  registerPositiveIntParams(router, ['programId']);
   const adminRoles = [ROLE_CODE.COLLEGE_ADMIN, ROLE_CODE.SYSTEM_ADMIN];
   const adminLookupGuard = [
     sessionMiddleware,
@@ -56,7 +58,11 @@ export function buildLookupsRouter({ sessionMiddleware = requireSession, env = n
     async (req, res, next) => {
     try {
       const db = getPool();
-      const taskId = Number(req.query.taskId);
+      const rawTaskId = String(req.query.taskId ?? '');
+      const taskId = Number(rawTaskId);
+      if (!/^\d+$/.test(rawTaskId) || !Number.isSafeInteger(taskId) || taskId <= 0) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found.', details: [] } });
+      }
       const [[task]] = await db.query(
         `SELECT cr.form_type_id, ws.office_type_id
            FROM clearance_task ct

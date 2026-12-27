@@ -22,15 +22,9 @@ import {
   getAdminProposalsSummary,
 } from '../../src/modules/proposals/service.js';
 import { ROLE_CODE } from '../../src/config/constants.js';
+import { ensureSeededTestDatabase, isDatabaseAvailable } from '../helpers/dbTestHelper.js';
 
-let dbReady = false;
-try {
-  await getPool().query('SELECT 1');
-  await runIdempotentMigrations(getPool(), { includeReferenceSchema: false });
-  dbReady = true;
-} catch {
-  dbReady = false;
-}
+const dbReady = await isDatabaseAvailable();
 
 describe.skipIf(!dbReady)('Fix 11 — College Admin authority, strand guard, and proposals inbox (DB)', () => {
   const pool = getPool();
@@ -57,6 +51,8 @@ describe.skipIf(!dbReady)('Fix 11 — College Admin authority, strand guard, and
   let assignmentA;
 
   beforeAll(async () => {
+    await ensureSeededTestDatabase();
+    await runIdempotentMigrations(pool, { includeReferenceSchema: false });
     const [[sysUser]] = await pool.query(
       `SELECT u.user_id, u.university_email
          FROM user_account u

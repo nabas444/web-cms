@@ -1,18 +1,17 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { getPool } from '../../src/db/pool.js';
 import { ensureCoreFormWorkflowCatalog } from '../../src/db/coreFormCatalogMigration.js';
 import { getFormDefinitionForStudent } from '../../src/modules/forms/service.js';
+import { ensureSeededTestDatabase, isDatabaseAvailable } from '../helpers/dbTestHelper.js';
 
-let dbReady = false;
-try {
-  await getPool().query('SELECT 1');
-  dbReady = true;
-} catch {
-  dbReady = false;
-}
+const dbReady = await isDatabaseAvailable();
 
 describe.skipIf(!dbReady)('Core AAU clearance form catalog migration (DB)', () => {
   const pool = getPool();
+
+  beforeAll(async () => {
+    await ensureSeededTestDatabase();
+  });
 
   it('idempotently ensures all 4 official form types, workflows, fields, and payment types exist', async () => {
     const first = await ensureCoreFormWorkflowCatalog(pool);

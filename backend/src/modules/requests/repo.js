@@ -66,6 +66,10 @@ export async function findStudentRequestFull(requestId, studentId, db = getPool(
     'SELECT * FROM form_field_definition WHERE form_type_id = ? ORDER BY sort_order',
     [reqRow.form_type_id]
   );
+  const [documentRequirements] = await db.query(
+    'SELECT * FROM document_requirement WHERE form_type_id = ? ORDER BY sort_order',
+    [reqRow.form_type_id]
+  );
   const [tasks] = await db.query(
     `SELECT ct.*, ws.student_hint_en, ws.title_en AS stage_title,
             COALESCE(ws.title_en, o.title_en, ot.default_title_en) AS office_title,
@@ -141,6 +145,7 @@ export async function findStudentRequestFull(requestId, studentId, db = getPool(
     reqRow,
     latestVer,
     fields,
+    documentRequirements,
     tasks,
     files,
     history,

@@ -16,6 +16,7 @@ import { formatDateTime } from '../shared/formatters.js';
 export function CollegeRecordDetailPage() {
   const { recordId } = useParams();
   const [filing, setFiling] = useState(false);
+  const [actionError, setActionError] = useState(null);
 
   const { data: rec, isLoading, error, refetch } = useQuery({
     queryKey: ['college-record', recordId],
@@ -34,9 +35,12 @@ export function CollegeRecordDetailPage() {
 
   async function handleFile() {
     setFiling(true);
+    setActionError(null);
     try {
       await markRecordFiled(recordId);
       await refetch();
+    } catch (err) {
+      setActionError(err?.message || 'Could not mark record as filed. Please try again.');
     } finally {
       setFiling(false);
     }
@@ -83,6 +87,8 @@ export function CollegeRecordDetailPage() {
           </>
         }
       />
+
+      {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
 
       <InfoBanner
         tone="info"

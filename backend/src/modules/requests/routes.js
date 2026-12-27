@@ -3,6 +3,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
+import { registerPositiveIntParams } from '../../middleware/validateParams.js';
 import { createUploadMiddleware } from '../../middleware/upload.js';
 import {
   createRequestSchema,
@@ -32,6 +33,7 @@ import {
 
 export function buildRequestsRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
+  registerPositiveIntParams(router, ['requestId', 'fileId']);
   const viewOwn = [
     sessionMiddleware,
     requirePermission('VIEW_OWN_REQUESTS', { legacyRoles: [ROLE_CODE.STUDENT], env }),

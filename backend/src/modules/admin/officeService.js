@@ -10,7 +10,13 @@ import {
 } from '../../services/officeAssignmentRules.js';
 import { relativeDate } from '../../utils/dates.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
+import {
+  isExplicitPagination,
+  paginatedResult,
+  parsePagination,
+} from '../../utils/pagination.js';
 import { assertNoAdminRegistrarConflict } from '../college/service.js';
+import { assertNoStudentStaffConflict } from '../../services/sessionService.js';
 
 export async function listAdminOffices(query = {}) {
   const db = getPool();
@@ -47,7 +53,19 @@ export async function listAdminOffices(query = {}) {
     params.push(like, like, like, like, like);
   }
 
+  const explicit = isExplicitPagination(query);
+  const { page, pageSize, offset } = parsePagination(query, {
+    defaultPageSize: explicit ? 20 : 200,
+    maxPageSize: explicit ? 100 : 200,
+  });
+
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  const fromClause = `
+       FROM office o
+       JOIN office_type ot ON ot.office_type_id = o.office_type_id
+       LEFT JOIN college c ON c.college_id = o.college_id
+       LEFT JOIN department d ON d.department_id = o.department_id
+      ${whereSql}`;
   const [rows] = await db.query(
     `SELECT o.office_id, o.college_id, o.office_type_id, o.department_id, o.scope_type,
             o.title_en, o.status, o.is_locked_by_admin, o.deactivated_reason, o.effective_from,
@@ -55,13 +73,10 @@ export async function listAdminOffices(query = {}) {
             c.code AS college_code, c.name_en AS college_name,
             d.name_en AS department_name,
             (SELECT COUNT(*) FROM clearance_task ct WHERE ct.office_id = o.office_id AND ct.task_status IN ('PENDING','WAITING')) AS open_tasks
-       FROM office o
-       JOIN office_type ot ON ot.office_type_id = o.office_type_id
-       LEFT JOIN college c ON c.college_id = o.college_id
-       LEFT JOIN department d ON d.department_id = o.department_id
-      ${whereSql}
-      ORDER BY o.scope_type DESC, c.code ASC, o.title_en ASC`,
-    params
+      ${fromClause}
+      ORDER BY o.scope_type DESC, c.code ASC, o.title_en ASC
+      LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset]
   );
 
   const officeIds = rows.map((r) => Number(r.office_id));
@@ -94,7 +109,7 @@ export async function listAdminOffices(query = {}) {
     }
   }
 
-  return rows.map((r) => {
+  const items = rows.map((r) => {
     const oid = Number(r.office_id);
     const officers = assignmentsByOffice.get(oid) || [];
     return {
@@ -117,6 +132,12 @@ export async function listAdminOffices(query = {}) {
       officers,
     };
   });
+
+  if (explicit) {
+    const [[countRow]] = await db.query(`SELECT COUNT(*) AS total ${fromClause}`, params);
+    return paginatedResult({ page, pageSize, total: Number(countRow?.total ?? items.length), items });
+  }
+  return items;
 }
 
 export async function getAdminOfficeLookups() {
@@ -1006,21 +1027,47 @@ export async function moveAdminOfficerAssignment(
       if (!repUser || repUser.status !== 'ACTIVE') {
         throw Errors.validation('Replacement officer must be an active user account.');
       }
-      const [insRep] = await conn.query(
-        `INSERT INTO role_assignment
-           (user_id, role_id, scope_type, college_id, office_id, valid_from, valid_until, status, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, 'ACTIVE', ?)`,
-        [
-          repId,
-          source.role_id,
-          source.scope_type,
-          source.college_id ? Number(source.college_id) : null,
-          source.office_id,
-          relativeDate(0),
-          auth.userId,
-        ]
+      const [[repStudent]] = await conn.query(
+        'SELECT user_id FROM student_profile WHERE user_id = ? LIMIT 1',
+        [repId]
       );
-      replacementAssignmentId = Number(insRep.insertId);
+      const [repAssignments] = await conn.query(
+        `SELECT ra.college_id, ra.office_id, ra.status, r.role_code
+           FROM role_assignment ra
+           JOIN role r ON r.role_id = ra.role_id
+          WHERE ra.user_id = ?`,
+        [repId]
+      );
+      const repActiveRoles = repAssignments
+        .filter((a) => a.status === 'ACTIVE')
+        .map((a) => a.role_code);
+      assertNoStudentStaffConflict(repActiveRoles, source.role_code, {
+        hasStudentProfile: Boolean(repStudent),
+      });
+      if (repActiveRoles.includes(ROLE_CODE.SYSTEM_ADMIN)) {
+        throw Errors.validation('System Admin accounts cannot be assigned as office officers.');
+      }
+      assertNoAdminRegistrarConflict(repActiveRoles, source.role_code);
+      const alreadyInSourceOffice = repAssignments.some(
+        (a) => a.status === 'ACTIVE' && Number(a.office_id) === Number(source.office_id)
+      );
+      if (!alreadyInSourceOffice) {
+        const [insRep] = await conn.query(
+          `INSERT INTO role_assignment
+             (user_id, role_id, scope_type, college_id, office_id, valid_from, valid_until, status, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, NULL, 'ACTIVE', ?)`,
+          [
+            repId,
+            source.role_id,
+            source.scope_type,
+            source.college_id ? Number(source.college_id) : null,
+            source.office_id,
+            relativeDate(0),
+            auth.userId,
+          ]
+        );
+        replacementAssignmentId = Number(insRep.insertId);
+      }
     }
 
     const releasedTasks = await releaseOfficerOpenTasksToPool(conn, {

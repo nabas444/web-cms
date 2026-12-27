@@ -12,6 +12,9 @@ info:
     * Base path `/api/v1`. JSON only, except file upload (multipart/form-data) and file download.
     * Authentication: httpOnly cookie `aau_session` (JWT) issued by `POST /auth/google`. The session slides:
       every authenticated call extends it by `session.inactivity_minutes` (30). After that: `401 SESSION_EXPIRED`.
+      Revoked or missing server-side sessions answer `401 SESSION_REVOKED`.
+    * Acting office switcher: users with multiple active assignments may pass header `X-Acting-Assignment: <assignmentId>`
+      to select their acting assignment for that request; forged or inactive assignment IDs answer `403 FORBIDDEN`.
     * CSRF: every POST, PUT, PATCH and DELETE must send the header `X-Requested-With: aau-clearance`,
       otherwise `403 CSRF_REJECTED`. The cookie is `SameSite=Lax`, `Secure` outside local development.
     * Every operation has `x-roles` (who may call it) and `x-phase` (the build phase that implements it).
@@ -56,6 +59,7 @@ tags:
   - { name: College }
   - { name: Admin }
   - { name: AI }
+  - { name: Integrations }
   - { name: Dev }
 security:
   - cookieAuth: []
@@ -284,8 +288,100 @@ paths:
                   photoUrl: { type: string }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
+    delete:
+      tags: [Me]
+      summary: Remove own profile photo
+      description: Clears `user_account.photo_file_id` for the caller and deletes the stored photo object.
+      operationId: deleteMyPhoto
+      x-roles: [ANY_AUTHENTICATED]
+      responses:
+        '200':
+          description: Photo removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  photoUrl: { type: string, nullable: true }
+  /me/activity:
+    get:
+      tags: [Me]
+      summary: My own activity log (scoped strictly to the signed-in user)
+      operationId: listMyActivity
+      x-roles: [ANY_AUTHENTICATED]
+      parameters:
+        - { $ref: '#/components/parameters/Q' }
+        - { name: action, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Paginated activity entries for the caller }
+  /me/activity/summary:
+    get:
+      tags: [Me]
+      summary: Summary counts of my own recent activity
+      operationId: getMyActivitySummary
+      x-roles: [ANY_AUTHENTICATED]
+      responses:
+        '200': { description: Activity summary counters }
+  /me/activity/export:
+    get:
+      tags: [Me]
+      summary: Export my own activity history as CSV
+      operationId: exportMyActivityCsv
+      x-roles: [ANY_AUTHENTICATED]
+      responses:
+        '200':
+          description: CSV download
+          content:
+            text/csv:
+              schema: { type: string }
+  /me/sessions:
+    get:
+      tags: [Me]
+      summary: List active signed-in sessions and devices for the caller
+      description: Returns full IP address and device metadata strictly to the account owner.
+      operationId: listMySessions
+      x-roles: [ANY_AUTHENTICATED]
+      responses:
+        '200': { description: Active sessions list }
+  /me/sessions/revoke-others:
+    post:
+      tags: [Me]
+      summary: Sign out all other active devices except the current session
+      operationId: revokeOtherMySessions
+      x-roles: [ANY_AUTHENTICATED]
+      responses:
+        '200': { description: Count of revoked sessions }
+  /me/sessions/{sessionId}:
+    delete:
+      tags: [Me]
+      summary: Revoke one of my active sessions
+      operationId: revokeMySession
+      x-roles: [ANY_AUTHENTICATED]
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Session revoked }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ===================================================================== NOTIFICATIONS
+  /notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: Unread in-app notification count for the caller
+      operationId: getUnreadNotificationCount
+      x-roles: [ANY_AUTHENTICATED]
+      responses:
+        '200':
+          description: Unread count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unreadCount]
+                properties:
+                  unreadCount: { type: integer }
   /notifications:
     get:
       tags: [Notifications]
@@ -319,6 +415,36 @@ paths:
                 unreadCount: 3
                 items:
                   - { notificationId: 9001, type: NEW_TASK, title: 'Library task assigned to your request', body: null, linkPath: /student/requests/501, readAt: null, createdAt: '2026-12-10T07:58:00.000Z' }
+  /notifications/read-batch:
+    post:
+      tags: [Notifications]
+      summary: Mark a specific batch of my own notifications as read
+      description: Idempotent; user identity comes from session and IDs owned by other users are ignored.
+      operationId: markNotificationsReadBatch
+      x-roles: [ANY_AUTHENTICATED]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [notificationIds]
+              properties:
+                notificationIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { type: integer }
+      responses:
+        '200':
+          description: Updated unread count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  markedCount: { type: integer }
+                  unreadCount: { type: integer }
   /notifications/read-all:
     post:
       tags: [Notifications]
@@ -327,7 +453,7 @@ paths:
       x-roles: [ANY_AUTHENTICATED]
       x-phase: 6
       responses:
-        '204': { description: Done }
+        '200': { description: Done with updated unreadCount }
   /notifications/{notificationId}/read:
     post:
       tags: [Notifications]
@@ -338,7 +464,7 @@ paths:
       parameters:
         - { name: notificationId, in: path, required: true, schema: { type: integer } }
       responses:
-        '204': { description: Done }
+        '200': { description: Done with updated unreadCount }
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ===================================================================== ANNOUNCEMENTS (read)
@@ -386,6 +512,53 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ===================================================================== LOOKUPS
+  /lookups/academic-reference:
+    get:
+      tags: [Lookups]
+      summary: Read-only academic reference lookup (colleges, departments, programs)
+      operationId: getAcademicReferenceLookup
+      x-roles: [ANY_AUTHENTICATED]
+      responses:
+        '200': { description: Academic reference hierarchy }
+  /lookups/schools:
+    get:
+      tags: [Lookups]
+      summary: Active schools/colleges lookup
+      operationId: listSchoolLookup
+      x-roles: [ROLE_SYSTEM_ADMIN, ROLE_COLLEGE_ADMIN]
+      responses:
+        '200': { description: Schools lookup list }
+  /lookups/departments:
+    get:
+      tags: [Lookups]
+      summary: Active departments lookup (optionally filtered by collegeId)
+      operationId: listDepartmentLookup
+      x-roles: [ROLE_SYSTEM_ADMIN, ROLE_COLLEGE_ADMIN]
+      parameters:
+        - { name: collegeId, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Departments lookup list }
+  /lookups/programs:
+    get:
+      tags: [Lookups]
+      summary: Active academic programs lookup (optionally filtered by collegeId or departmentId)
+      operationId: listProgramLookup
+      x-roles: [ROLE_SYSTEM_ADMIN, ROLE_COLLEGE_ADMIN]
+      parameters:
+        - { name: collegeId, in: query, schema: { type: integer } }
+        - { name: departmentId, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Programs lookup list }
+  /lookups/programs/{programId}/offerings:
+    get:
+      tags: [Lookups]
+      summary: Program modality and level offerings
+      operationId: listProgramOfferingLookup
+      x-roles: [ROLE_SYSTEM_ADMIN, ROLE_COLLEGE_ADMIN]
+      parameters:
+        - { name: programId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Offerings list }
   /lookups/office-types:
     get:
       tags: [Lookups]
@@ -1645,6 +1818,141 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EscalationEntry' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /college/departments:
+    get:
+      tags: [College]
+      summary: Departments in my college
+      operationId: listCollegeDepartments
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200': { description: College departments }
+  /college/academic-structure/overview:
+    get:
+      tags: [College]
+      summary: Read-only academic structure overview for my college
+      operationId: getCollegeAcademicOverview
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200': { description: Academic structure summary counts }
+  /college/academic-structure/departments:
+    get:
+      tags: [College]
+      summary: Read-only departments list for my college
+      operationId: listCollegeAcademicDepartments
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200': { description: Departments }
+  /college/academic-structure/programs:
+    get:
+      tags: [College]
+      summary: Read-only programs list for my college
+      operationId: listCollegeAcademicPrograms
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200': { description: Programs }
+  /college/academic-structure/modalities:
+    get:
+      tags: [College]
+      summary: Read-only modalities summary for my college
+      operationId: listCollegeAcademicModalities
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200': { description: Modalities }
+  /college/academic-structure/tree:
+    get:
+      tags: [College]
+      summary: Read-only academic hierarchy tree for my college
+      operationId: getCollegeAcademicTree
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200': { description: Academic tree }
+  /college/academic-structure/export:
+    get:
+      tags: [College]
+      summary: Export my college academic structure as CSV
+      operationId: exportCollegeAcademicCsv
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200':
+          description: CSV download
+          content:
+            text/csv:
+              schema: { type: string }
+  /college/academic-structure/{entityType}/{entityId}:
+    get:
+      tags: [College]
+      summary: Read-only detail of a department or program in my college
+      operationId: getCollegeAcademicDetail
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      parameters:
+        - { name: entityType, in: path, required: true, schema: { type: string, enum: [college, department, program] } }
+        - { name: entityId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Entity detail }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /college/people:
+    get:
+      tags: [College]
+      summary: Read-only directory of students and officers in my college
+      operationId: listCollegePeople
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/Q' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Paginated people directory }
+  /college/people/export:
+    get:
+      tags: [College]
+      summary: Export my college people directory as CSV (audited)
+      operationId: exportCollegePeopleCsv
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200':
+          description: CSV download
+          content:
+            text/csv:
+              schema: { type: string }
+  /college/people/{userId}:
+    get:
+      tags: [College]
+      summary: Read-only profile detail of a person in my college
+      operationId: getCollegePersonDetail
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Person detail }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /college/proposals:
+    get:
+      tags: [College]
+      summary: List governance proposals and student reports submitted by my college
+      operationId: listCollegeProposals
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200': { description: Proposals list }
+    post:
+      tags: [College]
+      summary: Submit a governance proposal or student account report to System Admin
+      operationId: createCollegeProposal
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '201': { description: Proposal created }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /college/proposals/{proposalId}/withdraw:
+    post:
+      tags: [College]
+      summary: Withdraw a pending proposal submitted by my college
+      operationId: withdrawCollegeProposal
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      parameters:
+        - { name: proposalId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Proposal withdrawn }
+        '404': { $ref: '#/components/responses/NotFound' }
   /college/offices:
     get:
       tags: [College]
@@ -1682,24 +1990,9 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /college/offices/{officeId}:
-    get:
-      tags: [College]
-      summary: Office detail and performance
-      operationId: getCollegeOffice
-      x-roles: [ROLE_COLLEGE_ADMIN]
-      x-phase: 9
-      parameters:
-        - { $ref: '#/components/parameters/OfficeId' }
-      responses:
-        '200':
-          description: Detail
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OfficeDetail' }
-        '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [College]
-      summary: Edit an office (titles, status dates)
+      summary: Edit an office (titles, status dates; blocked if System Admin locked)
       operationId: updateCollegeOffice
       x-roles: [ROLE_COLLEGE_ADMIN]
       x-phase: 9
@@ -1716,6 +2009,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OfficeDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /college/offices/{officeId}/deactivate:
@@ -1740,6 +2034,18 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OfficeDetail' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /college/offices/{officeId}/reactivate:
+    post:
+      tags: [College]
+      summary: Reactivate a deactivated office in my college (blocked if System Admin locked)
+      operationId: reactivateCollegeOffice
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/OfficeId' }
+      responses:
+        '200': { description: Reactivated (audited) }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /college/staff:
     get:
       tags: [College]
@@ -1761,76 +2067,66 @@ paths:
                 items: { $ref: '#/components/schemas/StaffItem' }
     post:
       tags: [College]
-      summary: Create an officer account and assign it to an office
-      description: |
-        The role comes from the office type, never from the form. A College Administrator role cannot be
-        created here (`409 ROLE_COMBINATION_NOT_ALLOWED`). The officer receives an invitation email and becomes
-        `ACTIVE` at the first Google sign-in. Only `@aau.edu.et` addresses are accepted.
+      summary: Blocked — officer accounts can only be created by System Administrator
+      description: Always responds `403 FORBIDDEN`; College Administrators assign existing officers via `/college/staff/assignments`.
       operationId: createCollegeOfficer
       x-roles: [ROLE_COLLEGE_ADMIN]
       x-phase: 9
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/CreateOfficerRequest' }
-            example: { fullName: Samrawit Desta, email: samrawit.d@aau.edu.et, phone: null, officeId: 12, validFrom: '2026-12-10', validUntil: '2027-08-31' }
       responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/StaffItem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /college/staff/eligible-officers:
+    get:
+      tags: [College]
+      summary: List existing officer accounts eligible for assignment in my college
+      operationId: listEligibleCollegeOfficers
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '200': { description: Eligible officers }
+  /college/staff/assignments:
+    post:
+      tags: [College]
+      summary: Assign an existing officer account to an office of my college
+      operationId: assignExistingCollegeOfficer
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      responses:
+        '201': { description: Assignment created (audited) }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
-  /college/staff/{userId}:
-    patch:
+  /college/staff/assignments/{assignmentId}/remove:
+    post:
       tags: [College]
-      summary: Change an officer's office or validity dates
-      operationId: updateCollegeOfficer
+      summary: Remove an officer assignment from an office in my college
+      operationId: removeCollegeOfficerAssignment
       x-roles: [ROLE_COLLEGE_ADMIN]
-      x-phase: 9
       parameters:
-        - { $ref: '#/components/parameters/UserId' }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                officeId: { type: integer }
-                validFrom: { type: string, format: date }
-                validUntil: { type: string, format: date, nullable: true }
+        - { name: assignmentId, in: path, required: true, schema: { type: integer } }
       responses:
-        '200':
-          description: Updated (audited)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/StaffItem' }
+        '200': { description: Assignment removed (audited) }
         '404': { $ref: '#/components/responses/NotFound' }
+  /college/staff/assignments/{assignmentId}/move:
+    post:
+      tags: [College]
+      summary: Move an officer assignment to another compatible office in my college
+      operationId: moveCollegeOfficerAssignment
+      x-roles: [ROLE_COLLEGE_ADMIN]
+      parameters:
+        - { name: assignmentId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Assignment moved (audited) }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /college/staff/{userId}/deactivate:
     post:
       tags: [College]
-      summary: Deactivate an officer account
-      description: Reason mandatory. Earlier decisions stay unchanged (FR-005). Open tasks stay with the office and the College Administrator is told to reassign them.
+      summary: Blocked — officer accounts can only be deactivated by System Administrator
+      description: Always responds `403 FORBIDDEN`.
       operationId: deactivateCollegeOfficer
       x-roles: [ROLE_COLLEGE_ADMIN]
       x-phase: 9
       parameters:
         - { $ref: '#/components/parameters/UserId' }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ReasonBody' }
       responses:
-        '200':
-          description: Deactivated
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/StaffItem' }
-        '422': { $ref: '#/components/responses/Unprocessable' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /college/records:
     get:
       tags: [College]
@@ -1927,31 +2223,13 @@ paths:
   /college/audit:
     get:
       tags: [College]
-      summary: Audit log of my college
-      description: Read-only and append-only. Scope is the own college only (FR-114 scope; BR-068).
+      summary: Restricted — audit log is System Administrator only
+      description: Always responds `403 FORBIDDEN`. Users view their own activity at `GET /me/activity`.
       operationId: listCollegeAudit
       x-roles: [ROLE_COLLEGE_ADMIN]
       x-phase: 9
-      parameters:
-        - { $ref: '#/components/parameters/Q' }
-        - { name: action, in: query, schema: { type: string } }
-        - { $ref: '#/components/parameters/Period' }
-        - { $ref: '#/components/parameters/Page' }
-        - { $ref: '#/components/parameters/PageSize' }
       responses:
-        '200':
-          description: Audit entries
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - { $ref: '#/components/schemas/PageInfo' }
-                  - type: object
-                    required: [items]
-                    properties:
-                      items:
-                        type: array
-                        items: { $ref: '#/components/schemas/AuditItem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /manage/announcements:
     get:
       tags: [Announcements]
@@ -2137,11 +2415,13 @@ paths:
   /admin/storage/cleanup-orphans:
     post:
       tags: [Admin]
-      summary: Safely delete unreferenced orphaned S3 objects older than 1 hour
+      summary: Safely inspect (dryRun) or delete unreferenced orphaned storage objects older than 1 hour
       operationId: cleanupOrphanedStorage
       x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: dryRun, in: query, schema: { type: boolean, default: false } }
       responses:
-        '200': { description: Count and keys of deleted orphaned objects }
+        '200': { description: Count and keys of orphaned or deleted objects }
   /admin/colleges:
     get:
       tags: [Admin]
@@ -2219,36 +2499,25 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AdminCollege' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /admin/colleges/{collegeId}/deactivate:
+  /admin/colleges/{collegeId}/status:
     post:
       tags: [Admin]
-      summary: Deactivate a college
-      description: Refused with `409 COLLEGE_HAS_OPEN_REQUESTS` while requests are `IN_REVIEW` or `RETURNED`. Completed records are kept (FR-009).
-      operationId: deactivateCollege
+      summary: Activate or deactivate a college
+      description: Refused with `409 COLLEGE_HAS_OPEN_REQUESTS` when deactivating while requests are open.
+      operationId: changeCollegeStatus
       x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
       parameters:
         - { $ref: '#/components/parameters/CollegeId' }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ReasonBody' }
       responses:
-        '200':
-          description: Deactivated
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AdminCollege' }
+        '200': { description: College status updated (audited) }
         '409': { $ref: '#/components/responses/Conflict' }
   /admin/colleges/{collegeId}/administrator:
     post:
       tags: [Admin]
       summary: Create the College Administrator of a college
       description: |
-        One active College Administrator per college (FR-010): `409 ADMIN_ALREADY_EXISTS` otherwise. The role is
-        never combined with Registrar Officer (`ROLE_COMBINATION_NOT_ALLOWED`). The person signs in with Google;
-        no password is created. Invitation email is sent; account becomes `ACTIVE` at first sign-in.
+        One active College Administrator per college: `409 ADMIN_ALREADY_EXISTS` otherwise. The role is
+        never combined with Registrar Officer or Student (`ROLE_COMBINATION_NOT_ALLOWED`).
       operationId: createCollegeAdministrator
       x-roles: [ROLE_SYSTEM_ADMIN]
       x-phase: 10
@@ -2269,25 +2538,9 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /admin/colleges/{collegeId}/departments:
-    get:
-      tags: [Admin]
-      summary: Departments of a college
-      operationId: listDepartments
-      x-roles: [ROLE_SYSTEM_ADMIN, ROLE_COLLEGE_ADMIN]
-      x-phase: 10
-      parameters:
-        - { $ref: '#/components/parameters/CollegeId' }
-      responses:
-        '200':
-          description: 'Departments (College Administrator: own college only)'
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/DepartmentItem' }
     post:
       tags: [Admin]
-      summary: Add a department
+      summary: Add a department to a college
       operationId: createDepartment
       x-roles: [ROLE_SYSTEM_ADMIN]
       x-phase: 10
@@ -2310,25 +2563,9 @@ paths:
               schema: { $ref: '#/components/schemas/DepartmentItem' }
         '409': { $ref: '#/components/responses/Conflict' }
   /admin/colleges/{collegeId}/programs:
-    get:
-      tags: [Admin]
-      summary: Programs of a college
-      operationId: listPrograms
-      x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      parameters:
-        - { $ref: '#/components/parameters/CollegeId' }
-      responses:
-        '200':
-          description: Programs
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/ProgramItem' }
     post:
       tags: [Admin]
-      summary: Add a program (also loaded by the import)
+      summary: Add a program to a college
       operationId: createProgram
       x-roles: [ROLE_SYSTEM_ADMIN]
       x-phase: 10
@@ -2345,6 +2582,275 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProgramItem' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/departments:
+    post:
+      tags: [Admin]
+      summary: Create a department (standalone academic structure endpoint)
+      operationId: createStandaloneDepartment
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '201': { description: Department created }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/departments/{departmentId}:
+    patch:
+      tags: [Admin]
+      summary: Update a department
+      operationId: updateDepartment
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Department updated }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/departments/{departmentId}/status:
+    post:
+      tags: [Admin]
+      summary: Change department status (ACTIVE/INACTIVE)
+      operationId: changeDepartmentStatus
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Status updated }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/programs:
+    post:
+      tags: [Admin]
+      summary: Create an academic program (standalone academic structure endpoint)
+      operationId: createStandaloneProgram
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '201': { description: Program created }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/programs/{programId}:
+    patch:
+      tags: [Admin]
+      summary: Update an academic program
+      operationId: updateProgram
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: programId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Program updated }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/programs/{programId}/status:
+    post:
+      tags: [Admin]
+      summary: Change program status (ACTIVE/INACTIVE)
+      operationId: changeProgramStatus
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: programId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Status updated }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/academic-structure/overview:
+    get:
+      tags: [Admin]
+      summary: Global academic structure overview counts
+      operationId: getAdminAcademicOverview
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Overview counts }
+  /admin/academic-structure/colleges:
+    get:
+      tags: [Admin]
+      summary: List colleges for academic structure management
+      operationId: listAdminAcademicColleges
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Colleges }
+  /admin/academic-structure/departments:
+    get:
+      tags: [Admin]
+      summary: List departments across colleges
+      operationId: listAdminAcademicDepartments
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Departments }
+  /admin/academic-structure/programs:
+    get:
+      tags: [Admin]
+      summary: List programs across colleges
+      operationId: listAdminAcademicPrograms
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Programs }
+  /admin/academic-structure/modalities:
+    get:
+      tags: [Admin]
+      summary: List academic modalities summary
+      operationId: listAdminAcademicModalities
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Modalities }
+  /admin/academic-structure/tree:
+    get:
+      tags: [Admin]
+      summary: Full academic structure hierarchy tree
+      operationId: getAdminAcademicTree
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Hierarchy tree }
+  /admin/academic-structure/export:
+    get:
+      tags: [Admin]
+      summary: Export academic structure as CSV
+      operationId: exportAdminAcademicCsv
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200':
+          description: CSV download
+          content:
+            text/csv:
+              schema: { type: string }
+  /admin/academic-structure/bulk-status:
+    post:
+      tags: [Admin]
+      summary: Bulk activate or deactivate academic structure entities
+      operationId: bulkChangeAcademicStatus
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Bulk status result }
+  /admin/academic-structure/{entityType}/{entityId}:
+    get:
+      tags: [Admin]
+      summary: Academic structure entity detail
+      operationId: getAdminAcademicEntityDetail
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: entityType, in: path, required: true, schema: { type: string, enum: [college, department, program] } }
+        - { name: entityId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Entity detail }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/offices:
+    get:
+      tags: [Admin]
+      summary: List all offices across colleges (including cross-college offices)
+      operationId: listAdminOffices
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Offices list }
+    post:
+      tags: [Admin]
+      summary: Create an office for any college or university-wide
+      operationId: createAdminOffice
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '201': { description: Office created (audited) }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/offices/lookups:
+    get:
+      tags: [Admin]
+      summary: Office management lookup lists (colleges, departments, office types, officers)
+      operationId: getAdminOfficeLookups
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Lookups }
+  /admin/offices/{officeId}:
+    patch:
+      tags: [Admin]
+      summary: Edit any office and its System Admin lock flag
+      operationId: updateAdminOffice
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/OfficeId' }
+      responses:
+        '200': { description: Office updated (audited) }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/offices/{officeId}/deactivate:
+    post:
+      tags: [Admin]
+      summary: Deactivate any office
+      operationId: deactivateAdminOffice
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/OfficeId' }
+      responses:
+        '200': { description: Office deactivated (audited) }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/offices/{officeId}/reactivate:
+    post:
+      tags: [Admin]
+      summary: Reactivate any deactivated office
+      operationId: reactivateAdminOffice
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/OfficeId' }
+      responses:
+        '200': { description: Office reactivated (audited) }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/offices/{officeId}/assignments:
+    post:
+      tags: [Admin]
+      summary: Assign an officer account to an office
+      operationId: assignAdminOfficeOfficer
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/OfficeId' }
+      responses:
+        '201': { description: Officer assigned (audited) }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/offices/assignments/{assignmentId}/remove:
+    post:
+      tags: [Admin]
+      summary: Remove an officer assignment from an office
+      operationId: removeAdminOfficeAssignment
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: assignmentId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Assignment removed (audited) }
+  /admin/offices/assignments/{assignmentId}/move:
+    post:
+      tags: [Admin]
+      summary: Move or transfer an officer assignment to another office
+      operationId: moveAdminOfficeAssignment
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: assignmentId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Assignment moved (audited) }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/proposals/summary:
+    get:
+      tags: [Admin]
+      summary: Summary counts of governance proposals and student reports
+      operationId: getAdminProposalsSummary
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Proposals summary }
+  /admin/proposals:
+    get:
+      tags: [Admin]
+      summary: List governance proposals and student reports from colleges
+      operationId: listAdminProposals
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Proposals list }
+  /admin/proposals/{proposalId}:
+    get:
+      tags: [Admin]
+      summary: View one governance proposal or student report
+      operationId: getAdminProposalDetail
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: proposalId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Proposal detail }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/proposals/{proposalId}/decide:
+    post:
+      tags: [Admin]
+      summary: Approve or reject a college governance proposal
+      operationId: decideAdminProposal
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: proposalId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Decision recorded (audited) }
         '409': { $ref: '#/components/responses/Conflict' }
   /admin/users:
     get:
@@ -2393,61 +2899,143 @@ paths:
               schema: { $ref: '#/components/schemas/AdminUserItem' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
-  /admin/users/{userId}/assignments:
-    post:
+  /admin/users/lookups:
+    get:
       tags: [Admin]
-      summary: Assign a role and scope to a user
-      description: |
-        The response includes `resultingPermissions` (a preview of what the role allows and does not allow).
-        Scope rules: `GLOBAL` only for `ROLE_SYSTEM_ADMIN`; `COLLEGE` for `ROLE_COLLEGE_ADMIN`; `OFFICE` for office
-        roles with a college office; `CROSS_COLLEGE` for an office whose `scope_type` is `CROSS_COLLEGE`.
-        A College Administrator is never combined with a Registrar Officer role (FR-042); one active College
-        Administrator per college (FR-010).
-      operationId: assignRole
+      summary: Reference lookups for user creation and role editing
+      operationId: getAdminUserLookups
       x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      parameters:
-        - { $ref: '#/components/parameters/UserId' }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/AssignmentInput' }
-            example: { roleCode: ROLE_LIBRARY_OFFICER, scopeType: OFFICE, collegeId: 1, officeId: 12, validFrom: '2026-12-10', validUntil: '2027-08-31' }
       responses:
-        '201':
-          description: Assigned (audited)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AssignmentResult' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/Unprocessable' }
-  /admin/assignments/{assignmentId}:
-    patch:
+        '200': { description: Roles, colleges, departments, programs, and active offices }
+  /admin/users/export:
+    get:
       tags: [Admin]
-      summary: Edit the dates or status of an assignment
-      operationId: updateAssignment
+      summary: Export filtered user directory as CSV (audited)
+      operationId: exportAdminUsersCsv
       x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      parameters:
-        - { name: assignmentId, in: path, required: true, schema: { type: integer } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                validFrom: { type: string, format: date }
-                validUntil: { type: string, format: date, nullable: true }
-                status: { type: string, enum: [ACTIVE, INACTIVE] }
       responses:
         '200':
-          description: Updated
+          description: CSV download
           content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Assignment' }
+            text/csv:
+              schema: { type: string }
+  /admin/users/bulk:
+    post:
+      tags: [Admin]
+      summary: Bulk status action on selected user accounts (audited)
+      operationId: bulkAdminUserAction
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Bulk action result }
+  /admin/users/import/inspect:
+    post:
+      tags: [Admin]
+      summary: Inspect columns and sample rows of a CSV/XLSX user import upload
+      operationId: inspectAdminUserImport
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Detected headers and sample rows }
+  /admin/users/import/validate:
+    post:
+      tags: [Admin]
+      summary: Validate and stage a user import batch in the database
+      operationId: validateAdminUserImport
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '201': { description: Staged batch summary and row errors }
+  /admin/users/import/{batchId}/commit:
+    post:
+      tags: [Admin]
+      summary: Commit validated rows from a staged user import batch
+      operationId: commitAdminUserImport
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: batchId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Import commit summary }
+  /admin/users/{userId}:
+    get:
+      tags: [Admin]
+      summary: View full account detail for one user
+      operationId: getAdminUserDetail
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: User detail }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin]
+      summary: Update user account profile fields
+      operationId: updateAdminUser
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Updated user }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/users/{userId}/role:
+    put:
+      tags: [Admin]
+      summary: Change a user's primary role and required role-specific fields
+      operationId: changeAdminUserRole
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Role updated (audited) }
         '409': { $ref: '#/components/responses/Conflict' }
+  /admin/users/{userId}/status:
+    post:
+      tags: [Admin]
+      summary: Change user status (ACTIVE, SUSPENDED, INACTIVE) with reason
+      operationId: changeAdminUserStatus
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Status updated (audited) }
+  /admin/users/{userId}/remove:
+    post:
+      tags: [Admin]
+      summary: Soft-remove a user account with mandatory reason (preserves audit history)
+      operationId: removeAdminUserAccount
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Account removed (audited) }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/users/{userId}/restore:
+    post:
+      tags: [Admin]
+      summary: Restore a soft-removed user account with mandatory reason
+      operationId: restoreAdminUserAccount
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Account restored (audited) }
+  /admin/users/{userId}/resend-invite:
+    post:
+      tags: [Admin]
+      summary: Resend Google sign-in invite email (rate-limited, respects deliverability flags)
+      operationId: resendAdminUserInvite
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Email attempt outcome }
+  /admin/users/{userId}/reset-access:
+    post:
+      tags: [Admin]
+      summary: Reset Google OAuth binding and revoke active sessions for a user
+      operationId: resetAdminUserAccess
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+      responses:
+        '200': { description: Access reset (audited) }
   /admin/users/{userId}/deactivate:
     post:
       tags: [Admin]
@@ -2550,13 +3138,16 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/DisplayTitleItem' }
+  /admin/display-titles/{roleId}:
     put:
       tags: [Admin]
-      summary: Set a global title template or a college override
-      description: Droppable feature. Only the label changes; permissions, scope and history are untouched. Old actions keep the title in force at the time (`audit_log.actor_title`, FR-120).
+      summary: Set a global title template or a college override for a role
+      description: Only the display label changes; permissions, scope and history are untouched.
       operationId: setDisplayTitle
       x-roles: [ROLE_SYSTEM_ADMIN]
       x-phase: 10
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer } }
       requestBody:
         required: true
         content:
@@ -2569,43 +3160,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DisplayTitleItem' }
         '422': { $ref: '#/components/responses/Unprocessable' }
-  /admin/form-types/{typeCode}:
-    get:
-      tags: [Admin]
-      summary: Form type configuration (fields, documents, payments read-only)
-      operationId: getFormTypeConfig
-      x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      parameters:
-        - { $ref: '#/components/parameters/TypeCode' }
-      responses:
-        '200':
-          description: Configuration
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/FormTypeDetail' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    patch:
-      tags: [Admin]
-      summary: Edit form type metadata (names, form number and its status, return limit)
-      description: An official form number is unique and never reused by another form (FR-049, `409 DUPLICATE_CODE`). Audited.
-      operationId: updateFormType
-      x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      parameters:
-        - { $ref: '#/components/parameters/TypeCode' }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/FormTypeUpdate' }
-      responses:
-        '200':
-          description: Updated
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/FormTypeDetail' }
-        '409': { $ref: '#/components/responses/Conflict' }
   /admin/workflows:
     get:
       tags: [Admin]
@@ -2653,54 +3207,10 @@ paths:
                         effectiveFrom: { type: string, format: date, nullable: true }
                         changeNote: { type: string, nullable: true }
         '404': { $ref: '#/components/responses/NotFound' }
-  /admin/workflows/{typeCode}/draft:
+  /admin/workflows/versions/{workflowId}/check:
     post:
       tags: [Admin]
-      summary: Create a draft version copied from the active one
-      description: '`409 CONFLICT` when a draft already exists. Part of the workflow editor UI (droppable); without it, configuration changes are made by seed.'
-      operationId: createWorkflowDraft
-      x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      parameters:
-        - { $ref: '#/components/parameters/TypeCode' }
-      responses:
-        '201':
-          description: Draft created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/WorkflowDetail' }
-        '409': { $ref: '#/components/responses/Conflict' }
-  /admin/workflow-versions/{workflowId}:
-    put:
-      tags: [Admin]
-      summary: Replace the stages, effective date and note of a draft
-      description: Only a `DRAFT` can be edited. The Registrar stage must stay last and locked (BR-015).
-      operationId: updateWorkflowDraft
-      x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      parameters:
-        - { $ref: '#/components/parameters/WorkflowId' }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/WorkflowDraftUpdate' }
-      responses:
-        '200':
-          description: Saved with fresh checks
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/WorkflowDetail' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/Unprocessable' }
-  /admin/workflow-versions/{workflowId}/checks:
-    post:
-      tags: [Admin]
-      summary: Run the publish checks
-      description: |
-        Checks (code, severity): `REGISTRAR_LAST` (BLOCKING), `NO_MANDATORY_BYPASS` (BLOCKING, FR-033),
-        `CONDITIONAL_HAS_RULE` (BLOCKING), `OFFICE_TYPE_EXISTS` (BLOCKING), `COLLEGES_WITHOUT_OFFICE`
-        (WARNING: lists colleges that have no active office of a stage's office type, e.g. no Library officer).
+      summary: Run publish readiness checks on a workflow version
       operationId: checkWorkflowDraft
       x-roles: [ROLE_SYSTEM_ADMIN]
       x-phase: 10
@@ -2714,31 +3224,10 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/WorkflowCheck' }
-  /admin/workflow-versions/{workflowId}/publish:
-    post:
-      tags: [Admin]
-      summary: Publish a draft
-      description: |
-        Fails with `409 WORKFLOW_INVALID` when a BLOCKING check fails. On success the draft becomes `ACTIVE`
-        from `effective_from`, the previous version becomes `RETIRED` when the new one takes effect. Requests
-        submitted on or after the effective date use the new version; requests already in progress keep their
-        version (decision accepted). Audited (`WORKFLOW_PUBLISHED`).
-      operationId: publishWorkflow
-      x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      parameters:
-        - { $ref: '#/components/parameters/WorkflowId' }
-      responses:
-        '200':
-          description: Published
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/WorkflowDetail' }
-        '409': { $ref: '#/components/responses/Conflict' }
   /admin/cross-college-scopes:
     get:
       tags: [Admin]
-      summary: Cross-college office scope rules (Kennedy Library only in the pilot)
+      summary: Cross-college office scope rules
       operationId: listCrossCollegeScopes
       x-roles: [ROLE_SYSTEM_ADMIN]
       x-phase: 10
@@ -2750,45 +3239,6 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/CrossCollegeScope' }
-    post:
-      tags: [Admin]
-      summary: Add a scope rule
-      description: The office must have `scope_type = CROSS_COLLEGE`. Only Kennedy Library has that in the pilot (DC-12).
-      operationId: createCrossCollegeScope
-      x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/CrossCollegeScopeInput' }
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/CrossCollegeScope' }
-        '409': { $ref: '#/components/responses/Conflict' }
-  /admin/cross-college-scopes/{scopeId}:
-    patch:
-      tags: [Admin]
-      summary: Edit or deactivate a scope rule
-      operationId: updateCrossCollegeScope
-      x-roles: [ROLE_SYSTEM_ADMIN]
-      x-phase: 10
-      parameters:
-        - { name: scopeId, in: path, required: true, schema: { type: integer } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/CrossCollegeScopeInput' }
-      responses:
-        '200':
-          description: Updated
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/CrossCollegeScope' }
   /admin/settings:
     get:
       tags: [Admin]
@@ -2905,6 +3355,37 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ImportBatch' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /admin/audit/overview:
+    get:
+      tags: [Admin]
+      summary: Audit log overview counters and breakdowns
+      operationId: getGlobalAuditOverview
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Overview metrics }
+  /admin/audit/export:
+    get:
+      tags: [Admin]
+      summary: Export filtered global audit log as CSV (audited)
+      operationId: exportGlobalAuditCsv
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200':
+          description: CSV download
+          content:
+            text/csv:
+              schema: { type: string }
+  /admin/audit/{auditId}:
+    get:
+      tags: [Admin]
+      summary: Inspect one audit log entry
+      operationId: getGlobalAuditDetail
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { name: auditId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Audit entry detail }
+        '404': { $ref: '#/components/responses/NotFound' }
   /admin/audit:
     get:
       tags: [Admin]
@@ -2936,6 +3417,14 @@ paths:
                         items: { $ref: '#/components/schemas/AuditItem' }
 
   # ===================================================================== AI CLEARANCE ASSISTANT & KNOWLEDGE
+  /admin/knowledge-store:
+    get:
+      tags: [AI, Admin]
+      summary: Gemini File Search knowledge store configuration status
+      operationId: getKnowledgeStoreStatus
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200': { description: Knowledge store status }
   /admin/knowledge-documents:
     get:
       tags: [AI, Admin]
@@ -3915,10 +4404,12 @@ components:
         notice: { type: string }
     VerifyResult:
       type: object
-      required: [valid, integrity]
+      required: [valid, integrity, status]
       properties:
-        valid: { type: boolean }
-        integrity: { type: string, enum: [HASH_OK, HASH_MISMATCH] }
+        valid: { type: boolean, description: 'True only when integrity is HASH_OK; false on HASH_MISMATCH or FILE_MISSING.' }
+        integrity: { type: string, enum: [HASH_OK, HASH_MISMATCH, FILE_MISSING] }
+        status: { type: string, enum: [VERIFIED, HASH_MISMATCH, FILE_MISSING] }
+        message: { type: string, nullable: true }
         referenceNo: { type: string }
         formName: { type: string }
         formNoLabel: { type: string }

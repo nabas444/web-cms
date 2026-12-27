@@ -36,6 +36,7 @@ export function RequestDetailPage() {
   const [tab, setTab] = useState('progress');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
 
   const { data: req, isLoading, error, refetch } = useQuery({
     queryKey: ['my-request', requestId],
@@ -61,10 +62,13 @@ export function RequestDetailPage() {
 
   async function handleCancel() {
     setCancelling(true);
+    setCancelError(null);
     try {
       await cancelRequest(requestId, 'Cancelled by student');
       setCancelOpen(false);
       await refetch();
+    } catch (err) {
+      setCancelError(err?.message || 'Could not cancel this request. Please try again.');
     } finally {
       setCancelling(false);
     }
@@ -89,6 +93,11 @@ export function RequestDetailPage() {
           : 'info';
 
   const activeStage = route.find((s) => s.state === 'PENDING' || s.state === 'RETURNED') || null;
+  const needsPayment1 = payments?.some(
+    (p) =>
+      p.paymentCode === 'WOREDA_POLICE' &&
+      ['AWAITING_EVIDENCE', 'RETURNED'].includes(p.verificationStatus)
+  );
   const needsPayment2 = payments?.some(
     (p) =>
       p.paymentCode === 'ID_REPLACEMENT' &&
@@ -127,6 +136,14 @@ export function RequestDetailPage() {
                 className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle"
               >
                 Show at gate
+              </Link>
+            )}
+            {needsPayment1 && (
+              <Link
+                to={`/student/requests/${requestId}/payment/WOREDA_POLICE`}
+                className="inline-flex min-h-[38px] items-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-hover"
+              >
+                Update police receipt
               </Link>
             )}
             {needsPayment2 && (
@@ -290,10 +307,19 @@ export function RequestDetailPage() {
       <Dialog
         open={cancelOpen}
         title="Cancel this request?"
-        onClose={() => setCancelOpen(false)}
+        onClose={() => {
+          setCancelOpen(false);
+          setCancelError(null);
+        }}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setCancelOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCancelOpen(false);
+                setCancelError(null);
+              }}
+            >
               Keep request
             </Button>
             <Button variant="danger" loading={cancelling} onClick={handleCancel}>
@@ -302,9 +328,12 @@ export function RequestDetailPage() {
           </>
         }
       >
-        <p className="text-sm text-ink-muted">
-          Cancelling is allowed only before any office has recorded a decision.
-        </p>
+        <div className="space-y-3">
+          {cancelError && <InfoBanner tone="danger">{cancelError}</InfoBanner>}
+          <p className="text-sm text-ink-muted">
+            Cancelling is allowed only before any office has recorded a decision.
+          </p>
+        </div>
       </Dialog>
     </div>
   );

@@ -32,6 +32,7 @@ export function AdminTitlesPage() {
   const [drafts, setDrafts] = useState({});
   const [savingId, setSavingId] = useState(null);
   const [savedMsg, setSavedMsg] = useState(null);
+  const [saveError, setSaveError] = useState(null);
 
   const columns = [
     {
@@ -71,6 +72,8 @@ export function AdminTitlesPage() {
                 const val = currentVal.trim();
                 if (!val) return;
                 setSavingId(r.roleId);
+                setSavedMsg(null);
+                setSaveError(null);
                 try {
                   await setDisplayTitle(r.roleId, val);
                   setSavedMsg(`Updated display title for ${r.roleCode}.`);
@@ -80,6 +83,8 @@ export function AdminTitlesPage() {
                     return next;
                   });
                   await refetch();
+                } catch (err) {
+                  setSaveError(err?.message || 'Could not update display title. Please try again.');
                 } finally {
                   setSavingId(null);
                 }
@@ -101,6 +106,7 @@ export function AdminTitlesPage() {
         subtitle="Update display labels without altering role permissions or historical audit records."
       />
       {savedMsg && <InfoBanner tone="success">{savedMsg}</InfoBanner>}
+      {saveError && <InfoBanner tone="danger">{saveError}</InfoBanner>}
       <Card title="Configurable office & role titles">
         <DataTable
           columns={columns}
