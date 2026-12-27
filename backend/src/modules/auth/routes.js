@@ -13,7 +13,7 @@ import {
 
 export function buildAuthRouter({ devLoginEnabled, sessionMiddleware = requireSession } = {}) {
   const router = Router();
-  const authLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
+  const authLimiter = createRateLimiter({ windowMs: 60_000, max: 30, namespace: 'auth-google' });
 
   router.post('/google', authLimiter, validateBody(googleLoginSchema), signInWithGoogle);
   router.post('/logout', sessionMiddleware, logout);

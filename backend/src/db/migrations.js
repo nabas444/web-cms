@@ -363,6 +363,17 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     ON DUPLICATE KEY UPDATE last_serial = GREATEST(audit_counter.last_serial, VALUES(last_serial))
   `);
 
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS rate_limit_bucket (
+      bucket_key   VARCHAR(180)    NOT NULL,
+      window_start BIGINT UNSIGNED NOT NULL,
+      hit_count    INT UNSIGNED    NOT NULL DEFAULT 1,
+      expires_at   DATETIME(3)     NOT NULL,
+      PRIMARY KEY (bucket_key, window_start),
+      KEY ix_rlb_expires (expires_at)
+    ) ENGINE=InnoDB
+  `);
+
   await runPermissionFoundationMigration(db);
   await ensureCoreFormWorkflowCatalog(db);
 

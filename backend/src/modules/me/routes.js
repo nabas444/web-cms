@@ -50,6 +50,7 @@ export function buildMeRouter({ sessionMiddleware = requireSession } = {}) {
   const photoLimiter = createRateLimiter({
     windowMs: 15 * 60_000,
     max: 10,
+    namespace: 'me-photo',
     keyFn: (req) => (req.auth?.userId ? `photo:${req.auth.userId}` : null),
   });
   const photoUploadMw = createPhotoUploadMiddleware();

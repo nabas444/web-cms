@@ -27,7 +27,7 @@ export function buildAiStudentRouter({ sessionMiddleware = requireSession, env =
     sessionMiddleware,
     requirePermission('USE_AI_ASSISTANT', { legacyRoles: [ROLE_CODE.STUDENT], env }),
   ];
-  const chatRateLimiter = createRateLimiter({ windowMs: 60_000, max: 15 });
+  const chatRateLimiter = createRateLimiter({ windowMs: 60_000, max: 15, namespace: 'ai-chat' });
 
   router.get('/conversations', ...studentOnly, async (req, res, next) => {
     try {

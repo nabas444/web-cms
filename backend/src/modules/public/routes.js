@@ -9,7 +9,7 @@ import { verifyStoredPdfHash } from '../../services/pdfService.js';
  */
 export function buildPublicRouter() {
   const router = Router();
-  const verifyLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
+  const verifyLimiter = createRateLimiter({ windowMs: 60_000, max: 30, namespace: 'public-verify' });
 
   router.get('/verify/:qrToken', verifyLimiter, async (req, res, next) => {
     try {

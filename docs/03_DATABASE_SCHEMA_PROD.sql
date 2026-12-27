@@ -1560,4 +1560,13 @@ CREATE TABLE IF NOT EXISTS governance_proposal (
   CONSTRAINT fk_gp_decided_by FOREIGN KEY (decided_by) REFERENCES user_account (user_id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS rate_limit_bucket (
+  bucket_key   VARCHAR(180)    NOT NULL,
+  window_start BIGINT UNSIGNED NOT NULL,
+  hit_count    INT UNSIGNED    NOT NULL DEFAULT 1,
+  expires_at   DATETIME(3)     NOT NULL,
+  PRIMARY KEY (bucket_key, window_start),
+  KEY ix_rlb_expires (expires_at)
+) ENGINE=InnoDB;
+
 -- END OF SCHEMA

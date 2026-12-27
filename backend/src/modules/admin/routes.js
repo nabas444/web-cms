@@ -160,7 +160,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
   const proposalsGuard = permGuard('MANAGE_PROPOSALS');
   const auditGuard = permGuard('READ_AUDIT_GLOBAL');
 
-  const inviteLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
+  const inviteLimiter = createRateLimiter({ windowMs: 60_000, max: 10, namespace: 'admin-invite' });
   const uploadCsv = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: MAX_IMPORT_FILE_BYTES, files: 1, fields: 20, fieldSize: 64 * 1024 },
