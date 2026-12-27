@@ -195,7 +195,7 @@ export async function uploadKnowledgeVersion(auth, documentId, { changeNote = nu
 
   return withTransaction(async (conn) => {
     const [[doc]] = await conn.query(
-      'SELECT * FROM knowledge_document WHERE document_id = ? LIMIT 1',
+      'SELECT * FROM knowledge_document WHERE document_id = ? LIMIT 1 FOR UPDATE',
       [documentId]
     );
     if (!doc) throw Errors.notFound();

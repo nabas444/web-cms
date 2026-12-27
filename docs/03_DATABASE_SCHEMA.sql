@@ -941,6 +941,13 @@ CREATE TABLE audit_log (
   CONSTRAINT fk_audit_college FOREIGN KEY (college_id) REFERENCES college (college_id)
 ) ENGINE=InnoDB;
 
+-- Atomic per-year audit_ref sequence counter (prevents MAX+1 collisions under concurrent writes)
+CREATE TABLE audit_counter (
+  ref_year    SMALLINT UNSIGNED NOT NULL,
+  last_serial INT UNSIGNED      NOT NULL DEFAULT 0,
+  PRIMARY KEY (ref_year)
+) ENGINE=InnoDB;
+
 -- Every view of a student photo, identity data or receipt (FR-113, BR-048). Append-only.
 CREATE TABLE record_view_log (
   view_id    BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

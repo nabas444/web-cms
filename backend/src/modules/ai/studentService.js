@@ -306,6 +306,10 @@ export async function sendStudentChatMessage(
     );
     const usageId = Number(usageRes.insertId);
 
+    await conn.query(
+      'SELECT conversation_id FROM chat_conversation WHERE conversation_id = ? FOR UPDATE',
+      [conversationId]
+    );
     const [[seqRow]] = await conn.query(
       'SELECT COALESCE(MAX(seq_no), 0) AS max_seq FROM chat_message WHERE conversation_id = ?',
       [conversationId]

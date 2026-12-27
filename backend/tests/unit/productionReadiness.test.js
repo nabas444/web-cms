@@ -402,7 +402,7 @@ describe('Production Readiness: Google GIS, Gemini File Search & Railway Option 
           .mockResolvedValueOnce([[]]) // FOR UPDATE check
           .mockResolvedValueOnce([{ insertId: 42 }]) // INSERT user_account
           .mockResolvedValueOnce([{ insertId: 100 }]) // INSERT role_assignment
-          .mockResolvedValueOnce([[{ last_seq: 0 }]]) // audit_log MAX seq
+          .mockResolvedValueOnce([{ insertId: 1 }]) // audit_counter seq
           .mockResolvedValueOnce([{ insertId: 1 }]), // INSERT audit_log
       };
       const dbLive = {

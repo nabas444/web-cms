@@ -344,6 +344,25 @@ export async function runIdempotentMigrations(db = getPool(), { includeReference
     ) ENGINE=InnoDB
   `);
 
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS audit_counter (
+      ref_year    SMALLINT UNSIGNED NOT NULL,
+      last_serial INT UNSIGNED      NOT NULL DEFAULT 0,
+      PRIMARY KEY (ref_year)
+    ) ENGINE=InnoDB
+  `);
+
+  // Idempotently seed/advance audit_counter from existing audit_log rows (never lowers counter)
+  await db.query(`
+    INSERT INTO audit_counter (ref_year, last_serial)
+    SELECT CAST(SUBSTRING(audit_ref, 5, 4) AS UNSIGNED) AS ref_year,
+           MAX(CAST(SUBSTRING(audit_ref, 10) AS UNSIGNED)) AS last_serial
+      FROM audit_log
+     WHERE audit_ref REGEXP '^AUD-[0-9]{4}-[0-9]+$'
+     GROUP BY CAST(SUBSTRING(audit_ref, 5, 4) AS UNSIGNED)
+    ON DUPLICATE KEY UPDATE last_serial = GREATEST(audit_counter.last_serial, VALUES(last_serial))
+  `);
+
   await runPermissionFoundationMigration(db);
   await ensureCoreFormWorkflowCatalog(db);
 

@@ -153,7 +153,7 @@ describe('Announcements unit tests: validation, 404 scope isolation, in-place ed
       query: vi.fn(async (sql, params) => {
         queries.push({ sql, params });
         if (sql.includes('SELECT a.*, atxt.title')) return [[publishedRow]];
-        if (sql.includes('FROM audit_log')) return [[{ last_seq: 1 }]];
+        if (sql.includes('INSERT INTO audit_counter')) return [{ insertId: 2, affectedRows: 1 }];
         return [{ affectedRows: 1, insertId: 1 }];
       }),
     };

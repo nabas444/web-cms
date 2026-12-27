@@ -55,8 +55,8 @@ function createFakePoolAndTx() {
         }
         return [{ affectedRows: 1 }];
       }
-      if (sql.includes('SELECT COALESCE(MAX(CAST(SUBSTRING(audit_ref')) {
-        return [[{ last_seq: 1 }]];
+      if (sql.includes('INSERT INTO audit_counter')) {
+        return [{ insertId: 2, affectedRows: 1 }];
       }
       if (sql.includes('INSERT INTO audit_log')) {
         return [{ insertId: 1, affectedRows: 1 }];

@@ -107,13 +107,18 @@ export async function writeAudit(
   { db = getPool() } = {}
 ) {
   const year = new Date().getUTCFullYear();
-  const [[row]] = await db.query(
-    `SELECT COALESCE(MAX(CAST(SUBSTRING(audit_ref, 10) AS UNSIGNED)), 0) AS last_seq
-       FROM audit_log
-      WHERE audit_ref LIKE ?`,
-    [`AUD-${year}-%`]
+  // Atomic per-year sequence via audit_counter on the caller's db/conn (never checks out a
+  // second connection from the pool inside a transaction, avoiding pool-starvation deadlocks).
+  const [counterRes] = await db.query(
+    `INSERT INTO audit_counter (ref_year, last_serial)
+     VALUES (?, LAST_INSERT_ID(1))
+     ON DUPLICATE KEY UPDATE last_serial = LAST_INSERT_ID(last_serial + 1)`,
+    [year]
   );
-  const nextSeq = Number(row?.last_seq ?? 0) + 1;
+  const nextSeq = Number(counterRes?.insertId ?? 0);
+  if (!Number.isInteger(nextSeq) || nextSeq <= 0) {
+    throw new Error('Failed to allocate next audit_ref sequence number');
+  }
   const auditRef = `AUD-${year}-${String(nextSeq).padStart(6, '0')}`;
 
   await db.query(
