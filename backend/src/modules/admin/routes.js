@@ -594,7 +594,10 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
       const out = await createValidatedImportBatch({
         dataset,
         fileName: req.file.originalname,
-        csvText: req.file.buffer.toString('utf8'),
+        csvText: req.file.originalname.toLowerCase().endsWith('.xlsx')
+          ? null
+          : req.file.buffer.toString('utf8'),
+        buffer: req.file.buffer,
         userId: req.auth.userId,
       });
       return res.status(201).json(out);

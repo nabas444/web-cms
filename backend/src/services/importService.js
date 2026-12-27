@@ -1,4 +1,5 @@
 import { parse } from 'csv-parse/sync';
+import ExcelJS from 'exceljs';
 import {
   MODALITY,
   ROLE_CODE,
@@ -16,27 +17,57 @@ const VALID_SPONSORSHIP = new Set(Object.values(SPONSORSHIP_STATUS));
 const VALID_LEVEL = new Set(Object.values(STUDY_LEVEL));
 const VALID_MODALITY = new Set(Object.values(MODALITY));
 
-/**
- * Pure CSV parser and validator for System Admin Data Import (SA-20, FR-053, BR-052).
- * Never imports Express.
- */
-export function parseAndValidateCsv(dataset, csvText, { allowedDomain = 'aau.edu.et' } = {}) {
-  let records;
+function normalizeXlsxCell(val) {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'object') {
+    if (val.text !== undefined) return String(val.text).trim();
+    if (val.result !== undefined) return String(val.result).trim();
+    if (Array.isArray(val.richText)) {
+      return val.richText.map((r) => r.text || '').join('').trim();
+    }
+  }
+  return String(val).trim();
+}
+
+async function parseXlsxRecords(buffer) {
+  const workbook = new ExcelJS.Workbook();
   try {
-    records = parse(String(csvText || ''), {
-      columns: true,
-      skip_empty_lines: true,
-      trim: true,
-    });
+    await workbook.xlsx.load(buffer);
   } catch (err) {
-    throw Errors.validation('CSV file could not be parsed.', [
+    throw Errors.validation('XLSX spreadsheet could not be parsed.', [
       { field: 'file', message: err.message },
     ]);
   }
+  const sheet = workbook.worksheets[0];
+  if (!sheet || sheet.rowCount < 1) {
+    throw Errors.validation('XLSX spreadsheet is empty.');
+  }
+  const headerRow = sheet.getRow(1);
+  const colIndexes = [];
+  headerRow.eachCell((cell, colNumber) => {
+    const name = normalizeXlsxCell(cell.value);
+    if (name) colIndexes.push({ colNumber, name });
+  });
+  const records = [];
+  for (let r = 2; r <= sheet.rowCount; r += 1) {
+    const row = sheet.getRow(r);
+    const obj = {};
+    let hasAnyValue = false;
+    for (const { colNumber, name } of colIndexes) {
+      const val = normalizeXlsxCell(row.getCell(colNumber).value);
+      obj[name] = val;
+      if (val !== '') hasAnyValue = true;
+    }
+    if (hasAnyValue) records.push(obj);
+  }
+  return records;
+}
 
+export function validateDataImportRecords(dataset, records, { allowedDomain = 'aau.edu.et' } = {}) {
   const validRows = [];
   const errors = [];
   const seenKeys = new Set();
+  const seenEmails = new Set();
 
   records.forEach((raw, idx) => {
     const rowNo = idx + 2; // header is row 1
@@ -58,9 +89,15 @@ export function parseAndValidateCsv(dataset, csvText, { allowedDomain = 'aau.edu
     if (dataset === 'DEPARTMENTS') {
       const collegeCode = String(raw.college_code || '').trim().toUpperCase();
       const nameEn = String(raw.name_en || raw.name || '').trim();
+      const deptKey = `${collegeCode}:${nameEn.toLowerCase()}`;
       if (!collegeCode) errors.push({ rowNo, fieldName: 'college_code', message: 'college_code is required.' });
       else if (!nameEn) errors.push({ rowNo, fieldName: 'name_en', message: 'Department name is required.' });
-      else validRows.push({ rowNo, collegeCode, nameEn });
+      else if (seenKeys.has(deptKey)) {
+        errors.push({ rowNo, fieldName: 'name_en', message: 'Duplicate department in file for this college.' });
+      } else {
+        seenKeys.add(deptKey);
+        validRows.push({ rowNo, collegeCode, nameEn });
+      }
       return;
     }
 
@@ -69,13 +106,17 @@ export function parseAndValidateCsv(dataset, csvText, { allowedDomain = 'aau.edu
       const nameEn = String(raw.name_en || raw.name || '').trim();
       const level = String(raw.level || 'UNDERGRADUATE').trim().toUpperCase();
       const modality = String(raw.modality || 'REGULAR').trim().toUpperCase();
+      const progKey = `${collegeCode}:${nameEn.toLowerCase()}:${level}:${modality}`;
       if (!collegeCode || !nameEn) {
         errors.push({ rowNo, fieldName: 'name_en', message: 'college_code and name_en are required.' });
       } else if (!VALID_LEVEL.has(level)) {
         errors.push({ rowNo, fieldName: 'level', message: 'Invalid level (UNDERGRADUATE or GRADUATE).' });
       } else if (!VALID_MODALITY.has(modality)) {
         errors.push({ rowNo, fieldName: 'modality', message: 'Invalid modality (REGULAR or EVENING).' });
+      } else if (seenKeys.has(progKey)) {
+        errors.push({ rowNo, fieldName: 'name_en', message: 'Duplicate program (college, name, level, modality) in file.' });
       } else {
+        seenKeys.add(progKey);
         validRows.push({
           rowNo,
           collegeCode,
@@ -104,6 +145,8 @@ export function parseAndValidateCsv(dataset, csvText, { allowedDomain = 'aau.edu
 
       if (!email || !email.endsWith(`@${allowedDomain}`)) {
         errors.push({ rowNo, fieldName: 'university_email', message: `Domain not allowed (must be @${allowedDomain}).` });
+      } else if (seenEmails.has(email)) {
+        errors.push({ rowNo, fieldName: 'university_email', message: 'Duplicate university_email in file.' });
       } else if (!fullName) {
         errors.push({ rowNo, fieldName: 'full_name', message: 'full_name is required.' });
       } else if (!studentNumber) {
@@ -120,6 +163,7 @@ export function parseAndValidateCsv(dataset, csvText, { allowedDomain = 'aau.edu
         errors.push({ rowNo, fieldName: 'academic_status', message: 'Invalid academic_status.' });
       } else {
         seenKeys.add(studentNumber);
+        seenEmails.add(email);
         validRows.push({
           rowNo,
           email,
@@ -147,11 +191,163 @@ export function parseAndValidateCsv(dataset, csvText, { allowedDomain = 'aau.edu
   };
 }
 
-export async function createValidatedImportBatch({ dataset, fileName, csvText, userId }) {
-  const parsed = parseAndValidateCsv(dataset, csvText);
-  const stagedPayload = JSON.stringify({ dataset, validRows: parsed.validRows });
+/**
+ * Pure CSV parser and validator for System Admin Data Import (SA-20, FR-053, BR-052).
+ * Never imports Express.
+ */
+export function parseAndValidateCsv(dataset, csvText, { allowedDomain = 'aau.edu.et' } = {}) {
+  let records;
+  try {
+    records = parse(String(csvText || ''), {
+      columns: true,
+      skip_empty_lines: true,
+      trim: true,
+      bom: true,
+    });
+  } catch (err) {
+    throw Errors.validation('CSV file could not be parsed.', [
+      { field: 'file', message: err.message },
+    ]);
+  }
+  return validateDataImportRecords(dataset, records, { allowedDomain });
+}
 
-  const batchId = await withTransaction(async (conn) => {
+export async function createValidatedImportBatch({
+  dataset,
+  fileName,
+  csvText = null,
+  buffer = null,
+  userId,
+}) {
+  const lowerName = String(fileName || '').trim().toLowerCase();
+  let parsed;
+  if (lowerName.endsWith('.xlsx') && buffer) {
+    const records = await parseXlsxRecords(buffer);
+    parsed = validateDataImportRecords(dataset, records);
+  } else {
+    const text = csvText !== null && csvText !== undefined ? csvText : buffer ? buffer.toString('utf8') : '';
+    parsed = parseAndValidateCsv(dataset, text);
+  }
+
+  const result = await withTransaction(async (conn) => {
+    // Check referential integrity against current database state so no row is silently skipped at commit
+    const dbValidatedRows = [];
+    const allErrors = [...parsed.errors];
+
+    if (dataset === 'COLLEGES') {
+      dbValidatedRows.push(...parsed.validRows);
+    } else {
+      const [colRows] = await conn.query('SELECT college_id, code FROM college');
+      const collegeIdByCode = new Map(colRows.map((c) => [String(c.code).toUpperCase(), Number(c.college_id)]));
+
+      if (dataset === 'DEPARTMENTS') {
+        for (const r of parsed.validRows) {
+          if (!collegeIdByCode.has(r.collegeCode)) {
+            allErrors.push({
+              rowNo: r.rowNo,
+              fieldName: 'college_code',
+              message: `Unknown college code "${r.collegeCode}". Import colleges first.`,
+            });
+          } else {
+            dbValidatedRows.push(r);
+          }
+        }
+      } else if (dataset === 'PROGRAMS') {
+        const [deptRows] = await conn.query('SELECT department_id, college_id, name_en FROM department');
+        const deptSet = new Set(
+          deptRows.map((d) => `${Number(d.college_id)}:${String(d.name_en).trim().toLowerCase()}`)
+        );
+        for (const r of parsed.validRows) {
+          const cid = collegeIdByCode.get(r.collegeCode);
+          if (!cid) {
+            allErrors.push({
+              rowNo: r.rowNo,
+              fieldName: 'college_code',
+              message: `Unknown college code "${r.collegeCode}". Import colleges first.`,
+            });
+            continue;
+          }
+          if (r.departmentName && !deptSet.has(`${cid}:${r.departmentName.toLowerCase()}`)) {
+            allErrors.push({
+              rowNo: r.rowNo,
+              fieldName: 'department_name',
+              message: `Unknown department "${r.departmentName}" in college ${r.collegeCode}. Import departments first.`,
+            });
+            continue;
+          }
+          dbValidatedRows.push(r);
+        }
+      } else if (dataset === 'STUDENTS') {
+        const [progRows] = await conn.query(
+          'SELECT program_id, college_id, name_en, level, modality FROM program'
+        );
+        const progSet = new Set(
+          progRows.map(
+            (p) =>
+              `${Number(p.college_id)}:${String(p.name_en).trim().toLowerCase()}:${String(p.level).toUpperCase()}:${String(p.modality).toUpperCase()}`
+          )
+        );
+        const [staffRows] = await conn.query(
+          `SELECT DISTINCT LOWER(u.university_email) AS email
+             FROM user_account u
+             JOIN role_assignment ra ON ra.user_id = u.user_id AND ra.status = 'ACTIVE'
+             JOIN role r ON r.role_id = ra.role_id
+            WHERE r.role_code <> 'ROLE_STUDENT'`
+        );
+        const staffEmails = new Set(staffRows.map((s) => s.email));
+        const [stuNumRows] = await conn.query(
+          `SELECT sp.student_number, LOWER(u.university_email) AS email
+             FROM student_profile sp
+             JOIN user_account u ON u.user_id = sp.user_id`
+        );
+        const ownerByStudentNumber = new Map(
+          stuNumRows.map((s) => [String(s.student_number), s.email])
+        );
+
+        for (const r of parsed.validRows) {
+          const cid = collegeIdByCode.get(r.collegeCode);
+          if (!cid) {
+            allErrors.push({
+              rowNo: r.rowNo,
+              fieldName: 'college_code',
+              message: `Unknown college code "${r.collegeCode}".`,
+            });
+            continue;
+          }
+          const progKey = `${cid}:${r.programName.toLowerCase()}:${r.level}:${r.modality}`;
+          if (!progSet.has(progKey)) {
+            allErrors.push({
+              rowNo: r.rowNo,
+              fieldName: 'program_name',
+              message: `Unknown program "${r.programName}" (${r.level}, ${r.modality}) in college ${r.collegeCode}.`,
+            });
+            continue;
+          }
+          if (staffEmails.has(r.email)) {
+            allErrors.push({
+              rowNo: r.rowNo,
+              fieldName: 'university_email',
+              message: `Email "${r.email}" belongs to a staff or administrator account and cannot be imported as a student.`,
+            });
+            continue;
+          }
+          const ownerEmail = ownerByStudentNumber.get(r.studentNumber);
+          if (ownerEmail && ownerEmail !== r.email) {
+            allErrors.push({
+              rowNo: r.rowNo,
+              fieldName: 'student_number',
+              message: `Student ID "${r.studentNumber}" already belongs to another account.`,
+            });
+            continue;
+          }
+          dbValidatedRows.push(r);
+        }
+      }
+    }
+
+    allErrors.sort((a, b) => a.rowNo - b.rowNo);
+    const stagedPayload = JSON.stringify({ dataset, validRows: dbValidatedRows });
+
     const [ins] = await conn.query(
       `INSERT INTO import_batch (dataset, file_name, status, total_rows, valid_rows, error_rows, staged_payload, imported_by)
        VALUES (?, ?, 'VALIDATED', ?, ?, ?, ?, ?)`,
@@ -159,32 +355,32 @@ export async function createValidatedImportBatch({ dataset, fileName, csvText, u
         dataset,
         fileName,
         parsed.totalRows,
-        parsed.validRows.length,
-        parsed.errors.length,
+        dbValidatedRows.length,
+        allErrors.length,
         stagedPayload,
         userId,
       ]
     );
     const id = Number(ins.insertId);
-    for (const err of parsed.errors) {
+    for (const err of allErrors) {
       await conn.query(
         `INSERT INTO import_row_error (batch_id, row_no, field_name, message)
          VALUES (?, ?, ?, ?)`,
         [id, err.rowNo, err.fieldName, err.message]
       );
     }
-    return id;
+    return { id, validCount: dbValidatedRows.length, errors: allErrors };
   });
 
   return {
-    batchId,
+    batchId: result.id,
     dataset,
     fileName,
     status: 'VALIDATED',
     totalRows: parsed.totalRows,
-    validRows: parsed.validRows.length,
-    errorRows: parsed.errors.length,
-    errors: parsed.errors,
+    validRows: result.validCount,
+    errorRows: result.errors.length,
+    errors: result.errors,
   };
 }
 
@@ -263,7 +459,11 @@ export async function commitImportBatch(batchId, { actorId, actorRoleCode }) {
         }
         await conn.query(
           `INSERT INTO program (college_id, department_id, name_en, level, modality, track, status)
-           VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+           VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')
+           ON DUPLICATE KEY UPDATE
+             department_id = COALESCE(VALUES(department_id), department_id),
+             track = COALESCE(VALUES(track), track),
+             status = 'ACTIVE'`,
           [col.college_id, deptId, r.nameEn, r.level, r.modality, r.track]
         );
         committed += 1;

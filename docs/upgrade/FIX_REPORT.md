@@ -11,7 +11,7 @@
 
 | Check | Scope | Result |
 |---|---|---|
-| Backend Unit + Live MySQL Integration Tests (`REQUIRE_DB_TESTS=true`) | 74 test files (including all live Docker MySQL `.db.test.js` suites) | **74 / 74 passed — 276 / 276 tests passed, 0 failed, 0 skipped** |
+| Backend Unit + Live MySQL Integration Tests (`REQUIRE_DB_TESTS=true`) | 75 test files (including all live Docker MySQL `.db.test.js` suites + `bulkImportE2E.db.test.js`) | **75 / 75 passed — 280 / 280 tests passed, 0 failed, 0 skipped** |
 | Frontend Unit & Component Tests | 43 test files (Vitest + jsdom + React Testing Library) | **43 / 43 passed — 111 / 111 tests passed, 0 failed, 0 skipped** |
 | ESLint (`npm run lint`) | `backend` (`src`, `tests`) + `frontend` (`src`) | **Passed — 0 errors** |
 | Production Build (`npm run build`) | `frontend` Vite build (`dist/`) | **Passed** (`dist/index.html` has 0 inline `<script>` tags; `dist/theme-init.js` present) |
@@ -19,7 +19,7 @@
 
 ---
 
-## 2. Master Results Table (`U1`–`U28` & Extra Audit `N1`–`N9`)
+## 2. Master Results Table (`U1`–`U28` & Extra Audit `N1`–`N12`)
 
 ### Phases 0–6 (`U1`–`U28`)
 
@@ -54,7 +54,7 @@
 | **U26** | 6 | **CONFIRMED** | `67650f5` | `backend/src/utils/pagination.js`, `backend/src/modules/announcements/routes.js`, `backend/src/modules/manage-announcements/routes.js`, `backend/src/modules/college/routes.js`, `backend/src/modules/college/service.js`, `backend/src/modules/proposals/service.js`, `backend/src/modules/admin/officeService.js`, `backend/src/modules/admin/service.js`, `backend/src/modules/ai/adminRoutes.js`, `backend/src/modules/ai/adminService.js`, `backend/src/modules/ai/studentRoutes.js`, `backend/src/modules/ai/studentService.js`, `frontend/src/features/shared/AnnouncementsPage.jsx` | `backend/tests/unit/u26ListPagination.test.js` (3 tests) + `announcements.db.test.js` (1 test) | **PASS** (4/4: SQL `LIMIT ? OFFSET ?` enforced with hard max cap on all 11 endpoints; explicit `?page=&pageSize=` returns `{ page, pageSize, total, items }`; `AnnouncementsPage` wired to server-side pagination) | Backwards-compatible array responses when `?page` is omitted are hard-capped (100–200 rows) to prevent unbounded memory loads while keeping existing callers unbroken. |
 | **U28** | 6 | **CONFIRMED (List Only)** | — | None (not built per instructions) | N/A | N/A | See Section 4 below for the complete list of deferred/unbuilt features. |
 
-### Extra Audit of Skimmed Areas (`N1`–`N9`)
+### Extra Audit of Skimmed Areas (`N1`–`N12`)
 
 | ID | Area | Verdict | Commit | Files Changed | Test Added / Updated | Test Result | Remaining Risk |
 |---|---|---|---|---|---|---|---|
@@ -66,7 +66,10 @@
 | **N6** | Legacy `deactivateUser` service (`admin/service.js:981`) | **CONFIRMED** | `4bbc265` | `backend/src/modules/admin/service.js` | `backend/tests/unit/n6DeactivateUserSessions.test.js` (2 tests) | **PASS** (2/2: verifies target user existence with `FOR UPDATE` -> 404 if missing, and revokes all active `user_session` rows inside transaction) | None. |
 | **N7** | Design-system `Dialog.jsx` accessibility | **CONFIRMED** | `70e3396` | `frontend/src/design-system/components/Dialog.jsx` | `frontend/tests/unit/n7DialogUniqueId.test.jsx` (1 test) | **PASS** (1/1: uses React `useId()` so stacked dialogs never collide on duplicate `id="aau-dialog-title"`) | None. |
 | **N8** | Rate-limit mock safety & DB test stability | **CONFIRMED** | `91a7e04` | `backend/src/middleware/rateLimit.js`, `backend/tests/unit/welcomeEmail.test.js`, `backend/vitest.config.js` | Verified via `phase02.test.js`, `welcomeEmail.test.js`, `fix11AuthorityProposals.db.test.js`, `permissionPhase4Platform.db.test.js`, and full 74-file suite | **PASS** (74/74 files, 276/276 tests, 0 unhandled rejections) | None. |
-| **N9** | Local demo seed avatar upload (`seed/people.js`) | **CONFIRMED** | *(this commit, reverting `63332b5`)* | `backend/src/seed/people.js` | `backend/tests/integration/u1PaymentUpload.db.test.js` (test 2 of 2: demo Lost-ID student avatar attached without failing `saveUploadedFile`) | **PASS** (2/2 in `u1PaymentUpload.db.test.js`; 74/74 backend files, 276/276 tests on local `aau_clearance_test`; silent `catch` replaced with `logger.warn`; no accounts added) | Local/test seed only (`seed/run.js` refuses to run in production). |
+| **N9** | Local demo seed avatar upload (`seed/people.js`) | **CONFIRMED** | `075511a` | `backend/src/seed/people.js` | `backend/tests/integration/u1PaymentUpload.db.test.js` (test 2 of 2: demo Lost-ID student avatar attached without failing `saveUploadedFile`) | **PASS** (2/2 in `u1PaymentUpload.db.test.js`; silent `catch` replaced with `logger.warn`; no accounts added) | Local/test seed only (`seed/run.js` refuses to run in production). |
+| **N10** | Strict program matching in `userImportService.validateMappedUserRows` | **CONFIRMED** | *(bulk import commit)* | `backend/src/modules/admin/userImportService.js` | `backend/tests/integration/bulkImportE2E.db.test.js` (blank program, unknown program, wrong level/modality all rejected; exact match accepted) | **PASS** (4/4 in `bulkImportE2E.db.test.js`) | None. |
+| **N11** | DB referential validation, XLSX support, & idempotent program re-import in `importService` | **CONFIRMED** | *(bulk import commit)* | `backend/src/services/importService.js`, `backend/src/modules/admin/routes.js` | `backend/tests/integration/bulkImportE2E.db.test.js` (colleges, departments, programs, students via CSV & XLSX: unknown FKs reported in validation, program re-import upserts cleanly without failing batch) | **PASS** (4/4 in `bulkImportE2E.db.test.js`) | None. |
+| **N12** | Honest `UPDATE` mode for role/office/college changes in `userImportService` | **CONFIRMED** | *(bulk import commit)* | `backend/src/modules/admin/userImportService.js` | `backend/tests/integration/bulkImportE2E.db.test.js` (safe student college/program sync applied; officer office/college change & role changes rejected and reported in `notApplied`/`errors`, never silently counted as `updated`) | **PASS** (4/4 in `bulkImportE2E.db.test.js`) | Role/office reassignments remain intentionally handled via User Detail / Office Management to preserve session revocation and open-task stranding guards. |
 
 ### Other Skimmed-Area Audit Observations (Clean / Informational)
 - **Design-system tokens & XSS check:** Zero hard-coded hex colors found in `frontend/src/design-system/components/`, `frontend/src/features/system-admin/`, or `frontend/src/features/college-admin/`. Zero `dangerouslySetInnerHTML` or `eval()` calls in `frontend/src/`.
