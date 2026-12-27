@@ -17,25 +17,44 @@ export function resolveStageOffice({
 }) {
   const campus = student.college?.campus || '';
 
-  const ccsMatch = crossCollegeScopes.find(
-    (ccs) =>
-      ccs.status === 'ACTIVE' &&
-      Number(ccs.form_type_id) === Number(formTypeId) &&
-      Number(ccs.office_type_id) === Number(stage.office_type_id) &&
-      (ccs.applies_to === 'ALL_COLLEGES' ||
-        (ccs.applies_to === 'CAMPUS' && ccs.campus === campus))
-  );
+  // Deterministic cross-college rule resolution:
+  // 1. Only ACTIVE rules matching (formTypeId, officeTypeId) and either exact CAMPUS or ALL_COLLEGES,
+  //    pointing to an ACTIVE CROSS_COLLEGE office of the same office type.
+  // 2. Exact CAMPUS match takes precedence over ALL_COLLEGES; tie-break by lowest scope_id.
+  const ccsCandidates = crossCollegeScopes
+    .filter(
+      (ccs) =>
+        ccs.status === 'ACTIVE' &&
+        Number(ccs.form_type_id) === Number(formTypeId) &&
+        Number(ccs.office_type_id) === Number(stage.office_type_id) &&
+        (ccs.applies_to === 'ALL_COLLEGES' ||
+          (ccs.applies_to === 'CAMPUS' && ccs.campus === campus))
+    )
+    .map((ccs) => {
+      const crossOffice = offices.find(
+        (o) =>
+          Number(o.office_id) === Number(ccs.office_id) &&
+          o.status === 'ACTIVE' &&
+          o.scope_type === 'CROSS_COLLEGE' &&
+          Number(o.office_type_id) === Number(stage.office_type_id)
+      );
+      return crossOffice ? { ccs, crossOffice } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => {
+      const specA = a.ccs.applies_to === 'CAMPUS' ? 0 : 1;
+      const specB = b.ccs.applies_to === 'CAMPUS' ? 0 : 1;
+      if (specA !== specB) return specA - specB;
+      return Number(a.ccs.scope_id || 0) - Number(b.ccs.scope_id || 0);
+    });
 
-  if (ccsMatch) {
-    const crossOffice = offices.find(
-      (o) => Number(o.office_id) === Number(ccsMatch.office_id) && o.status === 'ACTIVE'
-    );
-    if (crossOffice) {
-      return {
-        office: crossOffice,
-        isCrossCollege: ccsMatch.applies_to === 'ALL_COLLEGES',
-      };
-    }
+  if (ccsCandidates.length > 0) {
+    const { ccs, crossOffice } = ccsCandidates[0];
+    return {
+      office: crossOffice,
+      isCrossCollege: ccs.applies_to === 'ALL_COLLEGES',
+      matchedScopeId: Number(ccs.scope_id || 0) || null,
+    };
   }
 
   // Lost ID Library stage always routes to the cross-college / university-wide Library

@@ -177,8 +177,68 @@ export function getWorkflowDetail(typeCode) {
   return apiRequest(`/admin/workflows/${typeCode}`);
 }
 
+export function compareWorkflowVersions(typeCode, { from, to }) {
+  return apiRequest(`/admin/workflows/${typeCode}/compare${toQuery({ from, to })}`);
+}
+
+export function previewWorkflowRoute(typeCode, payload) {
+  return apiRequest(`/admin/workflows/${typeCode}/preview`, { method: 'POST', body: payload });
+}
+
+export function createWorkflowDraft(typeCode, payload = {}) {
+  return apiRequest(`/admin/workflows/${typeCode}/drafts`, { method: 'POST', body: payload });
+}
+
+export function updateWorkflowDraftStages(workflowId, stages) {
+  return apiRequest(`/admin/workflows/versions/${workflowId}/stages`, {
+    method: 'PUT',
+    body: { stages },
+  });
+}
+
+export function checkWorkflowDraft(workflowId) {
+  return apiRequest(`/admin/workflows/versions/${workflowId}/check`, { method: 'POST' });
+}
+
+export function publishWorkflowDraft(workflowId, payload) {
+  return apiRequest(`/admin/workflows/versions/${workflowId}/publish`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function discardWorkflowDraft(workflowId) {
+  return apiRequest(`/admin/workflows/versions/${workflowId}`, { method: 'DELETE' });
+}
+
 export function listCrossCollegeScopes() {
   return apiRequest('/admin/cross-college-scopes');
+}
+
+export function getCrossCollegeCoverage() {
+  return apiRequest('/admin/cross-college-scopes/coverage');
+}
+
+export function createCrossCollegeRule(payload) {
+  return apiRequest('/admin/cross-college-scopes', { method: 'POST', body: payload });
+}
+
+export function updateCrossCollegeRule(scopeId, payload) {
+  return apiRequest(`/admin/cross-college-scopes/${scopeId}`, { method: 'PATCH', body: payload });
+}
+
+export function setCrossCollegeRuleStatus(scopeId, status) {
+  return apiRequest(`/admin/cross-college-scopes/${scopeId}/status`, {
+    method: 'PATCH',
+    body: { status },
+  });
+}
+
+export function setupStandardKennedyRules(payload) {
+  return apiRequest('/admin/cross-college-scopes/kennedy-standard', {
+    method: 'POST',
+    body: payload,
+  });
 }
 
 export function listAdminOffices(params = {}) {

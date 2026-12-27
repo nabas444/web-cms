@@ -3207,10 +3207,80 @@ paths:
                         effectiveFrom: { type: string, format: date, nullable: true }
                         changeNote: { type: string, nullable: true }
         '404': { $ref: '#/components/responses/NotFound' }
+  /admin/workflows/{typeCode}/compare:
+    get:
+      tags: [Admin]
+      summary: Compare two versions of a clearance workflow
+      operationId: compareWorkflowVersions
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/TypeCode' }
+        - name: from
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: to
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Added, removed, changed, and unchanged stages between the two versions
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/workflows/{typeCode}/preview:
+    post:
+      tags: [Admin]
+      summary: Read-only route preview for a hypothetical student context (creates no data)
+      operationId: previewWorkflowRoute
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/TypeCode' }
+      responses:
+        '200':
+          description: Resolved offices, readiness status, and blockers without modifying the database
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/workflows/{typeCode}/drafts:
+    post:
+      tags: [Admin]
+      summary: Copy the active version or restore a retired version into a new editable DRAFT
+      operationId: createWorkflowDraft
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/TypeCode' }
+      responses:
+        '201':
+          description: Created workflow draft
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/workflows/versions/{workflowId}:
+    delete:
+      tags: [Admin]
+      summary: Discard an unpublished workflow DRAFT
+      operationId: discardWorkflowDraft
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/WorkflowId' }
+      responses:
+        '200':
+          description: Draft discarded
+        '409':
+          description: Cannot discard an ACTIVE or RETIRED workflow
+  /admin/workflows/versions/{workflowId}/stages:
+    put:
+      tags: [Admin]
+      summary: Replace or reorder stages on a DRAFT workflow version
+      operationId: updateWorkflowDraftStages
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/WorkflowId' }
+      responses:
+        '200':
+          description: Updated draft stages
+        '409':
+          description: Only DRAFT workflows can be edited
   /admin/workflows/versions/{workflowId}/check:
     post:
       tags: [Admin]
-      summary: Run publish readiness checks on a workflow version
+      summary: Run full pre-publish validation, stale-draft check, diff, and college readiness checks
       operationId: checkWorkflowDraft
       x-roles: [ROLE_SYSTEM_ADMIN]
       x-phase: 10
@@ -3218,27 +3288,90 @@ paths:
         - { $ref: '#/components/parameters/WorkflowId' }
       responses:
         '200':
-          description: Check results
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/WorkflowCheck' }
+          description: Check results including issues, diff, affectedColleges, and unreadyColleges
+  /admin/workflows/versions/{workflowId}/publish:
+    post:
+      tags: [Admin]
+      summary: Atomically publish a validated DRAFT workflow and retire the previous ACTIVE version
+      operationId: publishWorkflowDraft
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - { $ref: '#/components/parameters/WorkflowId' }
+      responses:
+        '200':
+          description: Published workflow version
+        '409':
+          description: Stale draft or unready colleges without explicit confirmation
   /admin/cross-college-scopes:
     get:
       tags: [Admin]
-      summary: Cross-college office scope rules
+      summary: Cross-college office scope rules with warnings and lookups
       operationId: listCrossCollegeScopes
       x-roles: [ROLE_SYSTEM_ADMIN]
       x-phase: 10
       responses:
         '200':
-          description: Rules
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/CrossCollegeScope' }
+          description: Enriched cross-college rules and lookups
+    post:
+      tags: [Admin]
+      summary: Create a cross-college routing rule
+      operationId: createCrossCollegeRule
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '201':
+          description: Created routing rule
+        '409':
+          description: Conflicting active rule or inactive office
+  /admin/cross-college-scopes/coverage:
+    get:
+      tags: [Admin]
+      summary: Live form x college routing coverage grid
+      operationId: getCrossCollegeCoverage
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200':
+          description: Coverage grid computed with routeResolver
+  /admin/cross-college-scopes/kennedy-standard:
+    post:
+      tags: [Admin]
+      summary: Preview or apply standard Kennedy Library routing rules
+      operationId: setupStandardKennedyRules
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      responses:
+        '200':
+          description: Preview or applied rules with affected colleges
+        '409':
+          description: No active cross-college Kennedy Library office exists
+  /admin/cross-college-scopes/{scopeId}:
+    patch:
+      tags: [Admin]
+      summary: Update a cross-college routing rule
+      operationId: updateCrossCollegeRule
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - name: scopeId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Updated routing rule
+        '409':
+          description: Conflicting active rule or invalid office
+  /admin/cross-college-scopes/{scopeId}/status:
+    patch:
+      tags: [Admin]
+      summary: Activate or deactivate a cross-college routing rule (never hard delete)
+      operationId: setCrossCollegeRuleStatus
+      x-roles: [ROLE_SYSTEM_ADMIN]
+      parameters:
+        - name: scopeId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Updated status
   /admin/settings:
     get:
       tags: [Admin]

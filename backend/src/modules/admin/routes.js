@@ -48,6 +48,13 @@ import {
   assignAdminOfficeOfficerSchema,
   removeAdminOfficeOfficerSchema,
   moveAdminOfficeOfficerSchema,
+  crossCollegeRuleSchema,
+  crossCollegeRuleStatusSchema,
+  setupKennedyRulesSchema,
+  previewWorkflowRouteSchema,
+  createWorkflowDraftSchema,
+  updateWorkflowDraftStagesSchema,
+  publishWorkflowDraftSchema,
 } from './schemas.js';
 import { decideAdminProposalSchema } from '../proposals/schemas.js';
 import {
@@ -103,8 +110,6 @@ import {
   setDisplayTitle,
   listWorkflows,
   getWorkflowDetail,
-  checkWorkflowDraft,
-  listCrossCollegeScopes,
   getPlatformSettings,
   updatePlatformSettings,
   listImports,
@@ -134,6 +139,25 @@ import {
   resendEmailLog,
 } from './usersService.js';
 import {
+  listCrossCollegeScopesEnriched,
+  createCrossCollegeRule,
+  updateCrossCollegeRule,
+  setCrossCollegeRuleStatus,
+  getCrossCollegeCoverageGrid,
+  setupStandardKennedyRules,
+} from './crossCollegeService.js';
+import {
+  compareWorkflowVersions,
+  previewWorkflowRoute,
+} from './workflowStudioService.js';
+import {
+  createWorkflowDraft,
+  updateWorkflowDraftStages,
+  checkWorkflowDraftDetailed,
+  publishWorkflowDraft,
+  discardWorkflowDraft,
+} from './workflowEditorService.js';
+import {
   MAX_IMPORT_FILE_BYTES,
   assertValidImportUpload,
   inspectUserImportFile,
@@ -157,6 +181,7 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
     'officeId',
     'assignmentId',
     'proposalId',
+    'scopeId',
     'auditId',
   ]);
   const sysLegacy = [ROLE_CODE.SYSTEM_ADMIN];
@@ -498,13 +523,91 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
 
   router.get('/workflows', ...workflowsGuard, wrap(() => listWorkflows()));
   router.get('/workflows/:typeCode', ...workflowsGuard, wrap((req) => getWorkflowDetail(req.params.typeCode)));
+  router.get(
+    '/workflows/:typeCode/compare',
+    ...workflowsGuard,
+    wrap((req) => {
+      const fromWorkflowId = Number(req.query.from);
+      const toWorkflowId = Number(req.query.to);
+      if (!Number.isInteger(fromWorkflowId) || fromWorkflowId <= 0 || !Number.isInteger(toWorkflowId) || toWorkflowId <= 0) {
+        throw Errors.validation('Provide valid positive integer "from" and "to" workflow version IDs.');
+      }
+      return compareWorkflowVersions(req.params.typeCode, { fromWorkflowId, toWorkflowId });
+    })
+  );
+  router.post(
+    '/workflows/:typeCode/preview',
+    ...workflowsGuard,
+    validateBody(previewWorkflowRouteSchema),
+    wrap((req) => previewWorkflowRoute(req.params.typeCode, req.body))
+  );
+  router.post(
+    '/workflows/:typeCode/drafts',
+    ...workflowsGuard,
+    validateBody(createWorkflowDraftSchema),
+    wrap(async (req) => ({
+      __status: 201,
+      __data: await createWorkflowDraft(req.auth, req.params.typeCode, req.body),
+    }))
+  );
+  router.put(
+    '/workflows/versions/:workflowId/stages',
+    ...workflowsGuard,
+    validateBody(updateWorkflowDraftStagesSchema),
+    wrap((req) => updateWorkflowDraftStages(req.auth, Number(req.params.workflowId), req.body))
+  );
   router.post(
     '/workflows/versions/:workflowId/check',
     ...workflowsGuard,
-    wrap((req) => checkWorkflowDraft(Number(req.params.workflowId)))
+    wrap((req) => checkWorkflowDraftDetailed(Number(req.params.workflowId)))
+  );
+  router.post(
+    '/workflows/versions/:workflowId/publish',
+    ...workflowsGuard,
+    validateBody(publishWorkflowDraftSchema),
+    wrap((req) => publishWorkflowDraft(req.auth, Number(req.params.workflowId), req.body))
+  );
+  router.delete(
+    '/workflows/versions/:workflowId',
+    ...workflowsGuard,
+    wrap((req) => discardWorkflowDraft(req.auth, Number(req.params.workflowId)))
   );
 
-  router.get('/cross-college-scopes', ...workflowsGuard, wrap(() => listCrossCollegeScopes()));
+  router.get('/cross-college-scopes', ...workflowsGuard, wrap(() => listCrossCollegeScopesEnriched()));
+  router.get(
+    '/cross-college-scopes/coverage',
+    ...workflowsGuard,
+    wrap(() => getCrossCollegeCoverageGrid())
+  );
+  router.post(
+    '/cross-college-scopes',
+    ...workflowsGuard,
+    validateBody(crossCollegeRuleSchema),
+    wrap(async (req) => ({
+      __status: 201,
+      __data: await createCrossCollegeRule(req.auth, req.body),
+    }))
+  );
+  router.patch(
+    '/cross-college-scopes/:scopeId',
+    ...workflowsGuard,
+    validateBody(crossCollegeRuleSchema),
+    wrap((req) => updateCrossCollegeRule(req.auth, Number(req.params.scopeId), req.body))
+  );
+  router.patch(
+    '/cross-college-scopes/:scopeId/status',
+    ...workflowsGuard,
+    validateBody(crossCollegeRuleStatusSchema),
+    wrap((req) =>
+      setCrossCollegeRuleStatus(req.auth, Number(req.params.scopeId), req.body)
+    )
+  );
+  router.post(
+    '/cross-college-scopes/kennedy-standard',
+    ...workflowsGuard,
+    validateBody(setupKennedyRulesSchema),
+    wrap((req) => setupStandardKennedyRules(req.auth, req.body))
+  );
 
   // ---- Office Management & Officer Assignment (System Admin — all colleges) ----
   router.get('/offices', ...collegesGuard, wrap((req) => listAdminOffices(req.query)));

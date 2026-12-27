@@ -336,3 +336,59 @@ export const moveAdminOfficeOfficerSchema = z.object({
   replacementUserId: z.number().int().positive().optional().nullable(),
   reason: z.string().trim().max(255).optional().nullable(),
 });
+
+export const crossCollegeRuleSchema = z.object({
+  officeId: z.number().int().positive(),
+  officeTypeId: z.number().int().positive(),
+  formTypeId: z.number().int().positive(),
+  appliesTo: z.enum(['ALL_COLLEGES', 'CAMPUS']),
+  campus: z.string().trim().max(60).optional().nullable(),
+});
+
+export const crossCollegeRuleStatusSchema = z.object({
+  status: z.enum(['ACTIVE', 'INACTIVE']),
+});
+
+export const setupKennedyRulesSchema = z.object({
+  dryRun: z.boolean().optional().default(true),
+  officeId: z.number().int().positive().optional().nullable(),
+});
+
+export const previewWorkflowRouteSchema = z.object({
+  collegeId: z.number().int().positive(),
+  departmentId: z.number().int().positive().optional().nullable(),
+  programId: z.number().int().positive().optional().nullable(),
+  isForeign: z.boolean().optional().default(false),
+  sponsorshipStatus: z
+    .enum(['GOVERNMENT_SPONSORED', 'SELF_SPONSORED', 'FOREIGN'])
+    .optional()
+    .nullable(),
+  workflowId: z.number().int().positive().optional().nullable(),
+});
+
+export const createWorkflowDraftSchema = z.object({
+  sourceWorkflowId: z.number().int().positive().optional().nullable(),
+});
+
+export const updateWorkflowDraftStagesSchema = z.object({
+  stages: z
+    .array(
+      z.object({
+        officeTypeId: z.number().int().positive(),
+        responsibleRoleId: z.number().int().positive(),
+        conditionType: z.enum(['ALWAYS', 'STUDENT_FLAG']).optional().default('ALWAYS'),
+        conditionField: z.string().trim().max(40).optional().nullable(),
+        conditionValue: z.string().trim().max(10).optional().nullable(),
+        isMandatory: z.boolean().optional().default(true),
+        isLockedLast: z.boolean().optional().default(false),
+        customTitle: z.string().trim().max(160).optional().nullable(),
+      })
+    )
+    .min(1)
+    .max(20),
+});
+
+export const publishWorkflowDraftSchema = z.object({
+  changeNote: z.string().trim().min(5, 'Provide a change note (at least 5 characters).').max(500),
+  confirmUnreadyColleges: z.boolean().optional().default(false),
+});

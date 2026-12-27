@@ -217,7 +217,8 @@ describe.skipIf(!dbReady)('Task 1: Dean of Students separate office & Lost ID v2
     );
     const formTypeId = Number(lostIdForm.form_type_id);
 
-    // Simulate a legacy v1 Lost ID workflow (stage 1 = STUDENT_SERVICES) as ACTIVE
+    // Simulate a pre-migration legacy v1 Lost ID workflow (stage 1 = STUDENT_SERVICES) as ACTIVE
+    await pool.query("DELETE FROM schema_migration WHERE version = '004'");
     await pool.query(
       "UPDATE workflow_definition SET status = 'RETIRED' WHERE form_type_id = ?",
       [formTypeId]

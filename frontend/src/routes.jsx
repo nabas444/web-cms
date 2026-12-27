@@ -51,11 +51,12 @@ import { AdminUserImportPage } from './features/system-admin/AdminUserImportPage
 import { AdminUserDetailPage } from './features/system-admin/AdminUserDetailPage.jsx';
 import { AdminAuditPage } from './features/system-admin/AdminAuditPage.jsx';
 import { AdminProposalsPage } from './features/system-admin/AdminProposalsPage.jsx';
+import { AdminCrossCollegePage } from './features/system-admin/AdminCrossCollegePage.jsx';
+import { AdminWorkflowsPage } from './features/system-admin/AdminWorkflowsPage.jsx';
+import { AdminWorkflowDetailPage } from './features/system-admin/AdminWorkflowDetailPage.jsx';
 import {
-  AdminCrossCollegePage,
   AdminRolesPage,
   AdminTitlesPage,
-  AdminWorkflowsPage,
 } from './features/system-admin/AdminManagementPages.jsx';
 import {
   AdminImportPage,
@@ -183,6 +184,7 @@ export function AppRoutes() {
           <Route path="/admin/roles" element={<AdminRolesPage />} />
           <Route path="/admin/titles" element={<AdminTitlesPage />} />
           <Route path="/admin/workflows" element={<AdminWorkflowsPage />} />
+          <Route path="/admin/workflows/:typeCode" element={<AdminWorkflowDetailPage />} />
           <Route path="/admin/cross-college" element={<AdminCrossCollegePage />} />
           <Route path="/admin/settings" element={<AdminSettingsPage />} />
           <Route path="/admin/import" element={<AdminImportPage />} />
