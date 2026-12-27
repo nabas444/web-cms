@@ -1,5 +1,6 @@
 import { getPool } from '../../db/pool.js';
 import { withTransaction } from '../../db/tx.js';
+import { logger } from '../../config/logger.js';
 import { configService } from '../../services/configService.js';
 import { generateGroundedAnswer } from '../../services/geminiService.js';
 import { toMysqlDatetime } from '../../utils/dates.js';
@@ -24,6 +25,21 @@ const INJECTION_PATTERNS = [
   /\bignore\s+(all\s+)?previous\s+instructions\b/i,
   /\bsystem\s+prompt\b/i,
 ];
+
+const PII_PATTERNS = [
+  /\b(?:UGR|GSR|PGR|ATR|ETS|RCD|NSR|EGR)\/\d{3,6}\/\d{2}\b/i,
+  /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
+  /(?:\+251|0)(?:9|7)\d{8}\b/,
+];
+
+/**
+ * Detects personal identifiers (AAU student number, email, phone) so they are
+ * never transmitted to the external LLM provider (BR-074).
+ */
+export function containsPersonalIdentifier(text) {
+  const s = String(text || '').trim();
+  return PII_PATTERNS.some((re) => re.test(s));
+}
 
 /**
  * Pure intent detector (BR-074, FR-129, UC-51, T-AI-04):
@@ -115,6 +131,22 @@ export async function archiveChatConversation(studentId, conversationId) {
   return { conversationId: Number(conversationId), status: 'ARCHIVED' };
 }
 
+async function incrementAtomicQuotaBucket(db, { bucketKey, windowStart, expiresAt }) {
+  try {
+    const [res] = await db.query(
+      `INSERT INTO rate_limit_bucket (bucket_key, window_start, hit_count, expires_at)
+       VALUES (?, ?, LAST_INSERT_ID(1), ?)
+       ON DUPLICATE KEY UPDATE hit_count = LAST_INSERT_ID(hit_count + 1)`,
+      [bucketKey, windowStart, expiresAt]
+    );
+    const count = Number(res?.insertId ?? 0);
+    return Number.isInteger(count) && count > 0 ? count : null;
+  } catch (err) {
+    if (err?.code === 'ER_NO_SUCH_TABLE') return null;
+    throw err;
+  }
+}
+
 async function checkUsageQuotas(db, studentId) {
   const [enabled, perMin, perDay, globalMin, globalDay] = await Promise.all([
     configService.get('chatbot.enabled', { db }),
@@ -131,7 +163,79 @@ async function checkUsageQuotas(db, studentId) {
     );
   }
 
-  const oneMinAgo = toMysqlDatetime(new Date(Date.now() - 60_000));
+  const perMinLimit = Number(perMin ?? 3);
+  const perDayLimit = Number(perDay ?? 30);
+  const globalMinLimit = Number(globalMin ?? 10);
+  const globalDayLimit = Number(globalDay ?? 400);
+
+  const nowMs = Date.now();
+  const minWindowStart = Math.floor(nowMs / 60_000) * 60_000;
+  const minExpiresAt = toMysqlDatetime(new Date(minWindowStart + 65_000));
+  const dayStartDate = new Date(nowMs);
+  dayStartDate.setUTCHours(0, 0, 0, 0);
+  const dayWindowStart = dayStartDate.getTime();
+  const dayExpiresAt = toMysqlDatetime(new Date(dayWindowStart + 24 * 60 * 60_000 + 60_000));
+
+  // Atomic quota reservation BEFORE calling Gemini (prevents Promise.all burst bypass)
+  const atomicStudentMin = await incrementAtomicQuotaBucket(db, {
+    bucketKey: `ai:u:${studentId}:min`,
+    windowStart: minWindowStart,
+    expiresAt: minExpiresAt,
+  });
+
+  if (atomicStudentMin !== null) {
+    if (atomicStudentMin > perMinLimit) {
+      throw Object.assign(
+        Errors.conflict(
+          ERROR_CODES.AI_QUOTA_EXCEEDED,
+          'You have reached the per-minute assistant limit. Please wait a moment and try again.'
+        ),
+        { status: 429 }
+      );
+    }
+
+    const atomicStudentDay = await incrementAtomicQuotaBucket(db, {
+      bucketKey: `ai:u:${studentId}:day`,
+      windowStart: dayWindowStart,
+      expiresAt: dayExpiresAt,
+    });
+    if (atomicStudentDay !== null && atomicStudentDay > perDayLimit) {
+      throw Object.assign(
+        Errors.conflict(
+          ERROR_CODES.AI_QUOTA_EXCEEDED,
+          'You have reached your daily assistant question limit. Visit the Help page or contact your college office.'
+        ),
+        { status: 429 }
+      );
+    }
+
+    const atomicGlobalMin = await incrementAtomicQuotaBucket(db, {
+      bucketKey: 'ai:global:min',
+      windowStart: minWindowStart,
+      expiresAt: minExpiresAt,
+    });
+    const atomicGlobalDay = await incrementAtomicQuotaBucket(db, {
+      bucketKey: 'ai:global:day',
+      windowStart: dayWindowStart,
+      expiresAt: dayExpiresAt,
+    });
+    if (
+      (atomicGlobalMin !== null && atomicGlobalMin > globalMinLimit) ||
+      (atomicGlobalDay !== null && atomicGlobalDay > globalDayLimit)
+    ) {
+      throw Object.assign(
+        Errors.conflict(
+          ERROR_CODES.AI_UNAVAILABLE,
+          'The AI Clearance Assistant is busy right now. Please check the Help page or try again shortly.'
+        ),
+        { status: 503 }
+      );
+    }
+    return;
+  }
+
+  // Fallback when rate_limit_bucket table is unavailable (e.g. minimal unit-test mocks)
+  const oneMinAgo = toMysqlDatetime(new Date(nowMs - 60_000));
   const [[studentCounts]] = await db.query(
     `SELECT
        SUM(requested_at >= ?) AS last_min,
@@ -140,7 +244,7 @@ async function checkUsageQuotas(db, studentId) {
      WHERE user_id = ? AND kind = 'CHAT' AND request_date = CURDATE()`,
     [oneMinAgo, studentId]
   );
-  if (Number(studentCounts?.last_min ?? 0) >= Number(perMin ?? 3)) {
+  if (Number(studentCounts?.last_min ?? 0) >= perMinLimit) {
     throw Object.assign(
       Errors.conflict(
         ERROR_CODES.AI_QUOTA_EXCEEDED,
@@ -149,7 +253,7 @@ async function checkUsageQuotas(db, studentId) {
       { status: 429 }
     );
   }
-  if (Number(studentCounts?.today_cnt ?? 0) >= Number(perDay ?? 30)) {
+  if (Number(studentCounts?.today_cnt ?? 0) >= perDayLimit) {
     throw Object.assign(
       Errors.conflict(
         ERROR_CODES.AI_QUOTA_EXCEEDED,
@@ -168,8 +272,8 @@ async function checkUsageQuotas(db, studentId) {
     [oneMinAgo]
   );
   if (
-    Number(globalCounts?.last_min ?? 0) >= Number(globalMin ?? 10) ||
-    Number(globalCounts?.today_cnt ?? 0) >= Number(globalDay ?? 400)
+    Number(globalCounts?.last_min ?? 0) >= globalMinLimit ||
+    Number(globalCounts?.today_cnt ?? 0) >= globalDayLimit
   ) {
     throw Object.assign(
       Errors.conflict(
@@ -269,6 +373,14 @@ export async function sendStudentChatMessage(
     redirectPath = '/student/requests';
     answerText =
       'For your privacy, the assistant does not access your personal clearance records. Open your Status Tracking page (/student/requests) to view live approval progress and any return reasons.';
+  } else if (containsPersonalIdentifier(questionText)) {
+    // BR-074: NEVER forward student IDs, emails, or phone numbers to the external LLM provider
+    intent = 'STATUS_REDIRECT';
+    outcome = 'STATUS_REDIRECT';
+    usageOutcome = 'STATUS_REDIRECT';
+    redirectPath = '/student/requests';
+    answerText =
+      'For your privacy, please do not include personal student IDs, email addresses, or phone numbers in assistant questions. Ask general procedure questions here, or check your Status Tracking page (/student/requests) for your personal records.';
   } else if (isWorkflowMutationAttempt(questionText)) {
     // BR-072 / FR-130: informational only
     intent = 'GENERAL';
@@ -333,11 +445,22 @@ export async function sendStudentChatMessage(
          VALUES (?, 'CHAT', ?, 1, ?, ?, ?, ?, 1)`,
         [studentId, toMysqlDatetime(new Date()), Date.now() - startedAt, usageOutcome, errorCategory, providerStatus]
       );
+      logger.warn('AI assistant provider call failed', {
+        studentId,
+        errorCategory,
+        providerStatus,
+        code: err?.code || null,
+      });
+      const safeClientMessage =
+        providerStatus === 429
+          ? 'The AI Clearance Assistant is receiving too many requests right now. Please try again in a minute or visit the Help page (/help).'
+          : err?.isTimeout
+            ? 'The AI Clearance Assistant took too long to respond. Please try again or visit the Help page (/help).'
+            : 'The AI Clearance Assistant is temporarily unavailable. Please visit the Help page (/help) or contact your college office.';
       throw Object.assign(
         Errors.conflict(
           providerStatus === 429 ? ERROR_CODES.AI_QUOTA_EXCEEDED : ERROR_CODES.AI_UNAVAILABLE,
-          err.message ||
-            'The AI Clearance Assistant is temporarily unavailable. Please visit the Help page (/help) or contact your college office.'
+          safeClientMessage
         ),
         { status: providerStatus === 429 ? 429 : 503 }
       );
