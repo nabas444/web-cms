@@ -207,10 +207,13 @@ describe('Role-Based First-Time Welcome Emails', () => {
         markSignIn: (uid, opts) => markSignIn(uid, opts, db),
         getInactivityMinutes: async () => 30,
         resolveRoleTitles: async () => new Map(),
+        createUserSession: async () => ({ sessionId: 1 }),
+        safeWriteAudit: async () => null,
         sendWelcomeEmail: (payload, opts) =>
           sendFirstTimeWelcomeEmail(payload, {
             ...opts,
             retryDelaysMs: [],
+            safeWriteAuditFn: async () => null,
             sendEmailFn: async (msg) => {
               sentMessages.push(msg);
               return { delivered: true, mode: 'smtp', messageId: '<msg-student-1>' };
@@ -334,10 +337,13 @@ describe('Role-Based First-Time Welcome Emails', () => {
         markSignIn: (uid, opts) => markSignIn(uid, opts, db),
         getInactivityMinutes: async () => 30,
         resolveRoleTitles: async () => new Map(),
+        createUserSession: async () => ({ sessionId: 1 }),
+        safeWriteAudit: async () => null,
         sendWelcomeEmail: (payload, opts) =>
           sendFirstTimeWelcomeEmail(payload, {
             ...opts,
             retryDelaysMs: [],
+            safeWriteAuditFn: async () => null,
             sendEmailFn: async (msg) => {
               sentMessages.push(msg);
               return { delivered: true, mode: 'smtp', messageId: '<msg-ca-1>' };
@@ -390,10 +396,13 @@ describe('Role-Based First-Time Welcome Emails', () => {
         markSignIn: (uid, opts) => markSignIn(uid, opts, db),
         getInactivityMinutes: async () => 30,
         resolveRoleTitles: async () => new Map(),
+        createUserSession: async () => ({ sessionId: 1 }),
+        safeWriteAudit: async () => null,
         sendWelcomeEmail: (payload, opts) =>
           sendFirstTimeWelcomeEmail(payload, {
             ...opts,
             retryDelaysMs: [],
+            safeWriteAuditFn: async () => null,
             sendEmailFn: async (msg) => {
               sentMessages.push(msg);
               return { delivered: true, mode: 'smtp', messageId: '<msg-sa-1>' };
@@ -560,10 +569,13 @@ describe('Role-Based First-Time Welcome Emails', () => {
         markSignIn: (uid, opts) => markSignIn(uid, opts, dbA),
         getInactivityMinutes: async () => 30,
         resolveRoleTitles: async () => new Map(),
+        createUserSession: async () => ({ sessionId: 1 }),
+        safeWriteAudit: async () => null,
         sendWelcomeEmail: (payload, opts) =>
           sendFirstTimeWelcomeEmail(payload, {
             ...opts,
             retryDelaysMs: [0, 0],
+            safeWriteAuditFn: async () => null,
             sendEmailFn: alwaysFail,
           }),
       },
@@ -583,7 +595,7 @@ describe('Role-Based First-Time Welcome Emails', () => {
 
     const outcomeB = await sendFirstTimeWelcomeEmail(
       { user: record.user, primaryAssignment: record.assignments[0] },
-      { env: TEST_ENV, retryDelaysMs: [0, 0], sendEmailFn: transientThenOk }
+      { env: TEST_ENV, retryDelaysMs: [0, 0], safeWriteAuditFn: async () => null, sendEmailFn: transientThenOk }
     );
     expect(outcomeB.sent).toBe(true);
     expect(outcomeB.attempts).toBe(2);
@@ -597,7 +609,7 @@ describe('Role-Based First-Time Welcome Emails', () => {
       );
     const outcomeC = await sendFirstTimeWelcomeEmail(
       { user: record.user, primaryAssignment: record.assignments[0] },
-      { env: TEST_ENV, retryDelaysMs: [0, 0], sendEmailFn: domainReject }
+      { env: TEST_ENV, retryDelaysMs: [0, 0], safeWriteAuditFn: async () => null, sendEmailFn: domainReject }
     );
     expect(outcomeC.sent).toBe(false);
     expect(outcomeC.attempts).toBe(1);

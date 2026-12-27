@@ -79,7 +79,9 @@ export function createRateLimiter({
 
         if (hitCount > max) {
           const retrySec = Math.max(1, Math.ceil((windowStart + windowMs - now) / 1000));
-          res.setHeader('Retry-After', String(retrySec));
+          if (typeof res?.setHeader === 'function') {
+            res.setHeader('Retry-After', String(retrySec));
+          }
           return next(
             new AppError(429, ERROR_CODES.RATE_LIMITED, 'Too many requests. Please try again shortly.')
           );
@@ -101,7 +103,9 @@ export function createRateLimiter({
     if (timestamps.length >= max) {
       const oldest = timestamps[0] || now;
       const retrySec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
-      res.setHeader('Retry-After', String(retrySec));
+      if (typeof res?.setHeader === 'function') {
+        res.setHeader('Retry-After', String(retrySec));
+      }
       return next(
         new AppError(429, ERROR_CODES.RATE_LIMITED, 'Too many requests. Please try again shortly.')
       );
