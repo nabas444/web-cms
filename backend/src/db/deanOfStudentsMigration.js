@@ -106,37 +106,62 @@ export async function migrateLostIdWorkflowToDeanOfStudents(db) {
   }
   const formTypeId = Number(lostIdForm.form_type_id);
 
-  // Ensure active cross-college Library office has an ACTIVE LOST_ID ALL_COLLEGES scope rule
-  // if no active LOST_ID LIBRARY cross_college_scope exists yet.
+  // Ensure active cross-college Library office has ACTIVE ALL_COLLEGES scope rules for
+  // BOTH LOST_ID and GRADUATE if none exists yet, and label the Graduate LIBRARY stage
+  // "Library Chief of Circulation" when not explicitly customized by an admin.
   const [libOtRows] = await db.query(
     "SELECT office_type_id FROM office_type WHERE type_code = 'LIBRARY' LIMIT 1"
   );
   const libOt = Array.isArray(libOtRows) ? libOtRows[0] : null;
   if (libOt) {
-    const [existingCcsRows] = await db.query(
-      `SELECT scope_id
-         FROM cross_college_scope
-        WHERE form_type_id = ? AND office_type_id = ? AND applies_to = 'ALL_COLLEGES' AND status = 'ACTIVE'
+    const libOtId = Number(libOt.office_type_id);
+    const [crossLibRows] = await db.query(
+      `SELECT office_id
+         FROM office
+        WHERE office_type_id = ? AND scope_type = 'CROSS_COLLEGE' AND status = 'ACTIVE'
+        ORDER BY office_id ASC
         LIMIT 1`,
-      [formTypeId, Number(libOt.office_type_id)]
+      [libOtId]
     );
-    const existingCcs = Array.isArray(existingCcsRows) ? existingCcsRows[0] : null;
-    if (!existingCcs) {
-      const [crossLibRows] = await db.query(
-        `SELECT office_id
-           FROM office
-          WHERE office_type_id = ? AND scope_type = 'CROSS_COLLEGE' AND status = 'ACTIVE'
-          ORDER BY office_id ASC
-          LIMIT 1`,
-        [Number(libOt.office_type_id)]
-      );
-      const crossLib = Array.isArray(crossLibRows) ? crossLibRows[0] : null;
+    const crossLib = Array.isArray(crossLibRows) ? crossLibRows[0] : null;
+
+    const [targetFormRows] = await db.query(
+      "SELECT form_type_id, type_code FROM form_type WHERE type_code IN ('LOST_ID', 'GRADUATE')"
+    );
+    const targetForms = Array.isArray(targetFormRows) ? targetFormRows : [];
+
+    for (const tf of targetForms) {
+      const tfId = Number(tf.form_type_id);
       if (crossLib) {
+        const [existingCcsRows] = await db.query(
+          `SELECT scope_id
+             FROM cross_college_scope
+            WHERE form_type_id = ? AND office_type_id = ? AND applies_to = 'ALL_COLLEGES' AND status = 'ACTIVE'
+            LIMIT 1`,
+          [tfId, libOtId]
+        );
+        const existingCcs = Array.isArray(existingCcsRows) ? existingCcsRows[0] : null;
+        if (!existingCcs) {
+          await db.query(
+            `INSERT INTO cross_college_scope (office_id, form_type_id, office_type_id, applies_to, campus, status)
+             VALUES (?, ?, ?, 'ALL_COLLEGES', NULL, 'ACTIVE')
+             ON DUPLICATE KEY UPDATE status = 'ACTIVE'`,
+            [Number(crossLib.office_id), tfId, libOtId]
+          );
+        }
+      }
+
+      if (tf.type_code === 'GRADUATE') {
         await db.query(
-          `INSERT INTO cross_college_scope (office_id, form_type_id, office_type_id, applies_to, campus, status)
-           VALUES (?, ?, ?, 'ALL_COLLEGES', NULL, 'ACTIVE')
-           ON DUPLICATE KEY UPDATE status = 'ACTIVE'`,
-          [Number(crossLib.office_id), formTypeId, Number(libOt.office_type_id)]
+          `UPDATE workflow_stage ws
+             JOIN workflow_definition wd ON wd.workflow_id = ws.workflow_id
+              SET ws.title_en = 'Library Chief of Circulation'
+            WHERE wd.form_type_id = ?
+              AND wd.status = 'ACTIVE'
+              AND wd.published_by IS NULL
+              AND ws.office_type_id = ?
+              AND ws.title_en IS NULL`,
+          [tfId, libOtId]
         );
       }
     }

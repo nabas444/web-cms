@@ -283,6 +283,15 @@ describe.skipIf(!dbReady)('Workflow Studio Phase 1: Cross-College Offices (live 
       'SELECT task_id, office_id FROM clearance_task ORDER BY task_id ASC'
     );
 
+    // Ensure 6 Kilo college (CSS) has a college-level Library office so activating the 6 Kilo
+    // Kennedy rule visibly shifts CSS's Undergraduate/Evening routing in affectedColleges.
+    const [[cssCol]] = await pool.query("SELECT college_id FROM college WHERE code = 'CSS' LIMIT 1");
+    await pool.query(
+      `INSERT INTO office (college_id, office_type_id, scope_type, title_en, status, effective_from)
+       VALUES (?, ?, 'COLLEGE', 'CSS College Library', 'ACTIVE', CURDATE())`,
+      [Number(cssCol.college_id), libOtId]
+    );
+
     // Deactivate all existing LIBRARY cross_college_scope rules so preview shows real changes
     await pool.query(
       "UPDATE cross_college_scope SET status = 'INACTIVE' WHERE office_type_id = ?",

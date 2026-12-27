@@ -694,7 +694,7 @@ export function AdminOfficesPage() {
             <InfoBanner tone="info">
               {scopeType === 'CROSS_COLLEGE'
                 ? 'Cross-college Library (located at 6 Kilo) serves students from all colleges for Lost Student ID and Graduate clearance, and 6 Kilo colleges for Undergraduate and Evening clearance.'
-                : 'College-level Library serves only students in the selected college for Undergraduate and Evening clearance. Lost Student ID requests always route to the cross-college Library Chief of Circulation.'}
+                : 'College-level Library serves only students in the selected college for Undergraduate and Evening clearance. Lost Student ID and Graduate requests always route to the cross-college Library Chief of Circulation.'}
             </InfoBanner>
           )}
           {scopeType === 'COLLEGE' && (
