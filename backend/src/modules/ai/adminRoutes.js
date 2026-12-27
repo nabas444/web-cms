@@ -4,6 +4,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
+import { registerPositiveIntParams } from '../../middleware/validateParams.js';
 import {
   createKnowledgeDocSchema,
   approveKnowledgeVersionSchema,
@@ -22,6 +23,7 @@ import {
 
 export function buildAiAdminRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
+  registerPositiveIntParams(router, ['documentId', 'versionId']);
   const sysAdmin = [
     sessionMiddleware,
     requirePermission('MANAGE_KNOWLEDGE_BASE', { legacyRoles: [ROLE_CODE.SYSTEM_ADMIN], env }),

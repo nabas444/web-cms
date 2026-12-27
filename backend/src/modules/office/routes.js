@@ -3,6 +3,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
+import { registerPositiveIntParams } from '../../middleware/validateParams.js';
 import { approveTaskSchema, returnTaskSchema } from './schemas.js';
 import {
   getOfficeDashboard,
@@ -22,6 +23,7 @@ import {
 
 export function buildOfficeRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
+  registerPositiveIntParams(router, ['taskId', 'requestId']);
   const viewQueue = [
     sessionMiddleware,
     requirePermission('VIEW_TASK_QUEUE', { legacyRoles: ['OFFICE_ROLES'], env }),

@@ -3,6 +3,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
+import { registerPositiveIntParams } from '../../middleware/validateParams.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 import {
   remindOfficeSchema,
@@ -65,6 +66,16 @@ import {
 
 export function buildCollegeRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
+  registerPositiveIntParams(router, [
+    'requestId',
+    'taskId',
+    'entityId',
+    'officeId',
+    'userId',
+    'assignmentId',
+    'proposalId',
+    'recordId',
+  ]);
   const collegeLegacy = [ROLE_CODE.COLLEGE_ADMIN];
   const monitorGuard = [
     sessionMiddleware,

@@ -4,6 +4,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
+import { registerPositiveIntParams } from '../../middleware/validateParams.js';
 import { createRateLimiter } from '../../middleware/rateLimit.js';
 import {
   createValidatedImportBatch,
@@ -143,6 +144,21 @@ import {
 
 export function buildAdminRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
+  registerPositiveIntParams(router, [
+    'collegeId',
+    'departmentId',
+    'programId',
+    'entityId',
+    'batchId',
+    'userId',
+    'emailLogId',
+    'roleId',
+    'workflowId',
+    'officeId',
+    'assignmentId',
+    'proposalId',
+    'auditId',
+  ]);
   const sysLegacy = [ROLE_CODE.SYSTEM_ADMIN];
   const permGuard = (codes) => [
     sessionMiddleware,

@@ -4,6 +4,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { requireSession } from '../../middleware/session.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { validateBody } from '../../middleware/validate.js';
+import { registerPositiveIntParams } from '../../middleware/validateParams.js';
 import { createRateLimiter } from '../../middleware/rateLimit.js';
 import {
   archiveChatConversation,
@@ -23,6 +24,7 @@ const sendMsgSchema = z.object({
 
 export function buildAiStudentRouter({ sessionMiddleware = requireSession, env = null } = {}) {
   const router = Router();
+  registerPositiveIntParams(router, ['conversationId']);
   const studentOnly = [
     sessionMiddleware,
     requirePermission('USE_AI_ASSISTANT', { legacyRoles: [ROLE_CODE.STUDENT], env }),
