@@ -3,19 +3,13 @@ import { getPool } from '../../db/pool.js';
 import { withTransaction } from '../../db/tx.js';
 import { writeAudit } from '../../services/auditService.js';
 import { parsePagination, paginatedResult } from '../../utils/pagination.js';
+import { buildCsv as buildFormulaSafeCsv } from '../../utils/csv.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 
 export const MAX_BULK_STATUS_IDS = 100;
 
-function csvCell(val) {
-  const s = val === null || val === undefined ? '' : String(val);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 function buildCsv(headers, rows) {
-  const head = headers.map(csvCell).join(',');
-  const body = rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
-  return `${head}\r\n${body}`;
+  return buildFormulaSafeCsv(headers, rows, { bom: false });
 }
 
 async function hasTable(db, tableName) {

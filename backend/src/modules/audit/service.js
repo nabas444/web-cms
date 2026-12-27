@@ -2,6 +2,7 @@ import { ROLE_CODE } from '../../config/constants.js';
 import { getPool } from '../../db/pool.js';
 import { safeWriteAudit } from '../../services/auditService.js';
 import { parsePagination, paginatedResult } from '../../utils/pagination.js';
+import { buildCsv } from '../../utils/csv.js';
 import { Errors, ERROR_CODES } from '../../utils/errors.js';
 
 const MAX_GLOBAL_EXPORT_ROWS = 5000;
@@ -180,17 +181,6 @@ function buildSafeSummary(action, detail, referenceNo = null, { includeAdminFiel
     parts.push(`+${detail.collapsedAttempts} earlier repeat(s)`);
   }
   return parts.join(' · ') || null;
-}
-
-function csvCell(val) {
-  const s = val === null || val === undefined ? '' : String(val);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-function buildCsv(headers, rows) {
-  const head = headers.map(csvCell).join(',');
-  const body = rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
-  return `\uFEFF${head}\r\n${body}`;
 }
 
 function resolveDateBounds(query = {}) {

@@ -22,19 +22,9 @@ import {
   Toast,
 } from '../../design-system/components/index.js';
 import { Icons } from '../../design-system/icons.js';
+import { escapeCsvCell } from '../../design-system/utils/csvExport.js';
 
 const APPROVING_CODES = new Set(['APPROVE_RETURN_TASK', 'VERIFY_PAYMENT_1', 'VERIFY_PAYMENT_2']);
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
-
-function neutralizeCsvCell(value) {
-  if (value === null || value === undefined) return '';
-  const raw = String(value);
-  const safe = FORMULA_PREFIX.test(raw) ? `'${raw}` : raw;
-  if (/[",\r\n]/.test(safe)) {
-    return `"${safe.replace(/"/g, '""')}"`;
-  }
-  return safe;
-}
 
 export function buildRolesCsv(roles) {
   const headers = [
@@ -45,7 +35,7 @@ export function buildRolesCsv(roles) {
     'Permission Count',
     'Permissions',
   ];
-  const lines = [headers.map(neutralizeCsvCell).join(',')];
+  const lines = [headers.map(escapeCsvCell).join(',')];
   for (const r of roles) {
     const permNames = (r.permissions || []).map((p) => p.label || p.code).join('; ');
     lines.push(
@@ -57,7 +47,7 @@ export function buildRolesCsv(roles) {
         (r.permissions || []).length,
         permNames,
       ]
-        .map(neutralizeCsvCell)
+        .map(escapeCsvCell)
         .join(',')
     );
   }

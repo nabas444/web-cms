@@ -1,10 +1,15 @@
 /**
  * RFC-4180 CSV serializer and browser download helper for tables and charts.
+ * Neutralizes spreadsheet formula injection (leading =, +, -, @, TAB, CR, or whitespace + formula).
  */
+const FORMULA_INJECTION_RE = /^[=+\-@\t\r]|^\s+[=+\-@]/;
 
-function escapeCell(value) {
+export function escapeCsvCell(value) {
   if (value === null || value === undefined) return '';
-  const str = String(value);
+  let str = String(value);
+  if (FORMULA_INJECTION_RE.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -17,8 +22,8 @@ function escapeCell(value) {
  * @returns {string}
  */
 export function buildCsv(columns, rows) {
-  const header = columns.map((c) => escapeCell(c.label)).join(',');
-  const body = rows.map((row) => columns.map((c) => escapeCell(row[c.key])).join(','));
+  const header = columns.map((c) => escapeCsvCell(c.label)).join(',');
+  const body = rows.map((row) => columns.map((c) => escapeCsvCell(row[c.key])).join(','));
   return [header, ...body].join('\r\n');
 }
 
