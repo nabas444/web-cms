@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'fix/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-test-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-test-password
+          MYSQL_DATABASE: aau_clearance_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-test-password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint backend and frontend
+        run: npm run lint
+
+      - name: Run backend unit and live MySQL integration tests (fail if DB tests skip)
+        env:
+          NODE_ENV: test
+          CI: 'true'
+          REQUIRE_DB_TESTS: 'true'
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ci-test-password
+          DB_NAME: aau_clearance_test
+          DB_NAME_TEST: aau_clearance_test
+          EMAIL_MODE: console
+          SESSION_JWT_SECRET: ci-only-secret-key-at-least-32-characters-long
+        run: npm --workspace=backend test
+
+      - name: Run frontend unit tests
+        run: npm --workspace=frontend test
+
+      - name: Build frontend production bundle
+        run: npm run build
