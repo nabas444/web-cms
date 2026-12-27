@@ -93,6 +93,11 @@ export function RequestDetailPage() {
           : 'info';
 
   const activeStage = route.find((s) => s.state === 'PENDING' || s.state === 'RETURNED') || null;
+  const needsPayment1 = payments?.some(
+    (p) =>
+      p.paymentCode === 'WOREDA_POLICE' &&
+      ['AWAITING_EVIDENCE', 'RETURNED'].includes(p.verificationStatus)
+  );
   const needsPayment2 = payments?.some(
     (p) =>
       p.paymentCode === 'ID_REPLACEMENT' &&
@@ -131,6 +136,14 @@ export function RequestDetailPage() {
                 className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle"
               >
                 Show at gate
+              </Link>
+            )}
+            {needsPayment1 && (
+              <Link
+                to={`/student/requests/${requestId}/payment/WOREDA_POLICE`}
+                className="inline-flex min-h-[38px] items-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-hover"
+              >
+                Update police receipt
               </Link>
             )}
             {needsPayment2 && (

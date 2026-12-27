@@ -73,8 +73,18 @@ export async function getMyRequestDetail(requestId, studentId) {
   const bundle = await findStudentRequestFull(requestId, studentId);
   if (!bundle) throw Errors.notFound();
 
-  const { reqRow, latestVer, fields, tasks, files, history, hasDecisions, completionDocumentId, returnInfo } =
-    bundle;
+  const {
+    reqRow,
+    latestVer,
+    fields,
+    documentRequirements = [],
+    tasks,
+    files,
+    history,
+    hasDecisions,
+    completionDocumentId,
+    returnInfo,
+  } = bundle;
 
   const fieldData =
     typeof latestVer?.field_data === 'string'
@@ -115,6 +125,13 @@ export async function getMyRequestDetail(requestId, studentId) {
       maxLength: f.max_length ? Number(f.max_length) : null,
       showInReview: Boolean(f.show_in_review),
       help: f.help_en ?? null,
+    })),
+    documentRequirements: documentRequirements.map((dr) => ({
+      requirementId: Number(dr.requirement_id),
+      requirementKey: dr.requirement_key,
+      label: dr.label_en,
+      isRequired: Boolean(dr.is_required),
+      sortOrder: Number(dr.sort_order),
     })),
     documents: files.map((f) => ({
       fileId: Number(f.file_id),

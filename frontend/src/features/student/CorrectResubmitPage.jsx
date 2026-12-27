@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { getMyRequest, resubmitRequest } from '../../api/endpoints/requests.js';
+import { getMyPayments, getMyRequest, resubmitRequest } from '../../api/endpoints/requests.js';
 import {
   Button,
   Card,
@@ -13,6 +13,7 @@ import {
 } from '../../design-system/components/index.js';
 import { DynamicForm } from './components/DynamicForm.jsx';
 import { DocumentUploader } from './components/DocumentUploader.jsx';
+import { PaymentEvidenceForm } from './components/PaymentEvidenceForm.jsx';
 
 /**
  * Correct & resubmit page (/student/requests/:requestId/correct, STU-52 / M-22).
@@ -29,6 +30,12 @@ export function CorrectResubmitPage() {
   const { data: req, isLoading, error, refetch } = useQuery({
     queryKey: ['my-request', requestId],
     queryFn: () => getMyRequest(requestId),
+  });
+
+  const { data: payments, refetch: refetchPayments } = useQuery({
+    queryKey: ['my-payments', requestId],
+    queryFn: () => getMyPayments(requestId),
+    enabled: req?.typeCode === 'LOST_ID',
   });
 
   useEffect(() => {
@@ -60,8 +67,12 @@ export function CorrectResubmitPage() {
     }
   }
 
+  const actionablePayments = (payments || []).filter((p) =>
+    ['AWAITING_EVIDENCE', 'RETURNED'].includes(p.verificationStatus)
+  );
+
   return (
-    <form onSubmit={handleResubmit} className="space-y-6">
+    <div className="space-y-6">
       <PageHeader
         title="Correct & Resubmit"
         breadcrumbs={[
@@ -83,10 +94,33 @@ export function CorrectResubmitPage() {
       )}
       {submitError && <InfoBanner tone="danger">{submitError}</InfoBanner>}
 
-      <Card
-        title="Requested corrections"
-        subtitle="Only items flagged by the returning office are unlocked."
-      >
+      {actionablePayments.map((payment) => (
+        <Card
+          key={payment.paymentCode}
+          title={
+            payment.paymentCode === 'WOREDA_POLICE'
+              ? 'Update Woreda / Sub-city Police Receipt (Payment 1)'
+              : payment.label || 'Update payment receipt'
+          }
+          subtitle={
+            payment.verificationStatus === 'RETURNED'
+              ? 'Your previous receipt was returned. Upload a corrected receipt before resubmitting.'
+              : 'Attach your payment receipt before resubmitting.'
+          }
+        >
+          <PaymentEvidenceForm
+            requestId={requestId}
+            payment={payment}
+            onSaved={refetchPayments}
+          />
+        </Card>
+      ))}
+
+      <form onSubmit={handleResubmit} className="space-y-6">
+        <Card
+          title="Requested corrections"
+          subtitle="Only items flagged by the returning office are unlocked."
+        >
         <DynamicForm
           fields={req.fields}
           values={values}
@@ -99,6 +133,8 @@ export function CorrectResubmitPage() {
         <DocumentUploader
           requestId={requestId}
           documents={req.documents}
+          documentRequirements={req.documentRequirements || []}
+          allowRemove={req.status === 'DRAFT'}
           onUpdated={refetch}
         />
       </Card>
@@ -121,6 +157,7 @@ export function CorrectResubmitPage() {
           Resubmit to {req.returnInfo?.officeTitle || 'office'}
         </Button>
       </div>
-    </form>
+      </form>
+    </div>
   );
 }

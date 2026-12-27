@@ -64,6 +64,8 @@ export function RequestPart2Page() {
         <DocumentUploader
           requestId={requestId}
           documents={req.documents}
+          documentRequirements={req.documentRequirements || []}
+          allowRemove={req.status === 'DRAFT'}
           onUpdated={refetch}
         />
       </Card>
