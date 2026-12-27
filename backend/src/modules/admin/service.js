@@ -42,13 +42,29 @@ export function validateWorkflowStagesForPublish(stages = []) {
 }
 
 /**
- * Pure validation for reminder/overdue settings: overdueAfterDays must strictly exceed reminderAfterDays.
+ * Pure validation for reminder/overdue settings: overdueAfterDays must strictly exceed reminderAfterDays,
+ * including on partial updates merged with current stored values.
  */
-export function validatePlatformSettingsPayload(body = {}) {
+export function validatePlatformSettingsPayload(body = {}, current = {}) {
+  const effectiveReminder =
+    body.reminderAfterDays !== undefined
+      ? Number(body.reminderAfterDays)
+      : current.reminderAfterDays !== undefined
+        ? Number(current.reminderAfterDays)
+        : undefined;
+  const effectiveOverdue =
+    body.overdueAfterDays !== undefined
+      ? Number(body.overdueAfterDays)
+      : current.overdueAfterDays !== undefined
+        ? Number(current.overdueAfterDays)
+        : undefined;
+
   if (
-    body.reminderAfterDays !== undefined &&
-    body.overdueAfterDays !== undefined &&
-    Number(body.overdueAfterDays) <= Number(body.reminderAfterDays)
+    effectiveReminder !== undefined &&
+    effectiveOverdue !== undefined &&
+    Number.isFinite(effectiveReminder) &&
+    Number.isFinite(effectiveOverdue) &&
+    effectiveOverdue <= effectiveReminder
   ) {
     throw Errors.validation('Overdue threshold must be greater than reminder threshold.', [
       { field: 'overdueAfterDays', message: 'Must exceed reminderAfterDays.' },
@@ -1184,8 +1200,23 @@ export async function getPlatformSettings() {
   };
 }
 
-export async function updatePlatformSettings(auth, body) {
-  validatePlatformSettingsPayload(body);
+export async function updatePlatformSettings(
+  auth,
+  body,
+  { db = getPool(), runTx = withTransaction } = {}
+) {
+  let current = {};
+  if (body.reminderAfterDays !== undefined || body.overdueAfterDays !== undefined) {
+    const [curReminder, curOverdue] = await Promise.all([
+      configService.get('reminder.after_days', { db }),
+      configService.get('reminder.overdue_after_days', { db }),
+    ]);
+    current = {
+      reminderAfterDays: Number(curReminder ?? 2),
+      overdueAfterDays: Number(curOverdue ?? 3),
+    };
+  }
+  validatePlatformSettingsPayload(body, current);
 
   const pairs = [
     ['calendar.active_year', body.activeYear],
@@ -1202,7 +1233,7 @@ export async function updatePlatformSettings(auth, body) {
     ['chatbot.retention_days', body.chatbotRetentionDays],
   ];
 
-  await withTransaction(async (conn) => {
+  await runTx(async (conn) => {
     for (const [key, val] of pairs) {
       if (val === undefined) continue;
       await conn.query(
