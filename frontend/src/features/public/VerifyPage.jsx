@@ -122,7 +122,7 @@ export function VerifyPage() {
               </InfoBanner>
             )}
 
-            {data?.valid && (
+            {data && (data.valid || data.integrity) && (
               <div className="space-y-5">
                 {data.integrity === 'HASH_OK' ? (
                   <InfoBanner

@@ -22,11 +22,19 @@ export function buildPublicRouter() {
       }
 
       const { integrity } = await verifyStoredPdfHash(doc.pdf_path, doc.pdf_hash);
+      const isValid = integrity === 'HASH_OK';
       const snap = typeof doc.snapshot === 'string' ? JSON.parse(doc.snapshot) : doc.snapshot;
 
       return res.status(200).json({
-        valid: true,
+        valid: isValid,
         integrity,
+        status: isValid ? 'VERIFIED' : integrity,
+        ...(!isValid
+          ? {
+              message:
+                'Document integrity verification failed. Contact the AAU Registrar Office before accepting this document.',
+            }
+          : {}),
         referenceNo: snap.referenceNo,
         formName: snap.formName,
         formNoLabel: snap.formNoLabel,
