@@ -20,9 +20,13 @@ vi.mock('../../src/services/emailAdapter.js', async () => {
   };
 });
 
-vi.mock('../../src/db/tx.js', () => ({
-  withTransaction: (fn) => mockWithTransaction(fn),
-}));
+vi.mock('../../src/db/tx.js', async () => {
+  const actual = await vi.importActual('../../src/db/tx.js');
+  return {
+    ...actual,
+    withTransaction: (fn) => mockWithTransaction(fn),
+  };
+});
 
 vi.mock('../../src/services/auditService.js', async () => {
   const actual = await vi.importActual('../../src/services/auditService.js');
@@ -135,6 +139,7 @@ describe('Part 3 Layer A: Email Notification Guardrails & Spy Mailer Verificatio
       getInactivityMinutes: async () => 60,
       resolveRoleTitles: async () => new Map(),
       safeWriteAudit: async () => 'AUD-TEST',
+      createUserSession: async () => ({ sessionId: 1 }),
       sendWelcomeEmail: (args, opts) =>
         sendFirstTimeWelcomeEmail(args, { ...opts, sendEmailFn: mockSendEmail, retryDelaysMs: [0] }),
     };

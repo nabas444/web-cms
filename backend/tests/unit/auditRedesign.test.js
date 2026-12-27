@@ -207,6 +207,7 @@ describe('Part 2: Audit Log Redesign — Privacy, Scoping, Auth Recording, Role 
         markSignIn: async () => ({ isFirstSignIn: false, welcomeClaimed: false }),
         getInactivityMinutes: async () => 60,
         resolveRoleTitles: async () => new Map(),
+        createUserSession: async () => ({ sessionId: 1 }),
         safeWriteAudit: async () => null, // simulated non-blocking failure
       },
     });

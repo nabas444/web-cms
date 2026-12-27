@@ -123,7 +123,18 @@ function makeRecord({
           },
         ]
       : [],
-    student,
+    student:
+      student !== null
+        ? student
+        : roleCode === ROLE_CODE.STUDENT
+          ? {
+              student_number: `UGR/${String(userId).padStart(4, '0')}/16`,
+              college_id: collegeId,
+              college_name: collegeName,
+              program_id: 1,
+              program_name: 'Computer Science',
+            }
+          : null,
     unreadNotifications: 0,
   };
 }
@@ -258,6 +269,8 @@ describe('Role-Based First-Time Welcome Emails', () => {
           markSignIn: (uid, opts) => markSignIn(uid, opts, db),
           getInactivityMinutes: async () => 30,
           resolveRoleTitles: async () => new Map(),
+          createUserSession: async () => ({ sessionId: 1 }),
+          safeWriteAudit: async () => null,
           sendWelcomeEmail: (payload, opts) =>
             sendFirstTimeWelcomeEmail(payload, {
               ...opts,
@@ -459,6 +472,8 @@ describe('Role-Based First-Time Welcome Emails', () => {
         markSignIn: (uid, opts) => markSignIn(uid, opts, db),
         getInactivityMinutes: async () => 30,
         resolveRoleTitles: async () => new Map(),
+        createUserSession: async () => ({ sessionId: 1 }),
+        safeWriteAudit: async () => null,
         sendWelcomeEmail: sendSpy,
       },
     });
@@ -497,6 +512,8 @@ describe('Role-Based First-Time Welcome Emails', () => {
           markSignIn: (uid, opts) => markSignIn(uid, opts, db),
           getInactivityMinutes: async () => 30,
           resolveRoleTitles: async () => new Map(),
+          createUserSession: async () => ({ sessionId: 1 }),
+          safeWriteAudit: async () => null,
           sendWelcomeEmail: (payload, opts) =>
             sendFirstTimeWelcomeEmail(payload, { ...opts, retryDelaysMs: [], sendEmailFn }),
         },
@@ -617,6 +634,8 @@ describe('Role-Based First-Time Welcome Emails', () => {
           markSignIn: (uid, opts) => markSignIn(uid, opts, db),
           getInactivityMinutes: async () => 30,
           resolveRoleTitles: async () => new Map(),
+          createUserSession: async () => ({ sessionId: 1 }),
+          safeWriteAudit: async () => null,
           sendWelcomeEmail: (payload, opts) =>
             sendFirstTimeWelcomeEmail(payload, { ...opts, retryDelaysMs: [], sendEmailFn }),
         },
