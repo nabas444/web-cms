@@ -1,4 +1,5 @@
 import { Icons } from '../icons.js';
+import { Select } from './Select.jsx';
 
 const DEFAULT_DATE_PRESETS = [
   { id: '7d', label: 'Last 7 days' },
@@ -132,23 +133,18 @@ export function FilterBar({
         )}
 
         {selects.map((sel) => (
-          <div key={sel.id}>
+          <div key={sel.id} className="min-w-[155px] max-w-[230px]">
             <label htmlFor={sel.id} className="sr-only">
               {sel.ariaLabel || sel.label}
             </label>
-            <select
+            <Select
               id={sel.id}
               aria-label={sel.ariaLabel || sel.label}
+              size="sm"
               value={sel.value}
               onChange={(e) => sel.onChange(e.target.value)}
-              className="min-h-[36px] max-w-[230px] truncate rounded-xl border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand/50 focus:border-brand focus:outline-none"
-            >
-              {sel.options.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              options={sel.options}
+            />
           </div>
         ))}
 

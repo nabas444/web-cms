@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Icons } from '../design-system/icons.js';
+import { Select } from '../design-system/components/Select.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useTheme } from '../hooks/useTheme.js';
 import { LanguageSwitch } from './LanguageSwitch.jsx';
@@ -52,11 +53,11 @@ export function Header({ onToggleNav }) {
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           {hasMultipleAssignments ? (
-            <label className="inline-flex h-9 max-w-[230px] shrink-0 items-center gap-1.5 rounded-full border border-status-info-border bg-status-info-bg px-2.5 text-xs font-semibold text-status-info-text focus-within:ring-2 focus-within:ring-brand/40">
-              <ScopeIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-              <span className="sr-only">Switch active office</span>
-              <select
+            <div className="w-[220px] max-w-[230px] shrink-0">
+              <Select
                 aria-label="Switch active office"
+                size="pill"
+                leadingIcon={<ScopeIcon aria-hidden="true" className="h-3.5 w-3.5 text-status-info-text" />}
                 value={String(activeAssignmentId)}
                 onChange={(e) => {
                   const nextId = Number(e.target.value);
@@ -64,23 +65,16 @@ export function Header({ onToggleNav }) {
                     switchAssignment(nextId);
                   }
                 }}
-                className="max-w-[185px] cursor-pointer truncate bg-transparent pr-1 text-xs font-semibold text-status-info-text focus:outline-none"
-              >
-                {assignments.map((a) => {
+                options={assignments.map((a) => {
                   const baseLabel = a.officeTitle || a.roleTitle || a.roleCode;
                   const label = a.collegeCode ? `${baseLabel} · ${a.collegeCode}` : baseLabel;
-                  return (
-                    <option
-                      key={a.assignmentId}
-                      value={String(a.assignmentId)}
-                      className="bg-surface text-ink"
-                    >
-                      {label}
-                    </option>
-                  );
+                  return {
+                    value: String(a.assignmentId),
+                    label,
+                  };
                 })}
-              </select>
-            </label>
+              />
+            </div>
           ) : (
             scope.shortLabel && (
               <span

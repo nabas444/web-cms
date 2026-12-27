@@ -17,6 +17,7 @@ const mockOfficeApi = vi.hoisted(() => ({
 vi.mock('../../src/api/endpoints/office.js', () => mockOfficeApi);
 
 import { TaskReviewPage } from '../../src/features/office/TaskReviewPage.jsx';
+import { selectComboboxOption } from '../helpers/selectOption.js';
 
 function renderReview(initialPath = '/office/tasks/42') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -131,7 +132,7 @@ describe('TaskReviewPage (BR-028 gating, BR-029 return flow, approve flow)', () 
     expect(mockOfficeApi.returnTask).not.toHaveBeenCalled();
 
     // Fill category, reason, internal note, and select DC-31 correctable item
-    fireEvent.change(screen.getByLabelText(/Return category/i), { target: { value: '3' } });
+    selectComboboxOption(screen.getByLabelText(/Return category/i), '3');
     fireEvent.change(screen.getByLabelText(/Reason shown to student/i), {
       target: { value: 'Two borrowed reference books are still overdue.' },
     });

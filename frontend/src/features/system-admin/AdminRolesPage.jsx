@@ -17,6 +17,7 @@ import {
   InfoBanner,
   PageHeader,
   SearchInput,
+  Select,
   Skeleton,
   StatusBadge,
   Toast,
@@ -855,30 +856,30 @@ export function AdminRolesPage() {
               className="w-full sm:max-w-xs sm:flex-1"
             />
 
-            <select
-              aria-label="Filter by role family"
-              value={familyFilter}
-              onChange={(e) => setFamilyFilter(e.target.value)}
-              className="min-h-[40px] w-full rounded-xl border border-border-strong bg-surface px-3 py-2 text-sm text-ink transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 sm:w-auto sm:min-w-[175px]"
-            >
-              <option value="ALL">All role families</option>
-              {families.map((fam) => (
-                <option key={fam.key} value={fam.key}>
-                  {fam.label}
-                </option>
-              ))}
-            </select>
+            <div className="w-full sm:w-auto sm:min-w-[185px]">
+              <Select
+                aria-label="Filter by role family"
+                value={familyFilter}
+                onChange={(e) => setFamilyFilter(e.target.value)}
+                options={[
+                  { value: 'ALL', label: 'All role families' },
+                  ...families.map((fam) => ({ value: fam.key, label: fam.label })),
+                ]}
+              />
+            </div>
 
-            <select
-              aria-label="Filter by approving status"
-              value={approvingFilter}
-              onChange={(e) => setApprovingFilter(e.target.value)}
-              className="min-h-[40px] w-full rounded-xl border border-border-strong bg-surface px-3 py-2 text-sm text-ink transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 sm:w-auto sm:min-w-[155px]"
-            >
-              <option value="ALL">Approving: All</option>
-              <option value="YES">Approving: Yes</option>
-              <option value="NO">Approving: No</option>
-            </select>
+            <div className="w-full sm:w-auto sm:min-w-[165px]">
+              <Select
+                aria-label="Filter by approving status"
+                value={approvingFilter}
+                onChange={(e) => setApprovingFilter(e.target.value)}
+                options={[
+                  { value: 'ALL', label: 'Approving: All' },
+                  { value: 'YES', label: 'Approving: Yes' },
+                  { value: 'NO', label: 'Approving: No' },
+                ]}
+              />
+            </div>
 
             {hasActiveFilters && (
               <Button

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Icons } from '../icons.js';
 import { EmptyState } from './EmptyState.jsx';
 import { ErrorState } from './ErrorState.jsx';
+import { Select } from './Select.jsx';
 import { Skeleton } from './Skeleton.jsx';
 import { downloadCsv } from '../utils/csvExport.js';
 
@@ -162,22 +163,18 @@ export function DataTable({
             )}
 
             {statusFilterKey && statusOptions && (
-              <select
-                aria-label={statusAriaLabel}
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="min-h-[36px] rounded-xl border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink focus:border-brand focus:outline-none"
-              >
-                <option value="ALL">All statuses</option>
-                {statusOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-[140px]">
+                <Select
+                  aria-label={statusAriaLabel}
+                  size="sm"
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  options={[{ value: 'ALL', label: 'All statuses' }, ...statusOptions]}
+                />
+              </div>
             )}
           </div>
 
