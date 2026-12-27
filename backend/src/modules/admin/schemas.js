@@ -365,3 +365,30 @@ export const previewWorkflowRouteSchema = z.object({
     .nullable(),
   workflowId: z.number().int().positive().optional().nullable(),
 });
+
+export const createWorkflowDraftSchema = z.object({
+  sourceWorkflowId: z.number().int().positive().optional().nullable(),
+});
+
+export const updateWorkflowDraftStagesSchema = z.object({
+  stages: z
+    .array(
+      z.object({
+        officeTypeId: z.number().int().positive(),
+        responsibleRoleId: z.number().int().positive(),
+        conditionType: z.enum(['ALWAYS', 'STUDENT_FLAG']).optional().default('ALWAYS'),
+        conditionField: z.string().trim().max(40).optional().nullable(),
+        conditionValue: z.string().trim().max(10).optional().nullable(),
+        isMandatory: z.boolean().optional().default(true),
+        isLockedLast: z.boolean().optional().default(false),
+        customTitle: z.string().trim().max(160).optional().nullable(),
+      })
+    )
+    .min(1)
+    .max(20),
+});
+
+export const publishWorkflowDraftSchema = z.object({
+  changeNote: z.string().trim().min(5, 'Provide a change note (at least 5 characters).').max(500),
+  confirmUnreadyColleges: z.boolean().optional().default(false),
+});

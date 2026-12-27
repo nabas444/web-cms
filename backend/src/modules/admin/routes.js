@@ -52,6 +52,9 @@ import {
   crossCollegeRuleStatusSchema,
   setupKennedyRulesSchema,
   previewWorkflowRouteSchema,
+  createWorkflowDraftSchema,
+  updateWorkflowDraftStagesSchema,
+  publishWorkflowDraftSchema,
 } from './schemas.js';
 import { decideAdminProposalSchema } from '../proposals/schemas.js';
 import {
@@ -107,7 +110,6 @@ import {
   setDisplayTitle,
   listWorkflows,
   getWorkflowDetail,
-  checkWorkflowDraft,
   getPlatformSettings,
   updatePlatformSettings,
   listImports,
@@ -148,6 +150,13 @@ import {
   compareWorkflowVersions,
   previewWorkflowRoute,
 } from './workflowStudioService.js';
+import {
+  createWorkflowDraft,
+  updateWorkflowDraftStages,
+  checkWorkflowDraftDetailed,
+  publishWorkflowDraft,
+  discardWorkflowDraft,
+} from './workflowEditorService.js';
 import {
   MAX_IMPORT_FILE_BYTES,
   assertValidImportUpload,
@@ -533,9 +542,35 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
     wrap((req) => previewWorkflowRoute(req.params.typeCode, req.body))
   );
   router.post(
+    '/workflows/:typeCode/drafts',
+    ...workflowsGuard,
+    validateBody(createWorkflowDraftSchema),
+    wrap(async (req) => ({
+      __status: 201,
+      __data: await createWorkflowDraft(req.auth, req.params.typeCode, req.body),
+    }))
+  );
+  router.put(
+    '/workflows/versions/:workflowId/stages',
+    ...workflowsGuard,
+    validateBody(updateWorkflowDraftStagesSchema),
+    wrap((req) => updateWorkflowDraftStages(req.auth, Number(req.params.workflowId), req.body))
+  );
+  router.post(
     '/workflows/versions/:workflowId/check',
     ...workflowsGuard,
-    wrap((req) => checkWorkflowDraft(Number(req.params.workflowId)))
+    wrap((req) => checkWorkflowDraftDetailed(Number(req.params.workflowId)))
+  );
+  router.post(
+    '/workflows/versions/:workflowId/publish',
+    ...workflowsGuard,
+    validateBody(publishWorkflowDraftSchema),
+    wrap((req) => publishWorkflowDraft(req.auth, Number(req.params.workflowId), req.body))
+  );
+  router.delete(
+    '/workflows/versions/:workflowId',
+    ...workflowsGuard,
+    wrap((req) => discardWorkflowDraft(req.auth, Number(req.params.workflowId)))
   );
 
   router.get('/cross-college-scopes', ...workflowsGuard, wrap(() => listCrossCollegeScopesEnriched()));

@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   compareWorkflowVersions,
+  createWorkflowDraft,
   getWorkflowDetail,
   previewWorkflowRoute,
 } from '../../api/endpoints/admin.js';
+import { WorkflowDraftEditor } from './WorkflowDraftEditor.jsx';
 import {
   Button,
   Card,
@@ -38,8 +40,12 @@ function versionStatusTone(status) {
 
 export function AdminWorkflowDetailPage() {
   const { typeCode } = useParams();
+  const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState('steps');
   const [selectedVersionId, setSelectedVersionId] = useState('');
+  const [creatingDraft, setCreatingDraft] = useState(false);
+  const [studioFeedback, setStudioFeedback] = useState(null);
+  const [studioError, setStudioError] = useState(null);
 
   // Version comparison state
   const [compareFromId, setCompareFromId] = useState('');
@@ -67,6 +73,34 @@ export function AdminWorkflowDetailPage() {
     () => versions.find((v) => v.status === 'ACTIVE') || versions[0] || null,
     [versions]
   );
+  const draftVersion = useMemo(
+    () => versions.find((v) => v.status === 'DRAFT') || null,
+    [versions]
+  );
+
+  async function handleCreateOrRestoreDraft(sourceWorkflowId = null) {
+    setCreatingDraft(true);
+    setStudioError(null);
+    setStudioFeedback(null);
+    try {
+      const created = await createWorkflowDraft(
+        typeCode,
+        sourceWorkflowId ? { sourceWorkflowId } : {}
+      );
+      qc.invalidateQueries({ queryKey: ['admin-workflows'] });
+      await refetch();
+      setActiveTab('editor');
+      setStudioFeedback(
+        sourceWorkflowId
+          ? `Created Draft v${created.versionNo} restored from v${created.sourceVersionNo}.`
+          : `Created Draft v${created.versionNo} from the active workflow.`
+      );
+    } catch (err) {
+      setStudioError(err?.message || 'Unable to create workflow draft.');
+    } finally {
+      setCreatingDraft(false);
+    }
+  }
 
   const viewedVersion = useMemo(() => {
     if (selectedVersionId) {
@@ -201,11 +235,29 @@ export function AdminWorkflowDetailPage() {
           ) : null
         }
         actions={
-          <Link to="/admin/workflows">
-            <Button variant="secondary">Back to workflows</Button>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {draftVersion ? (
+              <Button variant="primary" onClick={() => setActiveTab('editor')}>
+                Open Draft v{draftVersion.versionNo}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                loading={creatingDraft}
+                onClick={() => handleCreateOrRestoreDraft(null)}
+              >
+                Edit as new draft
+              </Button>
+            )}
+            <Link to="/admin/workflows">
+              <Button variant="secondary">Back to workflows</Button>
+            </Link>
+          </div>
         }
       />
+
+      {studioFeedback && <InfoBanner tone="success">{studioFeedback}</InfoBanner>}
+      {studioError && <InfoBanner tone="danger">{studioError}</InfoBanner>}
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {isLoading ? (
@@ -262,6 +314,7 @@ export function AdminWorkflowDetailPage() {
           },
           { id: 'preview', label: 'Route preview' },
           { id: 'versions', label: `Versions & compare (${versions.length})` },
+          ...(draftVersion ? [{ id: 'editor', label: `Draft editor (v${draftVersion.versionNo})` }] : []),
         ].map((tab) => (
           <button
             key={tab.id}
@@ -688,16 +741,28 @@ export function AdminWorkflowDetailPage() {
                       </p>
                     )}
                   </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setSelectedVersionId(String(v.workflowId));
-                      setActiveTab('steps');
-                    }}
-                  >
-                    View steps
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    {v.status === 'RETIRED' && !draftVersion && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={creatingDraft}
+                        onClick={() => handleCreateOrRestoreDraft(v.workflowId)}
+                      >
+                        Restore to draft
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setSelectedVersionId(String(v.workflowId));
+                        setActiveTab('steps');
+                      }}
+                    >
+                      View steps
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -800,6 +865,31 @@ export function AdminWorkflowDetailPage() {
             )}
           </Card>
         </div>
+      )}
+
+      {/* TAB 5: Workflow Draft Editor */}
+      {activeTab === 'editor' && draftVersion && (
+        <WorkflowDraftEditor
+          draftVersion={draftVersion}
+          editorLookups={data?.editorLookups}
+          onSaved={async () => {
+            await refetch();
+          }}
+          onPublished={async (verNo) => {
+            qc.invalidateQueries({ queryKey: ['admin-workflows'] });
+            await refetch();
+            setActiveTab('steps');
+            setStudioFeedback(
+              `Workflow v${verNo} published and active. New submissions will use v${verNo}; already-submitted requests keep their original version.`
+            );
+          }}
+          onDiscarded={async () => {
+            qc.invalidateQueries({ queryKey: ['admin-workflows'] });
+            await refetch();
+            setActiveTab('steps');
+            setStudioFeedback('Workflow draft discarded.');
+          }}
+        />
       )}
     </div>
   );

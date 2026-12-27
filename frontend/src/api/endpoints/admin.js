@@ -185,6 +185,32 @@ export function previewWorkflowRoute(typeCode, payload) {
   return apiRequest(`/admin/workflows/${typeCode}/preview`, { method: 'POST', body: payload });
 }
 
+export function createWorkflowDraft(typeCode, payload = {}) {
+  return apiRequest(`/admin/workflows/${typeCode}/drafts`, { method: 'POST', body: payload });
+}
+
+export function updateWorkflowDraftStages(workflowId, stages) {
+  return apiRequest(`/admin/workflows/versions/${workflowId}/stages`, {
+    method: 'PUT',
+    body: { stages },
+  });
+}
+
+export function checkWorkflowDraft(workflowId) {
+  return apiRequest(`/admin/workflows/versions/${workflowId}/check`, { method: 'POST' });
+}
+
+export function publishWorkflowDraft(workflowId, payload) {
+  return apiRequest(`/admin/workflows/versions/${workflowId}/publish`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function discardWorkflowDraft(workflowId) {
+  return apiRequest(`/admin/workflows/versions/${workflowId}`, { method: 'DELETE' });
+}
+
 export function listCrossCollegeScopes() {
   return apiRequest('/admin/cross-college-scopes');
 }

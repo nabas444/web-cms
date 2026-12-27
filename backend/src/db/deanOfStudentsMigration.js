@@ -142,8 +142,14 @@ export async function migrateLostIdWorkflowToDeanOfStudents(db) {
     }
   }
 
+  const [migDoneRows] = await db.query(
+    'SELECT version FROM schema_migration WHERE version = ? LIMIT 1',
+    [DEAN_OF_STUDENTS_MIGRATION_VERSION]
+  );
+  const migAlreadyApplied = Array.isArray(migDoneRows) && migDoneRows.length > 0;
+
   const [activeWfRows] = await db.query(
-    `SELECT workflow_id, version_no
+    `SELECT workflow_id, version_no, published_by
        FROM workflow_definition
       WHERE form_type_id = ? AND status = 'ACTIVE'
       ORDER BY version_no DESC
@@ -153,7 +159,9 @@ export async function migrateLostIdWorkflowToDeanOfStudents(db) {
   const activeWf = Array.isArray(activeWfRows) ? activeWfRows[0] : null;
 
   let upgraded = false;
-  if (activeWf) {
+  // Never overwrite a workflow that an administrator has explicitly published (published_by IS NOT NULL),
+  // and never re-upgrade once migration '004' has already been recorded.
+  if (activeWf && !migAlreadyApplied && activeWf.published_by === null) {
     const [stage1Rows] = await db.query(
       `SELECT ot.type_code
          FROM workflow_stage ws

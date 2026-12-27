@@ -128,10 +128,16 @@ export async function seedReferenceData(conn, dates, org) {
 
   for (const [typeCode, stages] of Object.entries(routes)) {
     const formTypeId = formIds.get(typeCode);
+    const [[adminPublished]] = await conn.query(
+      'SELECT workflow_id FROM workflow_definition WHERE form_type_id = ? AND published_by IS NOT NULL LIMIT 1',
+      [formTypeId]
+    );
+    if (adminPublished) continue;
+
     await conn.query(
       `INSERT INTO workflow_definition (form_type_id, version_no, status, effective_from, change_note)
        VALUES (?, 1, 'ACTIVE', ?, 'Initial seeded workflow')
-       ON DUPLICATE KEY UPDATE status = 'ACTIVE'`,
+       ON DUPLICATE KEY UPDATE status = status`,
       [formTypeId, dates.effectiveFrom]
     );
     const [[wf]] = await conn.query(

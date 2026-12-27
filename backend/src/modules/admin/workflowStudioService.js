@@ -442,11 +442,21 @@ export async function getWorkflowStudioDetail(typeCode, db = getPool()) {
         })
       : { totalColleges: 0, readyCollegesCount: 0, stageReadiness: [], unreadyColleges: [] };
 
-  const [[colleges], [departments], [programs]] = await Promise.all([
+  const [[colleges], [departments], [programs], [officeTypes], [approvingRoles]] = await Promise.all([
     db.query("SELECT college_id, code, name_en, campus FROM college WHERE status = 'ACTIVE' ORDER BY code ASC"),
     db.query("SELECT department_id, college_id, name_en FROM department WHERE status = 'ACTIVE' ORDER BY name_en ASC"),
     db.query(
       "SELECT program_id, college_id, department_id, name_en, level, modality FROM program WHERE status = 'ACTIVE' ORDER BY name_en ASC"
+    ),
+    db.query(
+      `SELECT ot.office_type_id, ot.type_code, ot.default_title_en, ot.default_role_id, ot.is_department_scoped,
+              r.role_code AS default_role_code, r.default_title AS default_role_title
+         FROM office_type ot
+         JOIN role r ON r.role_id = ot.default_role_id
+        ORDER BY ot.default_title_en ASC`
+    ),
+    db.query(
+      'SELECT role_id, role_code, default_title FROM role WHERE is_approving = 1 ORDER BY default_title ASC'
     ),
   ]);
 
@@ -481,6 +491,32 @@ export async function getWorkflowStudioDetail(typeCode, db = getPool()) {
         level: p.level,
         modality: p.modality,
       })),
+    },
+    editorLookups: {
+      officeTypes: officeTypes.map((ot) => ({
+        officeTypeId: Number(ot.office_type_id),
+        typeCode: ot.type_code,
+        defaultTitle: ot.default_title_en,
+        defaultRoleId: Number(ot.default_role_id),
+        defaultRoleCode: ot.default_role_code,
+        defaultRoleTitle: ot.default_role_title,
+        isDepartmentScoped: Boolean(ot.is_department_scoped),
+      })),
+      approvingRoles: approvingRoles.map((r) => ({
+        roleId: Number(r.role_id),
+        roleCode: r.role_code,
+        defaultTitle: r.default_title,
+      })),
+      conditions: [
+        { key: 'ALWAYS', label: 'Always required', conditionType: 'ALWAYS', conditionField: null, conditionValue: null },
+        {
+          key: 'FOREIGN_ONLY',
+          label: 'Foreign students only',
+          conditionType: 'STUDENT_FLAG',
+          conditionField: 'is_foreign',
+          conditionValue: 'true',
+        },
+      ],
     },
   };
 }
