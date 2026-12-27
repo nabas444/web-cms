@@ -14,6 +14,7 @@ import {
   getStorageSummaryAndOrphans,
 } from '../../services/fileStorage.js';
 import { safeWriteAudit } from '../../services/auditService.js';
+import { Errors } from '../../utils/errors.js';
 import {
   createCollegeSchema,
   updateCollegeSchema,
@@ -360,7 +361,17 @@ export function buildAdminRouter({ sessionMiddleware = requireSession, env = nul
       assertValidImportUpload(req.file);
       let mapping = null;
       if (req.body?.mapping) {
-        mapping = typeof req.body.mapping === 'string' ? JSON.parse(req.body.mapping) : req.body.mapping;
+        if (typeof req.body.mapping === 'string') {
+          try {
+            mapping = JSON.parse(req.body.mapping);
+          } catch {
+            throw Errors.validation('Column mapping must be valid JSON.', [
+              { field: 'mapping', message: 'Invalid JSON syntax.' },
+            ]);
+          }
+        } else {
+          mapping = req.body.mapping;
+        }
       }
       const lookups = await getUserLookups();
       const out = await validateUserImportBatch({
