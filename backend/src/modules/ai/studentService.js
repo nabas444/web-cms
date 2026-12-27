@@ -8,6 +8,9 @@ import { Errors, ERROR_CODES } from '../../utils/errors.js';
 const DEFAULT_DISCLAIMER =
   'The assistant explains clearance procedures from approved AAU documents. It cannot approve or return requests, and it can make mistakes. Check important answers with the responsible office.';
 
+export const NO_SUPPORT_MESSAGE =
+  'No approved AAU clearance document currently supports a verified answer to this question. Please consult your department office, College Administrator, or Registrar Office.';
+
 const STATUS_PATTERNS = [
   /\bmy\s+(clearance\s+)?(request|status|application|form|task|progress)\b/i,
   /\bstatus\s+of\s+my\b/i,
@@ -178,13 +181,60 @@ async function checkUsageQuotas(db, studentId) {
   }
 }
 
+function normalizeCitationKey(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase();
+}
+
+export function matchCitationsToApprovedDocs(rawCitations = [], approvedRows = []) {
+  if (!Array.isArray(rawCitations) || rawCitations.length === 0) return [];
+  if (!Array.isArray(approvedRows) || approvedRows.length === 0) return [];
+
+  const matched = [];
+  const seen = new Set();
+
+  for (const cite of rawCitations) {
+    const citeTitle = normalizeCitationKey(cite?.title);
+    const citeRef = normalizeCitationKey(cite?.sourceReference);
+    if (!citeTitle && !citeRef) continue;
+
+    const hit = approvedRows.find((row) => {
+      const docName = normalizeCitationKey(row.gemini_document_name);
+      const displayName = normalizeCitationKey(row.display_name);
+      const docTitle = normalizeCitationKey(row.title);
+      if (docName && (citeRef === docName || citeTitle === docName)) return true;
+      if (displayName && citeTitle === displayName) return true;
+      if (docTitle && citeTitle === docTitle) return true;
+      return false;
+    });
+
+    if (!hit) continue;
+
+    const dedupeKey = `${hit.version_id}::${cite?.pageNumber ?? ''}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    matched.push({
+      documentId: Number(hit.document_id),
+      versionId: Number(hit.version_id),
+      title: hit.display_name || hit.title || cite.title,
+      sourceReference: cite.sourceReference || hit.gemini_document_name || null,
+      ...(cite?.pageNumber !== null && cite?.pageNumber !== undefined
+        ? { pageNumber: cite.pageNumber }
+        : {}),
+    });
+  }
+
+  return matched;
+}
+
 export async function sendStudentChatMessage(
   studentId,
   conversationId,
   content,
-  { geminiClient = null } = {}
+  { geminiClient = null, db = getPool(), runTx = withTransaction, env = undefined } = {}
 ) {
-  const db = getPool();
   const questionText = String(content || '').trim();
   const disclaimer =
     (await configService.get('chatbot.disclaimer_en', { db })) || DEFAULT_DISCLAIMER;
@@ -230,26 +280,39 @@ export async function sendStudentChatMessage(
     try {
       const res = await generateGroundedAnswer(
         { questionText },
-        { client: geminiClient }
+        { client: geminiClient, ...(env ? { env } : {}) }
       );
       modelUsed = res.model;
       inputTokens = res.inputTokens;
       outputTokens = res.outputTokens;
       totalTokens = res.totalTokens;
       usedFileSearch = 1;
-      citations = res.citations || [];
 
-      if (!res.answerText || citations.length === 0) {
+      const rawCitations = Array.isArray(res.citations) ? res.citations : [];
+      let verifiedCitations = [];
+      if (rawCitations.length > 0) {
+        const [approvedRows] = await db.query(
+          `SELECT kdv.version_id, kdv.document_id, kdv.display_name, kdv.gemini_document_name, kd.title
+             FROM knowledge_document_version kdv
+             JOIN knowledge_document kd ON kd.document_id = kdv.document_id
+            WHERE kdv.approval_status = 'APPROVED'
+              AND kdv.indexing_status = 'INDEXED'`
+        );
+        verifiedCitations = matchCitationsToApprovedDocs(rawCitations, approvedRows);
+      }
+
+      if (!res.answerText || verifiedCitations.length === 0) {
+        // BR-073 / BR-075: NEVER show or store uncited or unapproved LLM answers
         intent = 'DOCUMENT';
         outcome = 'NO_SUPPORT';
         usageOutcome = 'NO_SUPPORT';
-        answerText =
-          res.answerText ||
-          'No approved AAU clearance document currently supports a verified answer to this question. Please consult your department office, College Administrator, or Registrar Office.';
+        citations = [];
+        answerText = NO_SUPPORT_MESSAGE;
       } else {
         intent = 'DOCUMENT';
         outcome = 'ANSWERED';
         usageOutcome = 'OK';
+        citations = verifiedCitations;
         answerText = res.answerText;
       }
     } catch (err) {
@@ -283,7 +346,7 @@ export async function sendStudentChatMessage(
 
   const latencyMs = Date.now() - startedAt;
 
-  return withTransaction(async (conn) => {
+  return runTx(async (conn) => {
     const requestedAtSql = toMysqlDatetime(new Date());
     const [usageRes] = await conn.query(
       `INSERT INTO chat_usage_log
