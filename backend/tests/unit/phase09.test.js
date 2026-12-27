@@ -15,10 +15,10 @@ describe('Phase 09: College Admin email rules, FR-042 separation, and RBAC isola
 
     expect(() =>
       assertNoAdminRegistrarConflict([ROLE_CODE.COLLEGE_ADMIN], ROLE_CODE.REGISTRAR_OFFICER)
-    ).toThrowError(/FR-042/);
+    ).toThrowError(/cannot be combined/i);
     expect(() =>
       assertNoAdminRegistrarConflict([ROLE_CODE.REGISTRAR_OFFICER], ROLE_CODE.COLLEGE_ADMIN)
-    ).toThrowError(/FR-042/);
+    ).toThrowError(/cannot be combined/i);
     expect(() =>
       assertNoAdminRegistrarConflict([ROLE_CODE.DEPARTMENT_OFFICER], ROLE_CODE.LIBRARY_OFFICER)
     ).not.toThrow();
