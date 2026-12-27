@@ -385,8 +385,8 @@ function NavContent({ collapsed, onNavigate, hoverEnabled = false }) {
   };
 
   return (
-    <div className="flex h-full flex-col bg-surface text-ink">
-      <div className={`flex-1 px-2.5 py-3 ${collapsed ? 'overflow-visible' : 'overflow-y-auto'}`}>
+    <div className="flex h-full min-h-0 flex-col bg-surface text-ink">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-3">
         {groups.map((group) => {
           // Collapsed desktop icon-rail fallback: flat icon links with tooltips and badge dots
           if (collapsed) {
@@ -495,31 +495,37 @@ export function Sidebar({ collapsed, onToggleCollapse, drawerOpen, onCloseDrawer
 
   return (
     <>
-      {/* Desktop collapsible sidebar / icon rail (>= 1024px) */}
+      {/* Desktop collapsible sidebar / icon rail (>= 1024px)
+          Outer <aside> stretches the full height of the page down to the footer so the background
+          and right border never leave a gap; inner sticky viewport box keeps the menu, Help & guide,
+          Sign out, and Collapse button pinned below the header while only the menu list scrolls. */}
       <aside
         aria-label="Primary navigation"
-        className={`z-20 hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 motion-reduce:transition-none lg:flex ${
-          collapsed
-            ? 'relative w-[68px]'
-            : 'sticky top-[var(--header-height-desktop)] h-[calc(100vh-var(--header-height-desktop))] w-64'
+        className={`z-20 hidden shrink-0 self-stretch border-r border-border bg-surface transition-[width] duration-200 motion-reduce:transition-none lg:flex lg:flex-col ${
+          collapsed ? 'w-[68px]' : 'w-64'
         }`}
       >
-        <div className={`min-h-0 flex-1 ${collapsed ? 'overflow-visible' : 'overflow-hidden'}`}>
-          <NavContent collapsed={collapsed} hoverEnabled />
-        </div>
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-label={collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
-          title={collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
-          className="flex min-h-[44px] shrink-0 items-center justify-center border-t border-border text-ink-muted transition hover:bg-surface-subtle hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+        <div
+          data-testid="sidebar-sticky-viewport"
+          className="sticky top-[var(--header-height-desktop)] flex h-[calc(100vh-var(--header-height-desktop))] max-h-full flex-col supports-[height:100dvh]:h-[calc(100dvh-var(--header-height-desktop))]"
         >
-          {collapsed ? (
-            <Icons.ChevronsRight aria-hidden="true" className="h-4 w-4" />
-          ) : (
-            <Icons.ChevronsLeft aria-hidden="true" className="h-4 w-4" />
-          )}
-        </button>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <NavContent collapsed={collapsed} hoverEnabled />
+          </div>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
+            title={collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
+            className="flex min-h-[44px] shrink-0 items-center justify-center border-t border-border text-ink-muted transition hover:bg-surface-subtle hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+          >
+            {collapsed ? (
+              <Icons.ChevronsRight aria-hidden="true" className="h-4 w-4" />
+            ) : (
+              <Icons.ChevronsLeft aria-hidden="true" className="h-4 w-4" />
+            )}
+          </button>
+        </div>
       </aside>
 
       {/* Mobile/tablet slide-in drawer (< 1024px) */}
