@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AddUserDialog } from '../../src/features/system-admin/AddUserDialog.jsx';
+import { readComboboxOptions, selectComboboxOption } from '../helpers/selectOption.js';
 
 const MOCK_LOOKUPS = {
   colleges: [
@@ -171,40 +172,44 @@ describe('AddUserDialog dependent academic reference dropdowns', () => {
     const modalitySelect = document.getElementById('add-user-modality');
 
     // 1. Select CVMA (no constituent schools) -> School dropdown disables cleanly
-    fireEvent.change(collegeSelect, { target: { value: '2' } });
+    selectComboboxOption(collegeSelect, '2');
     expect(schoolSelect.disabled).toBe(true);
-    expect(schoolSelect.textContent).toContain('No constituent schools');
-    expect(programSelect.textContent).toContain('Doctor of Veterinary Medicine');
-    expect(programSelect.textContent).not.toContain('Master of Arts in Marketing Management');
+    expect(schoolSelect.value).toContain('No constituent schools');
+    const cvmaPrograms = readComboboxOptions(programSelect).map((o) => o.label).join(' | ');
+    expect(cvmaPrograms).toContain('Doctor of Veterinary Medicine');
+    expect(cvmaPrograms).not.toContain('Master of Arts in Marketing Management');
 
     // 2. Switch to CBE -> Schools populated (School of Commerce, School of Development Studies)
-    fireEvent.change(collegeSelect, { target: { value: '1' } });
+    selectComboboxOption(collegeSelect, '1');
     expect(schoolSelect.disabled).toBe(false);
-    expect(schoolSelect.textContent).toContain('School of Commerce');
+    expect(readComboboxOptions(schoolSelect).map((o) => o.label).join(' | ')).toContain('School of Commerce');
 
     // 3. Select School of Commerce -> filters Departments to Marketing Management only
-    fireEvent.change(schoolSelect, { target: { value: '10' } });
-    expect(deptSelect.textContent).toContain('Department of Marketing Management');
-    expect(deptSelect.textContent).not.toContain('Department of Economics');
+    selectComboboxOption(schoolSelect, '10');
+    const cbeDepts = readComboboxOptions(deptSelect).map((o) => o.label).join(' | ');
+    expect(cbeDepts).toContain('Department of Marketing Management');
+    expect(cbeDepts).not.toContain('Department of Economics');
 
     // 4. Filter by Study Level = GRADUATE -> filters Qualifications & Programs
-    fireEvent.change(levelSelect, { target: { value: 'GRADUATE' } });
-    expect(qualSelect.textContent).toContain("Master's Degree");
-    expect(qualSelect.textContent).not.toContain("Bachelor's Degree");
-    expect(programSelect.textContent).toContain('Master of Arts in Marketing Management');
-    expect(programSelect.textContent).not.toContain('Bachelor of Arts in Economics');
+    selectComboboxOption(levelSelect, 'GRADUATE');
+    const gradQuals = readComboboxOptions(qualSelect).map((o) => o.label).join(' | ');
+    expect(gradQuals).toContain("Master's Degree");
+    expect(gradQuals).not.toContain("Bachelor's Degree");
+    const gradProgs = readComboboxOptions(programSelect).map((o) => o.label).join(' | ');
+    expect(gradProgs).toContain('Master of Arts in Marketing Management');
+    expect(gradProgs).not.toContain('Bachelor of Arts in Economics');
 
     // 5. Select multi-modality program -> exposes ONLY its 3 verified offerings (no Online/e-Learning)
-    fireEvent.change(programSelect, { target: { value: '1001' } });
-    const modOptionValues = [...modalitySelect.querySelectorAll('option')].map((o) => o.value).filter(Boolean);
+    selectComboboxOption(programSelect, '1001');
+    const modOptionValues = readComboboxOptions(modalitySelect).map((o) => o.value).filter(Boolean);
     expect(modOptionValues).toEqual(['REGULAR', 'EXTENSION', 'DISTANCE']);
     expect(modOptionValues).not.toContain('ONLINE_ELEARNING');
 
     // 6. Reset to Economics UG (single modality) -> exposes ONLY Regular
-    fireEvent.change(schoolSelect, { target: { value: '' } });
-    fireEvent.change(levelSelect, { target: { value: 'UNDERGRADUATE' } });
-    fireEvent.change(programSelect, { target: { value: '1002' } });
-    const ugModValues = [...modalitySelect.querySelectorAll('option')].map((o) => o.value).filter(Boolean);
+    selectComboboxOption(schoolSelect, '');
+    selectComboboxOption(levelSelect, 'UNDERGRADUATE');
+    selectComboboxOption(programSelect, '1002');
+    const ugModValues = readComboboxOptions(modalitySelect).map((o) => o.value).filter(Boolean);
     expect(ugModValues).toEqual(['REGULAR']);
   });
 });

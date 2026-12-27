@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { selectComboboxOption } from '../helpers/selectOption.js';
 import {
   ChartCard,
   DataTable,
@@ -188,9 +189,7 @@ describe('Shared Design System Components (Group 1 follow-up)', () => {
       expect(screen.getByText('Student Services')).toBeTruthy();
 
       // Filter by INACTIVE
-      fireEvent.change(screen.getByLabelText('Filter office status'), {
-        target: { value: 'INACTIVE' },
-      });
+      selectComboboxOption(screen.getByLabelText('Filter office status'), 'INACTIVE');
       expect(screen.getByText('Financial Services')).toBeTruthy();
       expect(screen.queryByText('Department Office')).toBeNull();
 

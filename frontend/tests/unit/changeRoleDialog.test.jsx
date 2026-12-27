@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ChangeRoleDialog } from '../../src/features/system-admin/ChangeRoleDialog.jsx';
+import { selectComboboxOption } from '../helpers/selectOption.js';
 
 vi.mock('../../src/api/endpoints/admin.js', () => ({
   getAdminUserDetail: vi.fn().mockResolvedValue({
@@ -88,7 +89,7 @@ describe('ChangeRoleDialog (Fix 7)', () => {
     );
 
     const roleSelect = await screen.findByLabelText(/target role/i);
-    fireEvent.change(roleSelect, { target: { value: 'STUDENT' } });
+    selectComboboxOption(roleSelect, 'STUDENT');
 
     // Try advancing without Student ID & Program -> stays on step 1 and shows validation error
     fireEvent.click(screen.getByRole('button', { name: /next: review/i }));
@@ -97,7 +98,7 @@ describe('ChangeRoleDialog (Fix 7)', () => {
 
     // Fill required Student fields
     fireEvent.change(screen.getByLabelText(/student id/i), { target: { value: 'UGR/0074/16' } });
-    fireEvent.change(screen.getByLabelText(/academic program/i), { target: { value: '101' } });
+    selectComboboxOption(screen.getByLabelText(/academic program/i), '101');
     fireEvent.change(screen.getByLabelText(/year of study/i), { target: { value: '4' } });
 
     fireEvent.click(screen.getByRole('button', { name: /next: review/i }));

@@ -34,7 +34,7 @@ export function Dialog({ open, title, onClose, dismissible = true, footer = null
     }
 
     function handleKeyDown(e) {
-      if (e.key === 'Escape' && dismissibleRef.current && onCloseRef.current) {
+      if (e.key === 'Escape' && !e.defaultPrevented && dismissibleRef.current && onCloseRef.current) {
         e.preventDefault();
         onCloseRef.current();
         return;

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Header } from '../src/app-shell/Header.jsx';
+import { selectComboboxOption } from './helpers/selectOption.js';
 import {
   apiRequest,
   getActingAssignmentId,
@@ -82,9 +83,9 @@ describe('U3 — Header active-office switcher & X-Acting-Assignment header', ()
 
     const select = screen.getByLabelText(/Switch active office/i);
     expect(select).toBeTruthy();
-    expect(select.value).toBe('502');
+    expect(select.value).toContain('Library');
 
-    fireEvent.change(select, { target: { value: '501' } });
+    selectComboboxOption(select, '501');
     expect(mockSwitchAssignment).toHaveBeenCalledWith(501);
   });
 

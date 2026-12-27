@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AddUserDialog } from '../../src/features/system-admin/AddUserDialog.jsx';
+import { selectComboboxOption } from '../helpers/selectOption.js';
 
 afterEach(cleanup);
 
@@ -106,20 +107,14 @@ describe('AddUserDialog (Fix 6 data integrity)', () => {
     renderDialog();
     fireEvent.click(screen.getByRole('button', { name: /next: details/i }));
 
-    fireEvent.change(screen.getByLabelText(/college \/ institute \/ school/i), {
-      target: { value: '1' },
-    });
-    fireEvent.change(screen.getByLabelText(/qualification type/i), {
-      target: { value: 'BACHELORS' },
-    });
+    selectComboboxOption(screen.getByLabelText(/college \/ institute \/ school/i), '1');
+    selectComboboxOption(screen.getByLabelText(/qualification type/i), 'BACHELORS');
 
     // Both BSc (explicit BACHELORS) and Legacy (null qualificationCode, UNDERGRADUATE) appear
     expect(screen.getByLabelText(/academic program \(2 available\)/i)).toBeInTheDocument();
 
     // Narrow to GRADUATE -> 0 matches, shows inline explanation + Clear optional filters button
-    fireEvent.change(screen.getByLabelText(/study level/i), {
-      target: { value: 'GRADUATE' },
-    });
+    selectComboboxOption(screen.getByLabelText(/study level/i), 'GRADUATE');
     expect(screen.getByLabelText(/academic program \(0 available\)/i)).toBeInTheDocument();
     const clearBtn = screen.getByRole('button', { name: /clear optional filters/i });
     fireEvent.click(clearBtn);
@@ -130,9 +125,7 @@ describe('AddUserDialog (Fix 6 data integrity)', () => {
     renderDialog();
     fireEvent.click(screen.getByRole('button', { name: /next: details/i }));
 
-    fireEvent.change(screen.getByLabelText(/college \/ institute \/ school/i), {
-      target: { value: '2' },
-    });
+    selectComboboxOption(screen.getByLabelText(/college \/ institute \/ school/i), '2');
 
     expect(screen.getByText(/no active academic programs yet/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /create one in academic structure/i })).toHaveAttribute(
@@ -199,27 +192,17 @@ describe('AddUserDialog (Fix 6 data integrity)', () => {
     expect(screen.getByLabelText(/clearing office \(3 available\)/i)).toBeInTheDocument();
 
     // Filter by University-wide scope -> 1 office
-    fireEvent.change(screen.getByLabelText(/office scope/i), {
-      target: { value: 'CROSS_COLLEGE' },
-    });
+    selectComboboxOption(screen.getByLabelText(/office scope/i), 'CROSS_COLLEGE');
     expect(screen.getByLabelText(/clearing office \(1 available\)/i)).toBeInTheDocument();
 
     // Switch back to College office + CNCS + Department -> 1 office
-    fireEvent.change(screen.getByLabelText(/office scope/i), {
-      target: { value: 'COLLEGE' },
-    });
-    fireEvent.change(screen.getByLabelText(/college \/ institute \/ school/i), {
-      target: { value: '1' },
-    });
-    fireEvent.change(screen.getByLabelText(/department \/ center/i), {
-      target: { value: '1' },
-    });
+    selectComboboxOption(screen.getByLabelText(/office scope/i), 'COLLEGE');
+    selectComboboxOption(screen.getByLabelText(/college \/ institute \/ school/i), '1');
+    selectComboboxOption(screen.getByLabelText(/department \/ center/i), '1');
     expect(screen.getByLabelText(/clearing office \(1 available\)/i)).toBeInTheDocument();
 
     // Select that office and confirm assigned role preview appears
-    fireEvent.change(screen.getByLabelText(/clearing office \(1 available\)/i), {
-      target: { value: '101' },
-    });
+    selectComboboxOption(screen.getByLabelText(/clearing office \(1 available\)/i), '101');
     expect(screen.getByText(/Department Officer/)).toBeInTheDocument();
   });
 });
