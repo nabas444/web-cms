@@ -1,7 +1,11 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { getEnv } from '../config/env.js';
 import { getPool } from '../db/pool.js';
 import { configService } from '../services/configService.js';
+import { readStoredFileBytes, sanitizeFilename } from '../services/fileStorage.js';
 import {
   isConfiguredGeminiKey,
   isConfiguredStoreName,
@@ -19,10 +23,10 @@ import { toMysqlDatetime } from '../utils/dates.js';
  */
 export async function indexKnowledgeVersion(
   versionId,
-  { db = getPool(), env = getEnv(), geminiClient = null } = {}
+  { db = getPool(), env = getEnv(), geminiClient = null, s3Client = null } = {}
 ) {
   const [[ver]] = await db.query(
-    `SELECT kdv.*, uf.stored_path, uf.mime_type
+    `SELECT kdv.*, uf.file_id, uf.stored_path, uf.storage_driver, uf.mime_type, uf.original_name
        FROM knowledge_document_version kdv
        JOIN uploaded_file uf ON uf.file_id = kdv.original_file_id
       WHERE kdv.version_id = ?
@@ -80,7 +84,9 @@ export async function indexKnowledgeVersion(
     }
   }
 
-  const absPath = path.resolve(env.STORAGE_DIR, ver.stored_path);
+  const driver = ver.storage_driver || env.STORAGE_DRIVER || 'local';
+  let absPath = path.resolve(env.STORAGE_DIR, ver.stored_path);
+  let tempFilePath = null;
 
   await db.query(
     `UPDATE knowledge_document_version
@@ -94,6 +100,24 @@ export async function indexKnowledgeVersion(
   );
 
   try {
+    if (driver !== 'local') {
+      const bytes = await readStoredFileBytes(
+        {
+          file_id: ver.file_id ?? ver.original_file_id,
+          stored_path: ver.stored_path,
+          storage_driver: driver,
+        },
+        { db, env, s3Client }
+      );
+      const safeOrig = sanitizeFilename(ver.original_name || path.basename(ver.stored_path || 'knowledge.bin'));
+      tempFilePath = path.join(
+        os.tmpdir(),
+        `aau-kb-${versionId}-${crypto.randomBytes(6).toString('hex')}-${safeOrig}`
+      );
+      await fs.writeFile(tempFilePath, bytes);
+      absPath = tempFilePath;
+    }
+
     const uploadRes = await uploadToFileSearch(
       {
         filePath: absPath,
@@ -146,6 +170,10 @@ export async function indexKnowledgeVersion(
       [String(err.message || 'Indexing failed').slice(0, 500), versionId]
     );
     return { versionId: Number(versionId), indexingStatus: 'FAILED', error: err.message };
+  } finally {
+    if (tempFilePath) {
+      await fs.unlink(tempFilePath).catch(() => {});
+    }
   }
 }
 

@@ -130,7 +130,7 @@ export async function getMyRequestHistory(req, res, next) {
 async function loadAuthorizedCompletion(requestId, auth) {
   const [[row]] = await getPool().query(
     `SELECT cr.request_id, cr.student_id, cr.college_id, cr.status,
-            cd.pdf_path, cd.pdf_hash, cd.qr_token, cd.template_version, cd.snapshot
+            cd.pdf_path, cd.storage_driver, cd.pdf_hash, cd.qr_token, cd.template_version, cd.snapshot
        FROM clearance_request cr
        JOIN completion_document cd ON cd.request_id = cr.request_id
       WHERE cr.request_id = ? AND cr.status = 'COMPLETED'
@@ -180,7 +180,9 @@ export async function downloadCompletionPdf(req, res, next) {
     if (!row) {
       return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found.', details: [] } });
     }
-    const { bytes } = await verifyStoredPdfHash(row.pdf_path, row.pdf_hash);
+    const { bytes } = await verifyStoredPdfHash(row.pdf_path, row.pdf_hash, {
+      storageDriver: row.storage_driver || 'local',
+    });
     if (!bytes) {
       return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'PDF file unavailable.', details: [] } });
     }

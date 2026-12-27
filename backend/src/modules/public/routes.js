@@ -14,14 +14,16 @@ export function buildPublicRouter() {
   router.get('/verify/:qrToken', verifyLimiter, async (req, res, next) => {
     try {
       const [[doc]] = await getPool().query(
-        'SELECT pdf_path, pdf_hash, snapshot FROM completion_document WHERE qr_token = ? LIMIT 1',
+        'SELECT pdf_path, storage_driver, pdf_hash, snapshot FROM completion_document WHERE qr_token = ? LIMIT 1',
         [req.params.qrToken]
       );
       if (!doc) {
         return res.status(404).json({ valid: false });
       }
 
-      const { integrity } = await verifyStoredPdfHash(doc.pdf_path, doc.pdf_hash);
+      const { integrity } = await verifyStoredPdfHash(doc.pdf_path, doc.pdf_hash, {
+        storageDriver: doc.storage_driver || 'local',
+      });
       const isValid = integrity === 'HASH_OK';
       const snap = typeof doc.snapshot === 'string' ? JSON.parse(doc.snapshot) : doc.snapshot;
 

@@ -65,6 +65,88 @@ export function sanitizeFilename(name = 'upload') {
   return path.basename(name).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 180) || 'upload';
 }
 
+/**
+ * Generic object writer honoring STORAGE_DRIVER ('s3' | 'database' | 'local').
+ * Used by completion PDFs and any non-uploaded_file artifacts so they never bypass storage config.
+ */
+export async function putStorageObject(
+  relPath,
+  buffer,
+  {
+    mimeType = 'application/octet-stream',
+    metadata = {},
+    env = getEnv(),
+    s3Client = null,
+    db = null,
+  } = {}
+) {
+  const driver = env.STORAGE_DRIVER || 'local';
+  if (driver === 's3') {
+    const client = s3Client || getS3Client(env);
+    await client.send(
+      new PutObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: relPath,
+        Body: buffer,
+        ContentType: mimeType,
+        Metadata: metadata,
+      })
+    );
+    return { relPath, storageDriver: 's3' };
+  }
+
+  if (driver === 'database') {
+    const pool = db || getPool();
+    await pool.query(
+      `INSERT INTO stored_object_blob (object_key, content)
+       VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE content = VALUES(content)`,
+      [relPath, buffer]
+    );
+    return { relPath, storageDriver: 'database' };
+  }
+
+  const absPath = path.resolve(env.STORAGE_DIR, relPath);
+  await fs.mkdir(path.dirname(absPath), { recursive: true });
+  await fs.writeFile(absPath, buffer);
+  return { relPath, storageDriver: 'local' };
+}
+
+/**
+ * Generic object reader honoring the record's own `storageDriver` (falling back to env.STORAGE_DRIVER).
+ */
+export async function getStorageObjectBytes(
+  relPath,
+  { storageDriver = null, env = getEnv(), s3Client = null, db = null } = {}
+) {
+  const driver = storageDriver || env.STORAGE_DRIVER || 'local';
+  if (driver === 's3') {
+    const client = s3Client || getS3Client(env);
+    const out = await client.send(
+      new GetObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: relPath,
+      })
+    );
+    return streamToBuffer(out.Body);
+  }
+
+  if (driver === 'database') {
+    const pool = db || getPool();
+    const [[blob]] = await pool.query(
+      'SELECT content FROM stored_object_blob WHERE object_key = ? LIMIT 1',
+      [relPath]
+    );
+    if (!blob?.content) {
+      throw Object.assign(new Error('Stored object blob not found'), { code: 'ENOENT' });
+    }
+    return Buffer.isBuffer(blob.content) ? blob.content : Buffer.from(blob.content);
+  }
+
+  const absPath = path.resolve(env.STORAGE_DIR, relPath);
+  return fs.readFile(absPath);
+}
+
 export async function saveUploadedFile(
   {
     purpose,

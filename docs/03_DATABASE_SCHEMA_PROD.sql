@@ -720,6 +720,7 @@ CREATE TABLE completion_document (
   document_id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   request_id       BIGINT UNSIGNED NOT NULL,
   pdf_path         VARCHAR(300) NOT NULL,
+  storage_driver   VARCHAR(16) NOT NULL DEFAULT 'local',
   pdf_hash         CHAR(64) NOT NULL,                  -- SHA-256 (BR-062)
   qr_token         VARCHAR(64) NOT NULL,               -- random, opens the public verify page
   template_version VARCHAR(20) NOT NULL,
@@ -1567,6 +1568,13 @@ CREATE TABLE IF NOT EXISTS rate_limit_bucket (
   expires_at   DATETIME(3)     NOT NULL,
   PRIMARY KEY (bucket_key, window_start),
   KEY ix_rlb_expires (expires_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS stored_object_blob (
+  object_key VARCHAR(300) NOT NULL,
+  content    LONGBLOB     NOT NULL,
+  created_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (object_key)
 ) ENGINE=InnoDB;
 
 -- END OF SCHEMA

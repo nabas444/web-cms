@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import fsSync from 'node:fs';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { getEnv } from '../config/env.js';
 import { generateQrPngBuffer } from './qrService.js';
+import { getStorageObjectBytes, putStorageObject } from './fileStorage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AAU_LOGO_PATH = path.resolve(__dirname, '..', '..', '..', 'frontend', 'public', 'aau-logo.jpg');
@@ -494,17 +494,33 @@ export async function buildCompletionPdfBuffer({ snapshot, verifyUrl }) {
   return { buffer, pdfHash };
 }
 
-export async function persistCompletionPdf({ requestId, buffer }, { env = getEnv() } = {}) {
+export async function persistCompletionPdf(
+  { requestId, buffer },
+  { env = getEnv(), s3Client = null, db = null } = {}
+) {
   const relPath = path.posix.join('pdfs', `completion-${requestId}-${Date.now()}.pdf`);
-  const absPath = path.resolve(env.STORAGE_DIR, relPath);
-  await fs.mkdir(path.dirname(absPath), { recursive: true });
-  await fs.writeFile(absPath, buffer);
+  await putStorageObject(relPath, buffer, {
+    mimeType: 'application/pdf',
+    metadata: { purpose: 'completion_document', requestId: String(requestId) },
+    env,
+    s3Client,
+    db,
+  });
   return relPath;
 }
 
-export async function verifyStoredPdfHash(pdfPath, expectedHash, { env = getEnv() } = {}) {
+export async function verifyStoredPdfHash(
+  pdfPath,
+  expectedHash,
+  { storageDriver = null, env = getEnv(), s3Client = null, db = null } = {}
+) {
   try {
-    const bytes = await fs.readFile(path.resolve(env.STORAGE_DIR, pdfPath));
+    const bytes = await getStorageObjectBytes(pdfPath, {
+      storageDriver,
+      env,
+      s3Client,
+      db,
+    });
     const actual = crypto.createHash('sha256').update(bytes).digest('hex');
     return {
       bytes,
