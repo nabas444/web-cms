@@ -88,12 +88,12 @@ export async function createUserSession(
 
 /**
  * Validates that the incoming JWT belongs to an active (non-revoked) server-side
- * session, rotates token_hash on sliding expiry while keeping previous_token_hash
- * valid for CONCURRENT_GRACE_SECONDS (safe for Promise.all bursts), and backfills
- * a session row for valid pre-deploy cookies so existing logins are never dropped.
+ * session and rotates token_hash on sliding expiry while keeping previous_token_hash
+ * valid for CONCURRENT_GRACE_SECONDS (safe for Promise.all bursts).
+ * Never auto-recreates missing or deleted session rows.
  */
 export async function validateAndSlideUserSession(
-  { userId, rawToken, nextToken, nextExpiresAt, userAgent = '', ipAddress = null, locationHint = null },
+  { userId, rawToken, nextToken, nextExpiresAt, ipAddress = null, locationHint = null },
   { db = getPool() } = {}
 ) {
   const uid = Number(userId);
@@ -204,38 +204,11 @@ export async function validateAndSlideUserSession(
     );
   }
 
-  // No row exists yet -> existing pre-deploy valid session: auto-backfill gracefully
-  const { browser, os, deviceType } = parseClientDevice(userAgent);
-  const graceUntilSql = toMysqlDatetime(new Date(nowMs + CONCURRENT_GRACE_SECONDS * 1000));
-  const [ins] = await db.query(
-    `INSERT IGNORE INTO user_session
-       (user_id, token_hash, previous_token_hash, previous_token_valid_until,
-        browser, os, device_type, ip_address, location_hint, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      uid,
-      nextHash,
-      nextHash !== currentHash ? currentHash : null,
-      nextHash !== currentHash ? graceUntilSql : null,
-      browser,
-      os,
-      deviceType,
-      ip,
-      locationHint || null,
-      nextExpSql,
-    ]
+  // Missing or deleted user_session row MUST NOT be recreated — reject immediately.
+  throw Errors.unauthenticated(
+    ERROR_CODES.SESSION_REVOKED,
+    'Your session is no longer active. Please sign in again.'
   );
-  if (ins?.insertId) {
-    return { sessionId: Number(ins.insertId), shouldSetCookie: true };
-  }
-  const [[existing]] = await db.query(
-    'SELECT session_id FROM user_session WHERE user_id = ? AND (token_hash = ? OR previous_token_hash = ?) LIMIT 1',
-    [uid, nextHash, currentHash]
-  );
-  return {
-    sessionId: existing ? Number(existing.session_id) : null,
-    shouldSetCookie: false,
-  };
 }
 
 export async function listActiveUserSessions(userId, currentSessionId = null, { db = getPool() } = {}) {
