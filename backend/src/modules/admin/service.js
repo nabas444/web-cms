@@ -620,6 +620,152 @@ export async function getAdminClearanceSummary(query = {}, { db = getPool(), now
   };
 }
 
+/**
+ * Aggregate-only currently pending tasks grouped by office type (longest queue first),
+ * with overdue counts computed from clearance_task.overdue_due_at and per-college breakdowns.
+ * Never returns student names, student IDs, or individual clearance requests.
+ */
+export async function getAdminWaitingQueues(query = {}, { db = getPool(), now = new Date() } = {}) {
+  const rawCampus = query.campus && query.campus !== 'ALL' ? String(query.campus).trim() : null;
+  let collegeIdFilter = null;
+  if (query.collegeId !== undefined && query.collegeId !== '' && query.collegeId !== 'ALL') {
+    const parsedId = Number(query.collegeId);
+    if (!Number.isInteger(parsedId) || parsedId <= 0) {
+      throw Errors.validation('Invalid collegeId filter.', [
+        { field: 'collegeId', message: 'Must be a positive integer.' },
+      ]);
+    }
+    collegeIdFilter = parsedId;
+  }
+
+  const colWhere = [];
+  const colParams = [];
+  if (rawCampus) {
+    colWhere.push('c.campus = ?');
+    colParams.push(rawCampus);
+  }
+  if (collegeIdFilter) {
+    colWhere.push('c.college_id = ?');
+    colParams.push(collegeIdFilter);
+  }
+  const colScopeSql = colWhere.length ? ` AND ${colWhere.join(' AND ')}` : '';
+  const nowSql = toMysqlDatetime(now);
+
+  const [officeRows] = await db.query(
+    `SELECT
+       ot.office_type_id,
+       ot.type_code,
+       ot.default_title_en,
+       COUNT(*) AS pending_cnt,
+       SUM(CASE WHEN ct.overdue_due_at IS NOT NULL AND ct.overdue_due_at <= ? THEN 1 ELSE 0 END) AS overdue_cnt,
+       ROUND(
+         AVG(
+           CASE
+             WHEN ct.activated_at IS NOT NULL
+             THEN GREATEST(0, TIMESTAMPDIFF(MINUTE, ct.activated_at, ?)) / 60.0
+             ELSE 0
+           END
+         ),
+         1
+       ) AS avg_wait_hours
+      FROM clearance_task ct
+      JOIN clearance_request cr ON cr.request_id = ct.request_id
+      JOIN workflow_stage ws ON ws.stage_id = ct.stage_id
+      JOIN office_type ot ON ot.office_type_id = ws.office_type_id
+      JOIN college c ON c.college_id = cr.college_id
+     WHERE ct.task_status = 'PENDING'
+       AND cr.status = 'IN_REVIEW'${colScopeSql}
+     GROUP BY ot.office_type_id, ot.type_code, ot.default_title_en
+     ORDER BY pending_cnt DESC, overdue_cnt DESC, ot.default_title_en ASC`,
+    [nowSql, nowSql, ...colParams]
+  );
+
+  const [collegeRows] =
+    officeRows.length > 0
+      ? await db.query(
+          `SELECT
+             ot.office_type_id,
+             c.college_id,
+             c.code AS college_code,
+             c.name_en AS college_name,
+             c.campus,
+             COUNT(*) AS pending_cnt,
+             SUM(CASE WHEN ct.overdue_due_at IS NOT NULL AND ct.overdue_due_at <= ? THEN 1 ELSE 0 END) AS overdue_cnt,
+             ROUND(
+               AVG(
+                 CASE
+                   WHEN ct.activated_at IS NOT NULL
+                   THEN GREATEST(0, TIMESTAMPDIFF(MINUTE, ct.activated_at, ?)) / 60.0
+                   ELSE 0
+                 END
+               ),
+               1
+             ) AS avg_wait_hours
+            FROM clearance_task ct
+            JOIN clearance_request cr ON cr.request_id = ct.request_id
+            JOIN workflow_stage ws ON ws.stage_id = ct.stage_id
+            JOIN office_type ot ON ot.office_type_id = ws.office_type_id
+            JOIN college c ON c.college_id = cr.college_id
+           WHERE ct.task_status = 'PENDING'
+             AND cr.status = 'IN_REVIEW'${colScopeSql}
+           GROUP BY ot.office_type_id, c.college_id, c.code, c.name_en, c.campus
+           ORDER BY ot.office_type_id ASC, pending_cnt DESC, overdue_cnt DESC, c.code ASC`,
+          [nowSql, nowSql, ...colParams]
+        )
+      : [[]];
+
+  const byOfficeType = new Map();
+  for (const r of collegeRows) {
+    const otId = Number(r.office_type_id);
+    const pendingCount = Number(r.pending_cnt ?? 0);
+    const overdueCount = Number(r.overdue_cnt ?? 0);
+    const entry = {
+      collegeId: Number(r.college_id),
+      collegeCode: r.college_code,
+      collegeName: r.college_name,
+      campus: r.campus || null,
+      pendingCount,
+      overdueCount,
+      onTimeCount: Math.max(0, pendingCount - overdueCount),
+      avgWaitingHours: r.avg_wait_hours !== null ? Number(r.avg_wait_hours) : 0,
+    };
+    const list = byOfficeType.get(otId) || [];
+    list.push(entry);
+    byOfficeType.set(otId, list);
+  }
+
+  let totalPending = 0;
+  let totalOverdue = 0;
+  const items = officeRows.map((r) => {
+    const otId = Number(r.office_type_id);
+    const pendingCount = Number(r.pending_cnt ?? 0);
+    const overdueCount = Number(r.overdue_cnt ?? 0);
+    totalPending += pendingCount;
+    totalOverdue += overdueCount;
+    return {
+      officeTypeId: otId,
+      officeTypeCode: r.type_code,
+      officeTypeTitle: r.default_title_en,
+      pendingCount,
+      overdueCount,
+      onTimeCount: Math.max(0, pendingCount - overdueCount),
+      avgWaitingHours: r.avg_wait_hours !== null ? Number(r.avg_wait_hours) : 0,
+      byCollege: byOfficeType.get(otId) || [],
+    };
+  });
+
+  return {
+    scope: 'CURRENT',
+    filters: {
+      campus: rawCampus || 'ALL',
+      collegeId: collegeIdFilter || 'ALL',
+    },
+    totalPending,
+    totalOverdue,
+    items,
+  };
+}
+
 export async function listColleges(query = {}) {
   const where = ['1=1'];
   const params = [];

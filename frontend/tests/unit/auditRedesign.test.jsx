@@ -199,13 +199,16 @@ describe('Part 2: My Activity & Global Audit Log UI', () => {
     renderWithQuery(<AdminAuditPage />, '/admin/audit');
 
     await waitFor(() => {
-      expect(screen.getByText(/Permanent append-only ledger — audit records cannot be edited/i)).toBeTruthy();
+      expect(screen.getByRole('button', { name: /About audit records/i })).toBeTruthy();
       expect(screen.getByRole('tab', { name: 'Global activity' })).toBeTruthy();
       expect(screen.getByRole('tab', { name: 'Sign-ins' })).toBeTruthy();
       expect(screen.getByRole('tab', { name: 'Changes' })).toBeTruthy();
       expect(screen.getByRole('tab', { name: 'My activity' })).toBeTruthy();
       expect(screen.getAllByText(/ዶ\/ር ፍቃዱ ተሰማ/).length).toBeGreaterThanOrEqual(1);
     });
+
+    fireEvent.click(screen.getByRole('button', { name: /About audit records/i }));
+    expect(screen.getByText(/Audit records are permanent and cannot be edited or deleted/i)).toBeTruthy();
 
     // Click row to open detail drawer showing Masked IP & Browser
     fireEvent.click(screen.getAllByText(/ዶ\/ር ፍቃዱ ተሰማ/)[0]);

@@ -57,9 +57,12 @@ export function resolveStageOffice({
     };
   }
 
-  // Lost ID Library stage always routes to the cross-college / university-wide Library
-  // (e.g., Kennedy Library / Library Chief of Circulation), never to a college-only library.
-  if (formTypeCode === 'LOST_ID' && stage.office_type_code === 'LIBRARY') {
+  // Lost ID and Graduate Library stages always route to the cross-college / university-wide Library
+  // (Kennedy Library / Library Chief of Circulation), never to a college-only library.
+  if (
+    (formTypeCode === 'LOST_ID' || formTypeCode === 'GRADUATE') &&
+    stage.office_type_code === 'LIBRARY'
+  ) {
     const crossLibrary = offices.find(
       (o) =>
         o.status === 'ACTIVE' &&

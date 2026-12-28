@@ -106,9 +106,8 @@ export function CollegeOverduePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Overdue Tasks & Escalations"
+        title="Overdue Tasks"
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'Overdue Tasks' }]}
-        subtitle="Tasks exceeding configured overdue SLA thresholds in your college."
         statusPills={
           <StatusBadge
             tone={rows.length > 0 ? 'danger' : 'success'}
@@ -120,7 +119,7 @@ export function CollegeOverduePage() {
       {message && <InfoBanner tone="success">{message}</InfoBanner>}
       {actionError && <InfoBanner tone="danger">{actionError}</InfoBanner>}
 
-      <Card title="Overdue clearance stages" subtitle="Send direct reminders or open the request to reassign.">
+      <Card title="Overdue tasks">
         <DataTable
           columns={columns}
           rows={rows}
@@ -137,7 +136,7 @@ export function CollegeOverduePage() {
           pageSize={10}
           exportFilename="college-overdue-tasks.csv"
           emptyTitle="No overdue tasks"
-          emptyDescription="All pending clearance tasks in your college are currently within SLA."
+          emptyDescription="All pending tasks in your college are on time."
         />
       </Card>
     </div>

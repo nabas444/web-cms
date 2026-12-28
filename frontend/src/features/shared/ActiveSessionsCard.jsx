@@ -83,7 +83,6 @@ export function ActiveSessionsCard({ onSignedOutCurrent, onToast }) {
     <>
       <Card
         title="Active sessions & devices"
-        subtitle="Review every signed-in browser or device and end any session you do not recognise."
         action={
           otherSessionsCount > 0 ? (
             <Button

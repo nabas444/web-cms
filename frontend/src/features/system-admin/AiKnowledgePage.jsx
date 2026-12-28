@@ -218,10 +218,9 @@ export function AiKnowledgePage() {
       <PageHeader
         title="AI Knowledge Management"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'AI Knowledge Management' }]}
-        subtitle="Approved public AAU clearance documents indexed for Gemini File Search."
         actions={
           <Button variant="primary" onClick={() => setUploadOpen(true)}>
-            Upload official document
+            Upload document
           </Button>
         }
       />
@@ -274,7 +273,7 @@ export function AiKnowledgePage() {
         </section>
       )}
 
-      <Card title="Knowledge documents" subtitle="Search, filter by File Search status, or export metadata.">
+      <Card title="Knowledge documents">
         <DataTable
           columns={columns}
           rows={filteredDocs}
@@ -305,7 +304,7 @@ export function AiKnowledgePage() {
             { key: 'indexedAt', label: 'Indexed At' },
           ]}
           emptyTitle="No knowledge documents yet"
-          emptyDescription="Upload an official public AAU clearance policy or guide to begin."
+          emptyDescription="Upload an official clearance policy or guide to begin."
         />
       </Card>
 

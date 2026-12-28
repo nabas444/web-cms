@@ -197,7 +197,6 @@ export function AdminCollegesPage() {
       <PageHeader
         title="Colleges & Schools"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Colleges & Schools' }]}
-        subtitle="Register AAU colleges and assign one active College Administrator per college."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -254,7 +253,7 @@ export function AdminCollegesPage() {
         )}
       </section>
 
-      <Card title="University colleges directory" subtitle="Search, sort, filter by status, or export the college registry.">
+      <Card title="Colleges">
         <DataTable
           columns={columns}
           rows={rows}
@@ -283,7 +282,7 @@ export function AdminCollegesPage() {
             { key: 'status', label: 'Status' },
           ]}
           emptyTitle="No colleges registered"
-          emptyDescription="Register the first AAU college using the button above."
+          emptyDescription="Register the first college to begin."
         />
       </Card>
 

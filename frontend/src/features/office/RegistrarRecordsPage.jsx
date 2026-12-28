@@ -79,7 +79,6 @@ export function RegistrarRecordsPage() {
       <PageHeader
         title="Completed Records"
         breadcrumbs={[{ label: 'Home', to: '/office' }, { label: 'Completed Records' }]}
-        subtitle="Registrar archive of completed student clearances in your college."
       />
 
       <FilterBar
@@ -123,7 +122,7 @@ export function RegistrarRecordsPage() {
             defaultSortKey="completedAt"
             defaultSortDir="desc"
             emptyTitle="No completed records yet"
-            emptyDescription="Completed clearance records will appear here after final Registrar approval."
+            emptyDescription="Records appear here after final Registrar approval."
           />
 
           {data && (

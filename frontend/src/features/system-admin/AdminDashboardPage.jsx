@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { getAdminWaitingQueues } from '../../api/endpoints/admin.js';
 import {
   BarChartCard,
   CalendarWidget,
-  Card,
   DonutCard,
   ErrorState,
   FilterBar,
@@ -15,6 +15,7 @@ import {
 } from '../../design-system/components/index.js';
 import { useDashboardData } from '../../hooks/useDashboardData.js';
 import { DASHBOARD_DATE_PRESETS, useDashboardFilters } from '../../hooks/useDashboardFilters.js';
+import { WaitingRequestsCard } from './WaitingRequestsCard.jsx';
 
 function formatUsageBadge(trend) {
   if (!trend || !trend.trendLabel || trend.trendState === 'none') return undefined;
@@ -44,6 +45,23 @@ export function AdminDashboardPage() {
     error,
     refetch,
   } = useDashboardData(filters.apiParams);
+
+  const waitingParams = useMemo(
+    () => ({
+      ...(filters.campus && filters.campus !== 'ALL' ? { campus: filters.campus } : {}),
+      ...(filters.collegeId && filters.collegeId !== 'ALL'
+        ? { collegeId: filters.collegeId }
+        : {}),
+    }),
+    [filters.campus, filters.collegeId]
+  );
+
+  const waitingQuery = useQuery({
+    queryKey: ['admin-waiting-queues', waitingParams],
+    queryFn: ({ signal }) => getAdminWaitingQueues(waitingParams, { signal }),
+    staleTime: 30_000,
+    retry: 1,
+  });
 
   const visibleColleges = useMemo(() => {
     if (filters.campus === 'ALL') return filterOptions.colleges;
@@ -290,43 +308,18 @@ export function AdminDashboardPage() {
         </div>
       </section>
 
-      {/* Row 3: Quick actions + Real Schedule Calendar */}
+      {/* Row 3: Where requests are waiting + Real Schedule Calendar */}
       <section
-        aria-label="Quick actions and schedule"
-        className="grid grid-cols-1 gap-4 xl:grid-cols-12"
+        aria-label="Waiting requests and schedule"
+        className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-12"
       >
         <div className="xl:col-span-8">
-          <Card
-            title="Quick actions"
-            subtitle="Jump directly to core university configuration and account management."
-          >
-            <div className="flex flex-wrap gap-2.5">
-              <Link
-                to="/admin/colleges"
-                className="inline-flex min-h-[38px] items-center rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-hover"
-              >
-                Manage colleges
-              </Link>
-              <Link
-                to="/admin/users"
-                className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
-              >
-                User management
-              </Link>
-              <Link
-                to="/admin/workflows"
-                className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
-              >
-                Form workflows
-              </Link>
-              <Link
-                to="/admin/ai-knowledge"
-                className="inline-flex min-h-[38px] items-center rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:border-brand/40 hover:bg-surface-subtle"
-              >
-                AI Knowledge Docs
-              </Link>
-            </div>
-          </Card>
+          <WaitingRequestsCard
+            data={waitingQuery.data}
+            isLoading={waitingQuery.isLoading}
+            error={waitingQuery.error}
+            onRetry={waitingQuery.refetch}
+          />
         </div>
 
         <div className="xl:col-span-4">
@@ -334,7 +327,7 @@ export function AdminDashboardPage() {
             title="Calendar"
             badge="AAU Cycle"
             events={calendarEvents}
-            emptyText="No scheduled university deadlines or announcements on this date."
+            emptyText="No scheduled deadlines or announcements on this date."
             isLoading={isLoading}
           />
         </div>

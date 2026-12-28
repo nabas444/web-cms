@@ -202,7 +202,6 @@ export function OfficeQueuePage() {
           { label: 'Home', to: '/office' },
           { label: isLibrary ? 'Library Queue' : 'Task Queue' },
         ]}
-        subtitle="Review pending clearance requests sequentially and record your office decision."
       />
 
       <ActiveFilterChips
@@ -214,7 +213,7 @@ export function OfficeQueuePage() {
         }}
       />
 
-      <Card title="Queue tasks" subtitle="Filter by workflow status, scope, or student details.">
+      <Card title="Queue tasks">
         <div className="space-y-4">
           <Tabs
             items={tabItems}

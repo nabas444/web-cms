@@ -132,7 +132,13 @@ export async function ensureCoreFormWorkflowCatalog(db) {
     GRADUATE: [
       { seq: 1, ot: 'FACULTY_ADVISOR', role: 'ROLE_FACULTY_ADVISOR', cond: 'ALWAYS' },
       { seq: 2, ot: 'ASSOCIATE_DEAN', role: 'ROLE_ASSOCIATE_DEAN', cond: 'ALWAYS' },
-      { seq: 3, ot: 'LIBRARY', role: 'ROLE_LIBRARY_OFFICER', cond: 'ALWAYS' },
+      {
+        seq: 3,
+        ot: 'LIBRARY',
+        role: 'ROLE_LIBRARY_OFFICER',
+        cond: 'ALWAYS',
+        titleEn: 'Library Chief of Circulation',
+      },
       { seq: 4, ot: 'BOOKSTORE', role: 'ROLE_BOOKSTORE_OFFICER', cond: 'ALWAYS' },
       { seq: 5, ot: 'PROPERTY_STORES', role: 'ROLE_PROPERTY_OFFICER', cond: 'ALWAYS' },
       {

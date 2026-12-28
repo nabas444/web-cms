@@ -12,6 +12,10 @@ export function getAdminDashboard(params = {}, { signal } = {}) {
   return apiRequest(`/admin/dashboard${toQuery(params)}`, { signal });
 }
 
+export function getAdminWaitingQueues(params = {}, { signal } = {}) {
+  return apiRequest(`/admin/dashboard/waiting-queues${toQuery(params)}`, { signal });
+}
+
 export function getAdminClearanceSummary(params = {}, { signal } = {}) {
   return apiRequest(`/admin/clearance-summary${toQuery(params)}`, { signal });
 }

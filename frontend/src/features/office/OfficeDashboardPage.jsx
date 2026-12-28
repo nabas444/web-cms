@@ -116,7 +116,6 @@ export function OfficeDashboardPage() {
       <PageHeader
         title={office?.title || 'Office Dashboard'}
         breadcrumbs={[{ label: 'Home', to: '/office' }, { label: 'Work Queue' }]}
-        subtitle={profile.subtitle}
         statusPills={
           office ? (
             <StatusBadge
@@ -160,7 +159,6 @@ export function OfficeDashboardPage() {
       {/* PRIMARY ELEMENT (FIRST & LARGEST): Clearance requests awaiting action */}
       <Card
         title={profile.queueTitle}
-        subtitle={profile.queueSubtitle}
         action={
           <div className="flex items-center gap-2">
             <StatusBadge
@@ -201,7 +199,7 @@ export function OfficeDashboardPage() {
           pageSize={6}
           mobileMode="scroll"
           emptyTitle="Queue is clear"
-          emptyDescription="There are no pending clearance tasks awaiting your review right now."
+          emptyDescription="No pending requests right now."
         />
       </Card>
 
@@ -285,10 +283,7 @@ export function OfficeDashboardPage() {
       >
         <div className="space-y-4 lg:col-span-7">
           {scopeBreakdown && (
-            <Card
-              title="Dual-scope queue breakdown (KEN-01)"
-              subtitle="Local 6 Kilo vs. cross-college queues."
-            >
+            <Card title="Queue scope breakdown">
               <div className="space-y-3">
                 <Bar
                   label="Local (6 Kilo — UG & Evening)"
@@ -308,11 +303,10 @@ export function OfficeDashboardPage() {
 
           <LineChartCard
             title="Office Workload Over Time"
-            subtitle={`Received vs. decided tasks · ${office?.title || 'Office'}`}
             badgeText={
               (counts?.overdue ?? 0) > 0
-                ? `${counts.overdue} overdue task(s) in queue`
-                : 'Queue turnaround on track'
+                ? `${counts.overdue} overdue`
+                : 'On track'
             }
             data={workloadSeries}
             xKey="label"

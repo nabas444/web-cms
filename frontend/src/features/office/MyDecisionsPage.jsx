@@ -72,10 +72,9 @@ export function MyDecisionsPage() {
       <PageHeader
         title="My Decisions"
         breadcrumbs={[{ label: 'Home', to: '/office' }, { label: 'My Decisions' }]}
-        subtitle="Audit history of approvals and returns you have recorded."
       />
 
-      <Card title="Decision log" subtitle="Search loaded entries, filter by decision type, or export.">
+      <Card title="Decision log">
         <div className="space-y-4">
           <Tabs
             items={DECISION_TABS}
@@ -102,8 +101,8 @@ export function MyDecisionsPage() {
             defaultSortKey="decidedAt"
             defaultSortDir="desc"
             exportFilename={`office-my-decisions-${tab.toLowerCase()}.csv`}
-            emptyTitle="No decisions recorded yet"
-            emptyDescription="Decisions you record from the Task Queue will appear here."
+            emptyTitle="No decisions yet"
+            emptyDescription="Approvals and returns you record appear here."
           />
 
           {data && (

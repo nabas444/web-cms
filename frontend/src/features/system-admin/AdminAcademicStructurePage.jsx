@@ -880,7 +880,6 @@ export function AdminAcademicStructurePage() {
       <PageHeader
         title="Academic structure"
         breadcrumbs={[{ label: 'Home', to: '/admin' }, { label: 'Academic structure' }]}
-        subtitle="Manage colleges, departments, programs, and controlled study modalities."
         actions={
           <>
             <Link
@@ -992,8 +991,6 @@ export function AdminAcademicStructurePage() {
         <div className="lg:col-span-8">
           <BarChartCard
             title="Students by college"
-            titleNote="(active students)"
-            subtitle="Top active academic units by enrolled student accounts."
             data={barData}
             xKey="code"
             yKey="students"
@@ -1009,7 +1006,6 @@ export function AdminAcademicStructurePage() {
         <div className="lg:col-span-4">
           <DonutCard
             title="Students by modality"
-            subtitle="Active accounts by workflow modality"
             centerValue={String(kpis?.studentsTotal ?? 0)}
             centerLabel="Students"
             valueUnit=""
@@ -1084,9 +1080,6 @@ export function AdminAcademicStructurePage() {
             ) : (
               <div className="py-1.5">
                 <h2 className="text-sm font-bold text-ink">Hierarchy tree</h2>
-                <p className="text-xs text-ink-muted">
-                  College → Departments → Programs. Click any node for details.
-                </p>
               </div>
             )}
           </div>
@@ -1401,12 +1394,7 @@ export function AdminAcademicStructurePage() {
         {/* CONTENT: TAB 4 — MODALITIES (STRICTLY READ-ONLY CONTROLLED REFERENCE DATA) */}
         {viewMode === 'table' && activeTab === 'modalities' && (
           <div className="mt-4 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <InfoBanner tone="info">
-                  Controlled university reference data mapped to clearance forms. Read-only.
-                </InfoBanner>
-              </div>
+            <div className="flex flex-wrap items-center justify-end gap-3">
               <Button variant="secondary" size="sm" onClick={() => triggerExport('modalities')}>
                 <Icons.Download aria-hidden="true" className="h-3.5 w-3.5" />
                 Export CSV

@@ -143,7 +143,6 @@ export function CollegeProposalsPage() {
       <PageHeader
         title="Proposals & Reports"
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'Proposals & Reports' }]}
-        subtitle="Track deactivation proposals and student reports sent to the System Administrator."
       />
 
       {feedback && <InfoBanner tone="success">{feedback}</InfoBanner>}

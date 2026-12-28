@@ -128,17 +128,17 @@ export function VerifyPage() {
                   <InfoBanner
                     tone="success"
                     title="Valid AAU Clearance Completion Record"
-                    details="The stored completion document matches its SHA-256 cryptographic fingerprint (HASH_OK)."
+                    details="The stored completion document matches its recorded digital fingerprint."
                   >
-                    SHA-256 document integrity verified (HASH_OK).
+                    Document integrity verified.
                   </InfoBanner>
                 ) : (
                   <InfoBanner
                     tone="danger"
-                    title="Document integrity warning (HASH_MISMATCH)"
-                    details="The record exists, but the PDF file on disk did not match its recorded SHA-256 fingerprint. Contact the AAU Registrar Office before accepting this document."
+                    title="Document integrity warning"
+                    details="The record exists, but the stored PDF did not match its recorded fingerprint. Contact the AAU Registrar Office before accepting this document."
                   >
-                    PDF fingerprint mismatch — contact the Registrar Office.
+                    Document integrity mismatch — contact the Registrar Office.
                   </InfoBanner>
                 )}
 

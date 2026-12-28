@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import '../../src/i18n/index.js';
@@ -14,9 +14,11 @@ class MockResizeObserver {
 globalThis.ResizeObserver = MockResizeObserver;
 
 const mockGetAdminDashboard = vi.fn();
+const mockGetAdminWaitingQueues = vi.fn();
 
 vi.mock('../../src/api/endpoints/admin.js', () => ({
   getAdminDashboard: (...args) => mockGetAdminDashboard(...args),
+  getAdminWaitingQueues: (...args) => mockGetAdminWaitingQueues(...args),
 }));
 
 import { AdminDashboardPage } from '../../src/features/system-admin/AdminDashboardPage.jsx';
@@ -48,6 +50,36 @@ function renderDashboard(initialUrl = '/admin') {
 describe('AdminDashboardPage analytics experience (Fix 1 + Fix 2: live DB-driven)', () => {
   beforeEach(() => {
     mockGetAdminDashboard.mockReset();
+    mockGetAdminWaitingQueues.mockReset();
+    mockGetAdminWaitingQueues.mockResolvedValue({
+      scope: 'CURRENT',
+      filters: { campus: 'ALL', collegeId: 'ALL' },
+      totalPending: 2,
+      totalOverdue: 1,
+      items: [
+        {
+          officeTypeId: 3,
+          officeTypeCode: 'LIBRARY',
+          officeTypeTitle: 'Library',
+          pendingCount: 2,
+          overdueCount: 1,
+          onTimeCount: 1,
+          avgWaitingHours: 36.0,
+          byCollege: [
+            {
+              collegeId: 1,
+              collegeCode: 'CNCS',
+              collegeName: 'Natural Sciences',
+              campus: 'Arat Kilo',
+              pendingCount: 2,
+              overdueCount: 1,
+              onTimeCount: 1,
+              avgWaitingHours: 36.0,
+            },
+          ],
+        },
+      ],
+    });
     mockGetAdminDashboard.mockResolvedValue({
       period: {
         dateRange: '30d',
@@ -114,10 +146,17 @@ describe('AdminDashboardPage analytics experience (Fix 1 + Fix 2: live DB-driven
     expect(screen.getByText('vs previous 30 days')).toBeTruthy();
     expect(screen.queryByText(/Infinity|\bNaN\b/)).toBeNull();
 
-    // Campus options come live from API filterOptions
+    // Campus options come live from API filterOptions (searchable combobox)
     const campusSelect = screen.getByLabelText('Filter by Campus');
-    expect(within(campusSelect).getByRole('option', { name: 'Arat Kilo' })).toBeTruthy();
-    expect(within(campusSelect).queryByRole('option', { name: '5 Kilo (AAiT)' })).toBeNull();
+    fireEvent.click(campusSelect);
+    expect(screen.getByRole('option', { name: 'Arat Kilo' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: '5 Kilo (AAiT)' })).toBeNull();
+
+    // Quick actions card is replaced by "Where requests are waiting" chart
+    expect(screen.queryByText('Quick actions')).toBeNull();
+    expect(await screen.findByText('Where requests are waiting')).toBeTruthy();
+    expect(screen.getByText('Current')).toBeTruthy();
+    expect(screen.getByText('1 overdue')).toBeTruthy();
 
     // Ensure Pending Admin Approval & all phantom names are gone
     expect(screen.queryByText(/Pending Admin Approval/i)).toBeNull();

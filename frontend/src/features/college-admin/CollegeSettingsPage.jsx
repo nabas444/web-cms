@@ -93,13 +93,12 @@ export function CollegeSettingsPage() {
       <PageHeader
         title="College Settings"
         breadcrumbs={[{ label: 'Home', to: '/college' }, { label: 'College Settings' }]}
-        subtitle="Configure college-specific Lost ID replacement fee and digital receipt instructions."
       />
 
       {message && <InfoBanner tone="success">{message}</InfoBanner>}
       {errMsg && <InfoBanner tone="danger">{errMsg}</InfoBanner>}
 
-      <Card title="College profile (read-only)" subtitle="Managed by the System Administrator.">
+      <Card title="College profile">
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <div className="rounded-xl border border-border bg-surface-subtle p-3">
             <dt className="text-xs font-medium text-ink-subtle">Code</dt>
@@ -117,10 +116,7 @@ export function CollegeSettingsPage() {
       </Card>
 
       <form onSubmit={handleSave} className="space-y-6">
-        <Card
-          title="Lost ID Payment 2 configuration"
-          subtitle="Registrar digital replacement fee instructions shown to students on Lost ID forms."
-        >
+        <Card title="Lost ID payment instructions">
           <div className="space-y-4">
             <Field
               id="col-fee"

@@ -4,7 +4,7 @@ import { listMyAccessLog } from '../../api/endpoints/office.js';
 import {
   Card,
   DataTable,
-  InfoBanner,
+  InfoIcon,
   PageHeader,
   Pagination,
   StatusBadge,
@@ -53,19 +53,17 @@ export function AccessLogPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My Access Log"
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            My Access Log
+            <InfoIcon
+              label="About access logging"
+              text="Every view of a student photo or police receipt is recorded automatically."
+            />
+          </span>
+        }
         breadcrumbs={[{ label: 'Home', to: '/office' }, { label: 'My Access Log' }]}
-        subtitle="Read-only view log of opened photos and receipts."
-        statusPills={<StatusBadge tone="info" label="Audit trail" />}
       />
-
-      <InfoBanner
-        tone="info"
-        title="Automatic view logging"
-        details="Every view of a student photo or police receipt is automatically recorded in this read-only audit trail."
-      >
-        Photo and receipt views are logged automatically.
-      </InfoBanner>
 
       <Card title="Recorded views">
         <DataTable
@@ -83,7 +81,7 @@ export function AccessLogPage() {
           defaultSortKey="viewedAt"
           defaultSortDir="desc"
           emptyTitle="No access events yet"
-          emptyDescription="Viewing a student photo or police receipt during task review will appear here."
+          emptyDescription="Viewed student photos and receipts appear here."
         />
 
         {data && (

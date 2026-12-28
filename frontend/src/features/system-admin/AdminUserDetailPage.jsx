@@ -590,7 +590,7 @@ export function AdminUserDetailPage() {
       )}
 
       {tab === 'activity' && (
-        <Card title="Account audit activity" subtitle="Append-only audit trail for this account.">
+        <Card title="Account audit activity">
           {user.activity.length === 0 ? (
             <p className="text-xs text-ink-subtle">No audit entries recorded yet.</p>
           ) : (

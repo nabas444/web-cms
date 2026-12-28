@@ -188,8 +188,6 @@ export function MyActivityPage() {
       <PageHeader
         title="My activity"
         breadcrumbs={[{ label: 'Home', to: user?.homePath || '/' }, { label: 'My activity' }]}
-        subtitle="Your sign-ins, profile changes, and actions on this account."
-        statusPills={<StatusBadge tone="info" label="Permanent append-only ledger" />}
       />
 
       {summaryQuery.error && (
@@ -234,7 +232,7 @@ export function MyActivityPage() {
       {/* Compact Activity Chart */}
       <LineChartCard
         title="Recent account activity"
-        subtitle="Daily events over the last 14 days."
+        subtitle="Last 14 days"
         data={chartData}
         xKey="label"
         yKey="events"
@@ -282,7 +280,6 @@ export function MyActivityPage() {
       {/* Main Activity List (Timeline-only for Students; Table/Timeline for Staff & Admins) */}
       <Card
         title="Activity history"
-        subtitle="Showing events for your own account only."
         action={
           !isStudent ? (
             <div

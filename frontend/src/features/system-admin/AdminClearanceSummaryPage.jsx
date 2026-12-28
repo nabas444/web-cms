@@ -298,7 +298,6 @@ export function AdminClearanceSummaryPage() {
             <div className="lg:col-span-5">
               <BarChartCard
                 title="By College"
-                subtitle="Completed clearance counts by college"
                 data={collegeChartData}
                 xKey="shortName"
                 yKey="completedCount"
@@ -321,7 +320,6 @@ export function AdminClearanceSummaryPage() {
             <div className="lg:col-span-3">
               <DonutCard
                 title="By Form Type"
-                subtitle="Share across clearance forms"
                 centerValue={String(totalCompleted)}
                 centerLabel="Total"
                 valueUnit=""
@@ -340,7 +338,6 @@ export function AdminClearanceSummaryPage() {
             <div className="lg:col-span-4">
               <LineChartCard
                 title="By Month"
-                subtitle="Monthly completions (Addis Ababa time)"
                 data={monthLineData}
                 xKey="label"
                 yKey="completed"
@@ -359,11 +356,7 @@ export function AdminClearanceSummaryPage() {
           </section>
 
           {/* Aggregate Counts by College Table */}
-          <Card
-            title="Counts by College"
-            subtitle="Aggregate completed totals per college. No student data is included."
-            padding="none"
-          >
+          <Card title="Counts by College" padding="none">
             <DataTable
               columns={collegeColumns}
               rows={byCollege}
@@ -382,7 +375,7 @@ export function AdminClearanceSummaryPage() {
             aria-label="Form type and monthly count tables"
             className="grid grid-cols-1 gap-4 lg:grid-cols-2"
           >
-            <Card title="Counts by Form Type" subtitle="Completed totals per clearance form">
+            <Card title="Counts by Form Type">
               <div className="divide-y divide-border">
                 {byFormType.map((f) => (
                   <div
@@ -402,7 +395,7 @@ export function AdminClearanceSummaryPage() {
               </div>
             </Card>
 
-            <Card title="Counts by Month" subtitle="Completed totals by calendar month">
+            <Card title="Counts by Month">
               <div className="divide-y divide-border">
                 {byMonth.map((m) => (
                   <div

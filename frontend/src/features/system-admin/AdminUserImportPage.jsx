@@ -363,7 +363,6 @@ export function AdminUserImportPage() {
           { label: 'User management', to: '/admin/users' },
           { label: 'Import users' },
         ]}
-        subtitle="Upload CSV or XLSX spreadsheets, map headers, dry-run validate, and commit safely."
         actions={
           <Link
             to="/admin/users"
@@ -382,7 +381,7 @@ export function AdminUserImportPage() {
       {step === 1 && (
         <Card
           title="1. Upload CSV or XLSX file"
-          subtitle="Idempotent import — re-running the same file never creates duplicates."
+          subtitle="Re-running the same file never creates duplicate accounts."
         >
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -528,8 +527,7 @@ export function AdminUserImportPage() {
           </div>
 
           <Card
-            title="3. Dry-run preview (nothing saved yet)"
-            subtitle="Invalid rows are isolated and will never block valid rows."
+            title="3. Validation preview (nothing saved yet)"
             action={
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
                 <input
@@ -667,7 +665,7 @@ export function AdminUserImportPage() {
       )}
 
       {/* Import History */}
-      <Card title="Import history" subtitle="Click Inspect on any batch to view row-level errors.">
+      <Card title="Import history">
         <DataTable
           columns={historyColumns}
           rows={history}
@@ -676,7 +674,7 @@ export function AdminUserImportPage() {
           pageSize={8}
           mobileMode="scroll"
           emptyTitle="No import batches yet"
-          emptyDescription="Upload a CSV or XLSX file above to run your first bulk import."
+          emptyDescription="Upload a file above to begin."
         />
       </Card>
 

@@ -74,7 +74,7 @@ describe('Announcements UI (fix/announcements)', () => {
     expect(screen.getAllByText('14').length).toBeGreaterThan(0);
 
     // Compose dialog blocks zero audiences
-    fireEvent.click(screen.getByRole('button', { name: /Compose announcement/i }));
+    fireEvent.click(screen.getByRole('button', { name: /New announcement/i }));
     fireEvent.change(screen.getByLabelText(/Title/i), { target: { value: 'New Notice' } });
     fireEvent.change(screen.getByLabelText(/Message body/i), {
       target: { value: 'Official clearance notice details.' },

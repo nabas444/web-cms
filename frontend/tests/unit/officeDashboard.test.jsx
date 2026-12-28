@@ -95,7 +95,7 @@ describe('OfficeDashboardPage (work-queue-first, office-tailored, BR-028/BR-050)
 
     expect(await screen.findByText('Awaiting Book & Asset Check')).toBeTruthy();
     expect(screen.getByText('Cleared by Library')).toBeTruthy();
-    expect(screen.getByText(/Dual-scope queue breakdown \(KEN-01\)/i)).toBeTruthy();
+    expect(screen.getByText(/Queue scope breakdown/i)).toBeTruthy();
     expect(screen.getByRole('link', { name: /Review & decide/i })).toBeTruthy();
   });
 

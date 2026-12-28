@@ -122,7 +122,7 @@ describe('Office Management & Officer Assignment UI (fix/office-management)', ()
     wrap(<CollegeStaffPage />, '/college/staff');
 
     expect((await screen.findAllByText('Nolawi Campus Police')).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: /Assign existing officer/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Assign officer/i }));
 
     // Must NOT have email or full name creation fields
     expect(screen.queryByPlaceholderText(/name@aau\.edu\.et/i)).toBeNull();

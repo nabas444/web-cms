@@ -36,7 +36,6 @@ export function ChooseFormPage() {
           { label: 'Home', to: '/student' },
           { label: 'Start Request' },
         ]}
-        subtitle="Pick the clearance form matching your academic record."
       />
 
       {isLoading && (
